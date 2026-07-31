@@ -36,7 +36,7 @@ export class Cognito extends Construct {
     const isProd = props.stage === 'prod';
 
     this.userPool = new UserPool(this, 'UserPool', {
-      selfSignUpEnabled: true,
+      selfSignUpEnabled: false,
       signInAliases: { email: true },
       autoVerify: { email: true },
       userVerification: { emailStyle: VerificationEmailStyle.CODE },
