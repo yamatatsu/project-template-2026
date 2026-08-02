@@ -45,6 +45,11 @@ oxlint + oxfmt、テストは Vitest。
 
 その他のスクリプト（`dev` / `db:*` / `cdk:*` / `local:up`）は [`README.md`](README.md)「スクリプト」。
 
+## 設計監査
+
+設計監査は `design-auditor` が担当する（設計が固まった時点か、コミット前）。
+監査は read-only なので、指摘の反映は依頼した側が行う。通常のコードレビューやスタイルの指摘には使わない。
+
 ## ドキュメントの言語
 
 **コメント・ドキュメントは日本語で書く**（コード内コメント、`CLAUDE.md` / `README` などの Markdown、
@@ -58,8 +63,8 @@ oxlint + oxfmt、テストは Vitest。
   不要／不自然に見えるコードが必要な事情、ハマりどころを残す。
 - コメントが what の言い換えになっているなら、**コメントではなくコードを直す**（名前と構造で意図を
   伝える）。
-- **設計判断・アーキテクチャの根拠はコードに書かない**。`CLAUDE.md` か `docs/specs/` に集約し、コードには
-  局所の why だけ残す（両方に書くと drift する）。
+- **設計判断・アーキテクチャの根拠はコードに書かない**。`CLAUDE.md` / `docs/specs/` / `docs/adr/` に集約し、
+  コードには局所の why だけ残す（両方に書くと drift する）。
 - **経緯を書かない**（「かつて〜だった」「〜を撤去したため」）。現在のコードの状態と理由だけを書く。
 - **依存方向に逆らう知識を書かない**。下位レイヤ（`entities` などドメイン）のコメントに、上位（wire /
   routes / repo / DB）がそれをどう使うかの知識を持たせない（例: enum の値配列に「wire も DB もここから
@@ -76,15 +81,17 @@ oxlint + oxfmt、テストは Vitest。
 `CLAUDE.md` は毎セッション全文がコンテキストに載る。何でもここに足すと肥大化して**指示が効かなくなる**
 ので、1 ファイル **200 行未満**を守る。
 
-| 内容                                                           | 置き場所                                                      |
-| -------------------------------------------------------------- | ------------------------------------------------------------- |
-| プロジェクト全体の恒久ルール（構成・共通コマンド・コミット等） | ルート `CLAUDE.md`                                            |
-| 特定パッケージにしか効かないルール                             | そのパッケージ直下の `CLAUDE.md`（上表）                      |
-| 特定のファイル型・パスでだけ効かせたいルール                   | `.claude/rules/*.md`（`paths:` frontmatter でスコープ）       |
-| 手順的で、必要なときだけ読めばよいもの                         | `.claude/skills/<name>/`（常時ロードしない）                  |
-| 設計の根拠・仕様の全体像（長文）                               | `docs/specs/*.md`（`CLAUDE.md` からリンクし、両方に書かない） |
-| セットアップ・起動手順など人間向けの導入                       | `README.md`                                                   |
-| **破られたら困ること**                                         | hook / `.claude/settings.json` の `permissions.deny`          |
+| 内容                                                           | 置き場所                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------- |
+| プロジェクト全体の恒久ルール（構成・共通コマンド・コミット等） | ルート `CLAUDE.md`                                              |
+| 特定パッケージにしか効かないルール                             | そのパッケージ直下の `CLAUDE.md`（上表）                        |
+| 特定のファイル型・パスでだけ効かせたいルール                   | `.claude/rules/*.md`（`paths:` frontmatter でスコープ）         |
+| 手順的で、必要なときだけ読めばよいもの                         | `.claude/skills/<name>/`（常時ロードしない）                    |
+| 仕様の全体像（**今どうなっているか**・長文）                   | `docs/specs/*.md`（`CLAUDE.md` からリンクし、両方に書かない）   |
+| 設計判断の根拠（**なぜそう決めたか**・代案と棄却理由）         | `docs/adr/*.md`（決定時点のスナップショット。後から更新しない） |
+| これから作るものの手順と受け入れ条件                           | `docs/plans/*.md`（根拠は再説せず ADR へリンクする）            |
+| セットアップ・起動手順など人間向けの導入                       | `README.md`                                                     |
+| **破られたら困ること**                                         | hook / `.claude/settings.json` の `permissions.deny`            |
 
 **`CLAUDE.md` / `.claude/rules/` / auto memory を書く・直す・削るときは、先に `claude-md-memory` skill
 （[`.claude/skills/claude-md-memory/`](.claude/skills/claude-md-memory/)）を読む。**
@@ -95,6 +102,9 @@ oxlint + oxfmt、テストは Vitest。
 現行の `docs/specs/`: [`backend-architecture.md`](docs/specs/backend-architecture.md)（BFF のレイヤ設計）・
 [`authentication.md`](docs/specs/authentication.md)（認証の全体像）・[`logs.md`](docs/specs/logs.md)
 （ログ／監査ログ）・[`optimistic-lock.md`](docs/specs/optimistic-lock.md)（楽観ロック）。
+
+**覆すのが高くつく決定をしたら ADR を残す。** 起こす基準・書き方・一覧は
+[`docs/adr/README.md`](docs/adr/README.md)。
 
 ## コミットの方針
 
