@@ -22,15 +22,16 @@ oxlint + oxfmt、テストは Vitest。
 パッケージ固有の規約は**そのパッケージの `CLAUDE.md` に書く**（ルートに持ち込まない）。新しい
 パッケージに `CLAUDE.md` を足したらこの表にも追記する。
 
-| パッケージ             | 役割と、そのパッケージ固有の規約                                                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/backend`         | Hono の BFF（Node / Lambda）。合成点・`AppType` 一本の公開面・入力検証・認可 → [`CLAUDE.md`](apps/backend/CLAUDE.md)                                           |
-| `apps/frontend`        | React SPA。Feature-Sliced Design (FSD v2.1)。backend の `AppType` を Hono RPC で型として取り込む → [`CLAUDE.md`](apps/frontend/CLAUDE.md)                      |
-| `apps/iac`             | AWS CDK。設定は環境変数 `STAGE` のみ・CDK context 不使用・`CfnOutput` 不使用 → [`CLAUDE.md`](apps/iac/CLAUDE.md)                                               |
-| `@icasu/db`            | Drizzle のスキーマ / DB クライアント。DSQL 互換のスキーマルール（`pgEnum`/FK/連番 PK 不可）・マイグレーション適用フロー → [`CLAUDE.md`](packages/db/CLAUDE.md) |
-| `@icasu/backend-auth`  | BFF 認証（OIDC 認可コード + PKCE）の Hono app。`createAuth(config)` / `loadAuthConfigFromEnv` を公開 → [`CLAUDE.md`](packages/backend-auth/CLAUDE.md)          |
-| `@icasu/logger`        | 構造化ログと監査ログ（AWS Lambda Powertools Logger のラッパ） → [`CLAUDE.md`](packages/logger/CLAUDE.md)                                                       |
-| `@icasu/simple-result` | 失敗を throw せず値で返すための最小 `Result<T, E>`（`ok` / `err`）                                                                                             |
+| パッケージ              | 役割と、そのパッケージ固有の規約                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/backend`          | Hono の BFF（Node / Lambda）。合成点・`AppType` 一本の公開面・入力検証・認可 → [`CLAUDE.md`](apps/backend/CLAUDE.md)                                                          |
+| `apps/frontend`         | React SPA。Feature-Sliced Design (FSD v2.1)。backend の `AppType` を Hono RPC で型として取り込む → [`CLAUDE.md`](apps/frontend/CLAUDE.md)                                     |
+| `apps/iac`              | AWS CDK。設定は環境変数 `STAGE` のみ・CDK context 不使用・`CfnOutput` 不使用 → [`CLAUDE.md`](apps/iac/CLAUDE.md)                                                              |
+| `@icasu/db`             | Drizzle のスキーマ / DB クライアント。DSQL 互換のスキーマルール（`pgEnum`/FK/連番 PK 不可）・マイグレーション適用フロー → [`CLAUDE.md`](packages/db/CLAUDE.md)                |
+| `@icasu/backend-auth`   | BFF 認証（OIDC 認可コード + PKCE）の Hono app。`createAuth(config)` / `loadAuthConfigFromEnv` を公開 → [`CLAUDE.md`](packages/backend-auth/CLAUDE.md)                         |
+| `@icasu/logger`         | 構造化ログと監査ログ（AWS Lambda Powertools Logger のラッパ） → [`CLAUDE.md`](packages/logger/CLAUDE.md)                                                                      |
+| `@icasu/object-storage` | S3 アクセス（presign・`headObject`・`deleteObjects`）を閉じ込める。`@icasu/db/client` と同じく静的 import・env 直読み可 → [ADR 0005](docs/adr/0005-object-storage-package.md) |
+| `@icasu/simple-result`  | 失敗を throw せず値で返すための最小 `Result<T, E>`（`ok` / `err`）                                                                                                            |
 
 ## 変更したら通すもの（リポジトリルートから）
 
