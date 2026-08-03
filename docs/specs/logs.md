@@ -87,6 +87,7 @@
 | 認証（authN） | `packages/backend-auth`                              | `auth.login.succeeded` / `auth.login.failed` / `auth.logout` / `auth.session.invalidated` |
 | 認可（authZ） | `apps/backend/src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                          |
 | データ変更    | `apps/backend/src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                          |
+| ファイル変更  | `apps/backend/src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted`         |
 
 認証イベントが監査ログの中核で、不正アクセス検知の材料はほぼここに出る。次点が `authz.denied`
 （権限の無い操作の試行）。
@@ -103,6 +104,15 @@
 | Lambda の event 全体 | `POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない（Cookie・認可コード・ボディが丸ごと落ちる。5 節）                                        |
 
 「試行して失敗した」ものを全部残すのではなく、**不正の兆候になるものだけ残す**という切り分け。
+
+**ファイル操作にはこの 2 方針に対する例外が 2 つある**（根拠は
+[ADR 0008](../adr/0008-file-audit-log-exceptions.md)。サーバがバイトを見ず、実アクセスが
+ブラウザ ⇄ S3 で完結するため、GET を除外したままだと持ち出しの証跡が 1 件も残らない）。
+
+- **presigned URL の発行（`file.url_issued`）を記録する。ただし `disposition=attachment` のときだけ**
+  （inline プレビューは記録しない。再描画のたびに発行されるため）。
+- **`detail` にファイル名と `parentId` を載せる**（行を消した後では名前を引けなくなるため）。
+  フルパスと presigned URL 自体は載せない。
 
 ### 監査レコードの形
 

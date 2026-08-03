@@ -1,0 +1,110 @@
+# ファイルストレージ設計
+
+このドキュメントは、ファイル管理機能（`file_nodes` テーブル・`@icasu/object-storage`・
+`apps/backend` の `files.*` ルート・`apps/frontend` の `/files`）が**今どういう仕組みで動いているか**
+を人が読んで理解するための設計書。**複数のファイルに跨る約束だけ**を書き、1 ファイルに閉じる理由は
+そのコードのコメントに置く（両方に書くと drift する）。**このドキュメントとコードが食い違ったら
+コードが正**。日々の作業ルールは [`apps/backend/CLAUDE.md`](../../apps/backend/CLAUDE.md)
+「ファイル管理」に置く。
+
+なぜこの形なのか（検討した代案と棄却理由）は ADR を参照する。
+[0001](../adr/0001-svar-file-manager.md)（SVAR File Manager の採用）・
+[0002](../adr/0002-presigned-direct-s3-transfer.md)（presigned URL 直結）・
+[0003](../adr/0003-presign-signature-in-url.md)（署名を URL クエリに載せる）・
+[0005](../adr/0005-object-storage-package.md)（`@icasu/object-storage` への切り出し）・
+[0007](../adr/0007-file-tree-parent-id.md)（`parentId` によるツリー表現）・
+[0008](../adr/0008-file-audit-log-exceptions.md)（監査ログの例外）。
+
+## ツリーの表現 —— `parentId` 参照
+
+`file_nodes` は 1 テーブルで、ファイルとフォルダを `kind`（`'file' | 'folder'`）で判別する。各行は
+親フォルダの uuid（`parentId`）と `name` だけを持ち、**パス列を持たない**。この選択がパッケージを
+跨いで効いてくる:
+
+- **サーバはパスを知らない**。リネーム・移動は 1 行の UPDATE で完結し、子孫の行には触れない。
+  S3 のオブジェクトキーも論理位置から独立させる（`files/{uuid}/{sanitized-name}`）。
+- **パスが現れるのは検索のヒットだけ**（`GET /files/search`）。ここだけ祖先を再帰 CTE で辿って
+  組み立てる。それ以外でパスが要る場面（画面のパンくず等）はフロントが自分で組む。
+- `unique(parent_id, name)` が「同じフォルダに同名は作れない」を file・folder を跨いで担保する。
+
+ルートは固定 uuid（`ROOT_FILE_NODE_ID`）を持つ実体行で、マイグレーションで投入する。この行の制約
+（`entities/file-node.ts` と `packages/db/src/schema.ts` に同じリテラルを複製している負債・
+`created_by` が参照整合性の唯一の例外になる事情）は `packages/db/src/schema.ts` のコメントにある。
+ルート行は一覧・検索・書き込みの対象から常に除外する。
+
+### ルートの uuid をクライアントへ配る
+
+クライアントは「どのフォルダを操作しているか」を常に uuid で表すが、ルートだけは一覧・検索から
+除外される＝**その行を一度も受け取らない**ため、自力で uuid を知れない。そこで `GET /me` が
+`rootFileNodeId` を返し、クライアントはこれをツリーの入口として使う。
+
+固定値をクライアントに焼き込む形は採らない。定義源が増えるうえ、ルートが 1 つであることが
+クライアントの前提になってしまう（将来ルートをユーザー／グループ単位に分けるなら、`GET /me` が
+返す値が変わるだけで済む形にしておく）。
+
+## ドメインの直和（`kind` / `status`）
+
+ドメイン型は `Folder` / `PendingFile` / `ReadyFile` の直和（`apps/backend/src/entities/file-node.ts`）。
+1 テーブルに寄せた代償である DB 行の nullable（`storage_key` / `size` / `content_type`）は repo の
+境界（`rowToFileNode`）で 1 回だけ parse し、ドメイン・wire には伝播させない（規約は
+[`apps/backend/CLAUDE.md`](../../apps/backend/CLAUDE.md)「書き込み系」）。
+
+## アップロードの 3 段
+
+バイトは BFF を経由しない（presigned URL でブラウザ ⇄ S3 を直結）。この機能で唯一、フロント・
+backend の 2 endpoint・S3 に跨る手順になる。
+
+1. `POST /files`（`kind: 'file'`）—— 行を `status='pending'` で作成し、`storageKey` を採番して
+   presigned PUT を発行する。
+2. ブラウザ → S3 へ直接 PUT する（BFF は経由しない）。
+3. `POST /files/:id/uploaded` —— `HeadObject` で実在と実バイト数を確認し、`status='ready'` に
+   確定する。
+
+各段の内側の判断（② が失敗したまま ③ に来たときの後始末・同じ `(parentId, name)` に `pending` 行が
+残っていたときの再利用・`size` にクライアントの申告を使わない理由）は `routes/files.post.ts`・
+`routes/files.$fileId.uploaded.post.ts`・`repositories/file-node-db-repo.ts` のコメントに置く。
+
+## 並行制御
+
+`file_nodes` は親子関係を持つため、`expectedVersion` の CAS（＝同じ行への lost update）だけでは
+守れない不変条件がある —— 並行するフォルダ移動 2 本による循環、フォルダ削除と削除対象サブツリー
+への作成・移動が競合したときの孤児行。
+
+対策の一般則（親の行の版を意図的に増分して DSQL の OCC に拾わせる・OCC abort と unique 制約違反を
+CAS ミスと同じ 409 に写す）は [`optimistic-lock.md`](optimistic-lock.md)「複数行に跨る不変条件と
+OCC」にある。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
+`saveFileNode`）のコメント。
+
+フォルダ削除は子孫を再帰 CTE で集めて 1 トランザクションで削除する。**DB を消してから S3 の実体を
+消す**（逆順にすると実体の無い行が一覧に残る）。
+
+## 走査の上限 —— 作れる木は必ず消せる
+
+木の走査（祖先辿り・サブツリー収集）はすべて有界にする。**超えたときは一切書き込まずに 400** で
+断る（部分的に処理して成功を返さない）。上限値と、**作成できた木は必ず削除できる**を保つための
+上限どうしの関係は `apps/backend/src/repositories/file-node-limits.ts` に集約している（片方だけを
+動かさない）。
+
+## CORS 境界
+
+ブラウザ → S3 の presigned PUT/GET は、このアプリで唯一のクロスオリジンリクエストになる。BFF は
+同一オリジンのままなので、`apps/backend` に CORS ミドルウェアは足さない。S3 バケット側の CORS は
+`apps/iac` の `Files` construct が設定する。
+
+## 監査ログ
+
+`file.*` のイベントと、「GET は記録しない」「本文は記録しない」に対する 2 つの例外（`file.url_issued`・
+`detail` に載せる値）は [`logs.md`](logs.md)。根拠は [ADR 0008](../adr/0008-file-audit-log-exceptions.md)。
+
+## 関連ファイル
+
+| ファイル                                             | 役割                                            |
+| ---------------------------------------------------- | ----------------------------------------------- |
+| `packages/db/src/schema.ts`                          | `file_nodes` テーブル・`ROOT_FILE_NODE_ID`      |
+| `apps/backend/src/entities/file-node.ts`             | ドメインの直和・状態遷移                        |
+| `apps/backend/src/repositories/file-node-db-repo.ts` | 永続化・CAS・親版増分・サブツリー削除           |
+| `apps/backend/src/wire/file-node.ts`                 | 入力検証・レスポンス整形・inline ホワイトリスト |
+| `apps/backend/src/routes/files.*.ts`                 | 7 エンドポイント                                |
+| `packages/object-storage/src/index.ts`               | presign・`HeadObject`・`DeleteObjects`          |
+| `apps/frontend/src/widgets/file-manager/`            | SVAR File Manager の intercept 配線             |
+| `apps/iac/src/stacks/web/files.ts`                   | ファイル用 S3 バケット + CORS                   |

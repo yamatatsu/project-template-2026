@@ -65,6 +65,8 @@ oxlint + oxfmt、テストは Vitest。
   伝える）。
 - **設計判断・アーキテクチャの根拠はコードに書かない**。`CLAUDE.md` / `docs/specs/` / `docs/adr/` に集約し、
   コードには局所の why だけ残す（両方に書くと drift する）。
+- **コードから `docs/plans/` を参照しない**（plan は実装前の一時文書で、節番号ごと動く）。参照先は
+  `docs/specs/` / `docs/adr/` にし、対応する記述が無ければコメント側を自足させる。
 - **経緯を書かない**（「かつて〜だった」「〜を撤去したため」）。現在のコードの状態と理由だけを書く。
 - **依存方向に逆らう知識を書かない**。下位レイヤ（`entities` などドメイン）のコメントに、上位（wire /
   routes / repo / DB）がそれをどう使うかの知識を持たせない（例: enum の値配列に「wire も DB もここから
@@ -93,6 +95,12 @@ oxlint + oxfmt、テストは Vitest。
 | セットアップ・起動手順など人間向けの導入                       | `README.md`                                                     |
 | **破られたら困ること**                                         | hook / `.claude/settings.json` の `permissions.deny`            |
 
+`docs/specs/*.md` に書くのは**複数のファイル／パッケージに跨る約束だけ**。1 ファイルに閉じる理由は
+コードコメントに書き、spec には書かない（**同じことを両方に書かない**。判断の目安は「そのファイルだけ
+読む人が知る必要があるか、他のファイルを読む人が知る必要があるか」）。spec は機能横断のテーマで切り、
+**特定機能に依存する記述はその機能の spec かコードコメントへ出す**（例: 楽観ロックの一般則は
+`optimistic-lock.md`、`file_nodes` 固有の版増分は repo のコメント）。
+
 **`CLAUDE.md` / `.claude/rules/` / auto memory を書く・直す・削るときは、先に `claude-md-memory` skill
 （[`.claude/skills/claude-md-memory/`](.claude/skills/claude-md-memory/)）を読む。**
 
@@ -101,7 +109,8 @@ oxlint + oxfmt、テストは Vitest。
 
 現行の `docs/specs/`: [`backend-architecture.md`](docs/specs/backend-architecture.md)（BFF のレイヤ設計）・
 [`authentication.md`](docs/specs/authentication.md)（認証の全体像）・[`logs.md`](docs/specs/logs.md)
-（ログ／監査ログ）・[`optimistic-lock.md`](docs/specs/optimistic-lock.md)（楽観ロック）。
+（ログ／監査ログ）・[`optimistic-lock.md`](docs/specs/optimistic-lock.md)（楽観ロック）・
+[`file-storage.md`](docs/specs/file-storage.md)（ファイル管理のツリー表現・アップロード・並行制御）。
 
 **覆すのが高くつく決定をしたら ADR を残す。** 起こす基準・書き方・一覧は
 [`docs/adr/README.md`](docs/adr/README.md)。

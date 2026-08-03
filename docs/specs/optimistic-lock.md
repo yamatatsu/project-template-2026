@@ -113,10 +113,31 @@ false と評価された」（RFC 9110 §15.5.13）を意味し、ヘッダ条�
 
 初期値（`addTask` の 1）も増分（`saveTask` の `incrementVersion` ＝ DB 側の `version + 1`）も repo が
 決める —— 版は永続化の関心なので、その増分規約も永続化側の事実。ドメイン関数（`createTask`／
-`applyUpdate`）は版に触れない。増分を書けるのは CAS を通った書き込みだけなので、版の単調増加が構造的に
-保たれる。増分片 `incrementVersion` は `repositories/shared/index.ts` に置き、全テーブルの repo で共有する
-（`version + 1` は CAS でマッチした行では `expectedVersion + 1` に一致する）。テーブルを丸ごと受けて
-helper が `version` 列を採るので、版列を持たないテーブルや別列の誤りを型で弾ける。
+`applyUpdate`）は版に触れない。増分が起きるのは CAS を通った書き込みが基本だが、次項の理由で
+**他の行の版を無条件に増分する**書き込みもある。増分片 `incrementVersion` は
+`repositories/shared/index.ts` に置き、全テーブルの repo で共有する（`version + 1` は CAS でマッチした
+行では `expectedVersion + 1` に一致する）。テーブルを丸ごと受けて helper が `version` 列を採るので、
+版列を持たないテーブルや別列の誤りを型で弾ける。
+
+## 複数行に跨る不変条件と OCC
+
+`expectedVersion` の CAS は**同じ行**への lost update しか防がない。**別々の行への書き込みが
+組み合わさって壊れる不変条件**（親子関係・集計・相互参照など）は、CAS の射程外にある。実例は
+[ファイルストレージ設計](file-storage.md)「並行制御」。
+
+これに対する一般則:
+
+- **不変条件に関わる他の行の版を、同一トランザクションで無条件に増分する**（CAS ではなく、
+  書き込み集合をわざと重ねて DSQL の OCC に競合として拾わせるための増分）。対象行そのものを書く
+  操作には追加の増分は要らない。
+- **その増分 UPDATE が 0 行だった**（＝実在確認の後にその行が削除された）場合は、トランザクション
+  全体を rollback する。これは OCC が効かない別トランザクション間の TOCTOU（check-then-act）に対する
+  保険で、CAS の代わりにはならない。
+- **DSQL の OCC abort（エラーコード `OC001`）は、`expectedVersion` の CAS 不一致とは別経路**で発生する。
+  drizzle はドライバの生エラーを `DrizzleQueryError.cause` にラップするため、エラーコードの判定は
+  `cause` チェーンを辿って行う（`repositories/shared/index.ts` の `isOccAbortError`。`unique` 制約違反
+  `23505` も同様に `isUniqueViolationError` で拾う）。検出したら CAS ミスと同じ扱いで `null` /
+  `conflict` を返し、呼び出し側（ルート）が 409 に倒す。
 
 ## 409 のレスポンスと回復
 
