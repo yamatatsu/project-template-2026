@@ -84,6 +84,15 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
 `db:push` はローカルの試行錯誤用（マイグレーションを生成せず直接反映）。適用履歴と
 乖離するため、使ったらローカル DB を作り直す（`docker compose down -v`）。
 
+### 固定行（システム行）をマイグレーションで投入する
+
+`file_nodes` のルート行のように、テーブルに固定 uuid の実体行を 1 つ持たせたいときは、
+`CREATE TABLE` の**次の文**として `INSERT` を `--> statement-breakpoint` で区切って置く
+（DDL と DML を同一トランザクションに混ぜられないため。詳細は
+[`docs/specs/file-storage.md`](../../docs/specs/file-storage.md)）。uuid はコードと共有する定数
+（例 `ROOT_FILE_NODE_ID`）としてリテラルで書き、`schema.ts` と app 側の単一定義源（既知の負債として
+複製）の両方に同じ値を置く。
+
 ### ランナー（`src/migration/runner.ts`）が自前実装である理由
 
 drizzle 標準の `drizzle-orm/node-postgres/migrator` は (1) ファイル全体を

@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 // Aurora DSQL は `CREATE TYPE ... AS ENUM` をサポートしないため pgEnum は使わず、
 // text + CHECK 制約で表現する。値のリストはここを単一の定義源とし、backend の
@@ -7,6 +16,8 @@ import { check, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-c
 export const taskStatusValues = ['todo', 'in_progress', 'done'] as const;
 export const taskPriorityValues = ['low', 'medium', 'high'] as const;
 export const userRoleValues = ['member', 'admin'] as const;
+export const fileNodeKindValues = ['file', 'folder'] as const;
+export const fileNodeStatusValues = ['pending', 'ready'] as const;
 
 /** CHECK 制約用の `'a', 'b', 'c'` リテラル列を組み立てる（内部定数のみを渡すこと）。 */
 const literalList = (values: readonly string[]) =>
@@ -73,3 +84,63 @@ export const usersTable = pgTable(
 
 export type User = typeof usersTable.$inferSelect;
 export type NewUser = typeof usersTable.$inferInsert;
+
+/**
+ * ルート行の固定 uuid。file_nodes のツリーは `parent_id` を NOT NULL にするため、ルートも
+ * 実体行として持つ（docs/adr/0007-file-tree-parent-id.md）。マイグレーションでこの値のまま
+ * `parent_id` = `created_by` = 自分自身の 1 行を INSERT する（DDL の次の文として）。
+ * `apps/backend/src/entities/file-node.ts` の同名定数と値を必ず揃える（package は app を
+ * import できないため複製になる。既知の負債）。
+ */
+export const ROOT_FILE_NODE_ID = '00000000-0000-0000-0000-000000000000';
+
+// file / folder を 1 テーブルに収める代償として storageKey/size/contentType が nullable になる。
+// `check` が kind・status との整合な組み合わせだけに絞る（folder は必ず ready かつ 3 列とも null。
+// file は pending なら storageKey のみ必須、ready なら 3 列とも必須）。この nullable をアプリへ
+// 漏らさないのは repo の責務（docs/specs/file-storage.md「ドメインの直和」）。
+export const fileNodesTable = pgTable(
+  'file_nodes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // 親フォルダの id。FK は張らない（DSQL 制約）。ルート行は自分自身を指す。
+    parentId: uuid('parent_id').notNull(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: fileNodeKindValues }).notNull(),
+    status: text('status', { enum: fileNodeStatusValues }).notNull(),
+    storageKey: text('storage_key'),
+    // multipart 対応（将来）と桁数の両方を見越して bigint にする（integer は約 2.1GB が上限）。
+    size: bigint('size', { mode: 'number' }),
+    contentType: text('content_type'),
+    // users.id を指すアプリ層の参照（FK は張らない）。ルート行だけは自分自身（ROOT_FILE_NODE_ID）を
+    // 指す「システム行」の印（マイグレーション投入時点で users は空のため、どの users 行も指せない
+    // 唯一の例外）。
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    version: versionColumn(),
+  },
+  (table) => [
+    // 同一フォルダ内の名前一意（file と folder を跨いで効く。この一意制約の索引が
+    // `WHERE parent_id = $1` の走査にも効くので parent_id 単独の索引は足さない）。
+    unique('file_nodes_parent_id_name_unique').on(table.parentId, table.name),
+    check('file_nodes_kind_check', sql`${table.kind} in (${literalList(fileNodeKindValues)})`),
+    check(
+      'file_nodes_status_check',
+      sql`${table.status} in (${literalList(fileNodeStatusValues)})`,
+    ),
+    check(
+      'file_nodes_kind_status_columns_check',
+      sql`(
+        (${table.kind} = 'folder' AND ${table.status} = 'ready'
+          AND ${table.storageKey} IS NULL AND ${table.size} IS NULL AND ${table.contentType} IS NULL)
+        OR (${table.kind} = 'file' AND ${table.status} = 'pending'
+          AND ${table.storageKey} IS NOT NULL AND ${table.size} IS NULL AND ${table.contentType} IS NULL)
+        OR (${table.kind} = 'file' AND ${table.status} = 'ready'
+          AND ${table.storageKey} IS NOT NULL AND ${table.size} IS NOT NULL AND ${table.contentType} IS NOT NULL)
+      )`,
+    ),
+  ],
+);
+
+export type FileNodeRow = typeof fileNodesTable.$inferSelect;
+export type NewFileNodeRow = typeof fileNodesTable.$inferInsert;
