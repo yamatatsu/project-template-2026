@@ -60,7 +60,7 @@ pnpm install
 cp apps/backend/.env.example apps/backend/.env     # OIDC / Cookie / DynamoDB のローカル既定値
 cp packages/db/.env.example packages/db/.env       # db:migrate が読む DATABASE_URL
 
-pnpm local:up                                      # Postgres + DynamoDB Local + OIDC mock
+pnpm local:up                                      # Postgres + DynamoDB Local + OIDC mock + Garage
 pnpm db:migrate                                    # ローカル Postgres にスキーマを適用
 pnpm db:seed                                       # （任意）動作確認用の member/admin + タスク 101 件
 pnpm dev                                           # backend (:3001) + frontend (:5001)
@@ -94,6 +94,7 @@ OIDC プロバイダは docker-compose のエミュレータで代替するた�
 architecture-beta
     service pg(logos:postgresql)[Postgres 5432]
     service ddb(logos:aws-dynamodb)[DynamoDB Local 8000]
+    service s3(logos:aws-s3)[Garage 3900]
     junction jct1
     service bff(logos:hono)[Hono BFF 3001]
     service vite(logos:vite)[Vite Dev Server 5001]
@@ -104,20 +105,23 @@ architecture-beta
     browser:L -- R:jct2
     jct2:T --> B:oidc
     browser:T --> B:vite
+    browser:B --> T:s3
     vite:T --> B:bff
     bff:T -- B:jct1
     jct1:L --> R:ddb
     jct1:R --> L:pg
+    bff:R --> L:s3
 ```
 
-| リソース                   | 説明                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Browser                    | ユーザーのブラウザ。SPA を表示し、OAuth のログイン/ログアウトは oidc-server-mock へ直接遷移する。    |
-| Vite Dev Server (`:5001`)  | フロントの開発サーバ。SPA を配信し、`/api/*`・`/auth/*` を Hono BFF へプロキシする。                 |
-| Hono BFF (`:3001`)         | Hono バックエンド。JSON API（`/me`・`/tasks`）と OAuth 遷移（`/auth`）を処理し、セッションを検証。   |
-| Postgres (`:5432`)         | アプリデータ（tasks など）の DB（drizzle 経由）。docker-compose のエミュレータ。本番は Aurora DSQL。 |
-| DynamoDB Local (`:8000`)   | 不透明セッション + 一時 state のストア。docker-compose のエミュレータ。本番は DynamoDB。             |
-| oidc-server-mock (`:8080`) | ローカル用の OIDC プロバイダ。docker-compose のエミュレータ。本番は Cognito。                        |
+| リソース                   | 説明                                                                                                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser                    | ユーザーのブラウザ。SPA を表示し、OAuth のログイン/ログアウトは oidc-server-mock へ直接遷移する。ファイルのアップロード/ダウンロードは presigned URL で Garage と直接やり取りする（BFF を経由しない）。                                   |
+| Vite Dev Server (`:5001`)  | フロントの開発サーバ。SPA を配信し、`/api/*`・`/auth/*` を Hono BFF へプロキシする。                                                                                                                                                      |
+| Hono BFF (`:3001`)         | Hono バックエンド。JSON API（`/me`・`/tasks`・`/files`）と OAuth 遷移（`/auth`）を処理し、セッションを検証。                                                                                                                              |
+| Postgres (`:5432`)         | アプリデータ（tasks・file_nodes など）の DB（drizzle 経由）。docker-compose のエミュレータ。本番は Aurora DSQL。                                                                                                                          |
+| DynamoDB Local (`:8000`)   | 不透明セッション + 一時 state のストア。docker-compose のエミュレータ。本番は DynamoDB。                                                                                                                                                  |
+| oidc-server-mock (`:8080`) | ローカル用の OIDC プロバイダ。docker-compose のエミュレータ。本番は Cognito。                                                                                                                                                             |
+| Garage (`:3900`)           | S3 互換のオブジェクトストレージ（ファイル管理機能の実体）。presigned URL の署名検証が実際に動く必要があるためモックではなくこれで代替する。docker-compose のエミュレータ。本番は S3（[ADR 0006](docs/adr/0006-garage-for-local-s3.md)）。 |
 
 ## クラウド構成（AWS）
 

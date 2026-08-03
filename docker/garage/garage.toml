@@ -1,0 +1,27 @@
+# ローカル開発用 Garage（S3 互換ストレージ）の設定。単一ノード構成。
+# 公式 cookbook の「real-world」設定はマルチノードのクラスタ向けなのでそのまま写さない
+# （docs/adr/0006-garage-for-local-s3.md §8.1）。
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+
+# cookbook の例は 3（マルチノード前提）。単一ノードでは 3 だとレイアウトが適用できない。
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+# 単一ノードでクラスタを組まないため、自分自身を指せればよい。
+rpc_public_addr = "127.0.0.1:3901"
+# 開発専用の固定値（本番はこの構成自体を使わない。32 バイト＝64 文字の hex。
+# `python3 -c "import secrets; print(secrets.token_hex(32))"` で生成し直せるが、固定にしないと
+# コンテナ再作成のたびに garage_meta の内容と鍵が食い違ってクラスタが壊れる）。
+rpc_secret = "11ce3ad272ebe1ee0a73a0f142fc01c248623d2f6c1cf801ee9ceebe172552db"
+
+[s3_api]
+# @icasu/object-storage の AWS_REGION（ローカルも本番と同じ ap-northeast-1 を使う。
+# packages/object-storage/.env.example）と一致させる。SigV4 の署名検証はクライアントが署名に
+# 使ったリージョンと Garage 側の s3_region の一致を要求するため、ここがずれると全リクエストが
+# 署名不一致で失敗する。
+s3_region = "ap-northeast-1"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.localhost"

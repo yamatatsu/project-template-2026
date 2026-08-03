@@ -1,3 +1,10 @@
+# Garage(S3 互換ストレージ)の開発専用の固定値。本番はこの構成自体を使わない。
+# garage 本体とブートストラップ(garage-init)の両方が同じ値を要るので、ここを唯一の出所にする。
+# アプリ側の値は apps/backend/.env.example / packages/object-storage/.env.example。
+x-garage-access-key: &garage-access-key AKIAIOSFODNN7GARAGEDEV
+x-garage-secret-key: &garage-secret-key dev-only-change-me-0123456789abcdef0123
+x-garage-bucket: &garage-bucket app-files-dev
+
 services:
   db:
     image: postgres:17-alpine
@@ -40,18 +47,61 @@ services:
       - ./docker/dynamodb/init.sh:/init/init.sh:ro
     restart: 'no'
 
-  # oidc-server-mock — ローカル用の OIDC プロバイダ（本番は Cognito Hosted UI）。Duende IdentityServer ベース。
+  # Garage — ローカル用の S3 互換ストレージ(本番は S3)。presigned URL の SigV4 署名検証を
+  # 実際に動かす必要があるため、モックでは代替できない(docs/adr/0006-garage-for-local-s3.md)。
+  # --single-node --default-bucket がレイアウト割当・デフォルトバケット作成・アクセスキー登録
+  # (GARAGE_DEFAULT_* を読む)を丸ごと面倒みるので、残る CORS だけを garage-init が入れる。
+  garage:
+    image: dxflrs/garage:v2.3.0
+    # 公式イメージは ENTRYPOINT を持たず CMD が ["/garage", "server"] なのでフルパスから書く。
+    command: ['/garage', 'server', '--single-node', '--default-bucket']
+    ports:
+      # S3 API。presigned URL は署名に Host を含むため、BFF(署名する側)とブラウザ(使う側)の
+      # 両方からこの同じアドレス(http://localhost:3900)で到達できる必要がある。
+      - '3900:3900'
+      # RPC(クラスタ内部通信用。単一ノードでも garage server が bind する)。
+      - '3901:3901'
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: *garage-access-key
+      GARAGE_DEFAULT_SECRET_KEY: *garage-secret-key
+      GARAGE_DEFAULT_BUCKET: *garage-bucket
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+
+  # garage-init — バケットに CORS を入れるワンショットコンテナ(冪等)。garage の公式イメージは
+  # FROM scratch でシェルを持たないため、dynamodb-init と同じく別コンテナに分ける。
+  # `docker compose up --wait` はこのコンテナの正常終了を待つので、起動完了 = CORS 設定済み。
+  garage-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      - garage
+    environment:
+      AWS_ACCESS_KEY_ID: *garage-access-key
+      AWS_SECRET_ACCESS_KEY: *garage-secret-key
+      AWS_REGION: ap-northeast-1
+      S3_ENDPOINT: http://garage:3900
+      S3_BUCKET: *garage-bucket
+      # フロントエンドの Vite dev server 起点(README「はじめ方」参照)。
+      CORS_ORIGIN: http://localhost:5001
+    entrypoint: ['/bin/sh', '/init/init.sh']
+    volumes:
+      - ./docker/garage/init.sh:/init/init.sh:ro
+    restart: 'no'
+
+  # oidc-server-mock — ローカル用の OIDC プロバイダ(本番は Cognito Hosted UI)。Duende IdentityServer ベース。
   # BFF は OIDC 標準フローで実装しているため、環境変数で URL を差し替えるだけで同一コードで動く。
   # member/admin を email 付きで事前定義し、ログイン画面でユーザーを選べる
-  # （設定は docker/oidc-server-mock/{clients,users}.json）。エンドポイントは Duende 形式
-  # （/connect/authorize・/connect/token・/.well-known/openid-configuration/jwks）。
+  # (設定は docker/oidc-server-mock/{clients,users}.json)。エンドポイントは Duende 形式
+  # (/connect/authorize・/connect/token・/.well-known/openid-configuration/jwks)。
   oidc-server-mock:
     image: ghcr.io/soluto/oidc-server-mock:0.8.6
     ports:
       - '8080:80'
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      # AlwaysIncludeUserClaimsInIdToken=true（clients.json）で email を id_token に載せる。
+      # AlwaysIncludeUserClaimsInIdToken=true(clients.json)で email を id_token に載せる。
       # Cookie は SameSite=Lax にする。既定の SameSite=None は Secure 必須で、http の localhost では
       # ブラウザに破棄され、ログイン後の /connect/authorize/callback で認証が失われてログインループになる。
       SERVER_OPTIONS_INLINE: |
@@ -75,3 +125,5 @@ services:
 
 volumes:
   db_data:
+  garage_meta:
+  garage_data:
