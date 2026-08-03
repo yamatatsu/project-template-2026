@@ -1,0 +1,416 @@
+import { db } from '@icasu/db/client';
+import { type FileNodeRow, fileNodesTable } from '@icasu/db/schema';
+import { type Result, err, ok } from '@icasu/simple-result';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+
+import type { FileNode, PendingFile } from '../entities/file-node.ts';
+import { fileNodeLimits } from './file-node-limits.ts';
+import {
+  INITIAL_VERSION,
+  incrementVersion,
+  isOccAbortError,
+  isUniqueViolationError,
+  type Persisted,
+} from './shared/index.ts';
+
+/** OCC abort と unique 制約違反は、どちらも呼び出し側からは「割り込まれた」と同じ扱いにする。 */
+function isConflictError(cause: unknown): boolean {
+  return isOccAbortError(cause) || isUniqueViolationError(cause);
+}
+
+/**
+ * 親フォルダ行の版増分 UPDATE が 0 行だった（＝親が既に削除されていた）ことを表す内部専用の
+ * sentinel。トランザクション内で throw してロールバックさせ、外側の catch で conflict と
+ * 同じ扱いに写す。実在確認（check）から書き込み（act）までの間に親が消える TOCTOU は、書き込み
+ * 集合の重ね合わせが「別トランザクションと並行しているとき」しか OCC に拾われないため、
+ * この rowcount 検査が唯一の防御になる（到達不能な孤児行を作らないため）。
+ */
+class ParentGoneError extends Error {
+  constructor() {
+    super('parent folder was deleted');
+    this.name = 'ParentGoneError';
+  }
+}
+
+// DB 行 → ドメイン直和の parse をここで 1 回だけ払い、それより内側（ドメイン・ワイヤ）には
+// nullable を出さない（docs/specs/file-storage.md「ドメインの直和」）。write はドメインの直和から
+// fileNodeToRow で行を組む。read（一覧・検索）はこの repo を経由しない（mini-CQRS。ルートが
+// drizzle 直書きで status='ready' の行だけを扱う）。
+
+/**
+ * DB 行を直和へ parse する。`check` 制約（packages/db/src/schema.ts）が既に不整合な組み合わせを
+ * 排除しているため `err` は実質到達しないが、DB は外部境界なので throw せず Result で返す
+ * （.claude/rules/result-type.md の「プログラマのバグ」枠ではない）。呼び出し側（ルート）は 500 に倒す。
+ */
+export function rowToFileNode(
+  row: FileNodeRow,
+): Result<FileNode, { type: 'inconsistent-row'; id: string }> {
+  const base = { id: row.id, parentId: row.parentId, name: row.name, createdBy: row.createdBy };
+  const inconsistent = () => err({ type: 'inconsistent-row' as const, id: row.id });
+
+  if (row.kind === 'folder') {
+    if (
+      row.status !== 'ready' ||
+      row.storageKey !== null ||
+      row.size !== null ||
+      row.contentType !== null
+    ) {
+      return inconsistent();
+    }
+    return ok({ ...base, kind: 'folder' });
+  }
+
+  if (row.status === 'pending') {
+    if (row.storageKey === null || row.size !== null || row.contentType !== null) {
+      return inconsistent();
+    }
+    return ok({ ...base, kind: 'file', status: 'pending', storageKey: row.storageKey });
+  }
+
+  if (row.storageKey === null || row.size === null || row.contentType === null) {
+    return inconsistent();
+  }
+  return ok({
+    ...base,
+    kind: 'file',
+    status: 'ready',
+    storageKey: row.storageKey,
+    size: row.size,
+    contentType: row.contentType,
+  });
+}
+
+/** ドメイン直和 → DB の縮退表現（folder は 3 列 null、file は kind/status で決まる）へ写す。 */
+function fileNodeToRow(node: FileNode) {
+  const base = {
+    id: node.id,
+    parentId: node.parentId,
+    name: node.name,
+    createdBy: node.createdBy,
+    kind: node.kind,
+  };
+  if (node.kind === 'folder') {
+    return { ...base, status: 'ready' as const, storageKey: null, size: null, contentType: null };
+  }
+  if (node.status === 'pending') {
+    return {
+      ...base,
+      status: 'pending' as const,
+      storageKey: node.storageKey,
+      size: null,
+      contentType: null,
+    };
+  }
+  return {
+    ...base,
+    status: 'ready' as const,
+    storageKey: node.storageKey,
+    size: node.size,
+    contentType: node.contentType,
+  };
+}
+
+export async function findFileNode(
+  id: string,
+): Promise<Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }>> {
+  const [row] = await db.select().from(fileNodesTable).where(eq(fileNodesTable.id, id));
+  if (!row) return ok(null);
+  return toPersistedFileNode(row);
+}
+
+/** アップロード開始（POST /files）の再利用判定に使う。同一 (parentId, name) の行を探す。 */
+export async function findFileNodeByParentAndName(
+  parentId: string,
+  name: string,
+): Promise<Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }>> {
+  const [row] = await db
+    .select()
+    .from(fileNodesTable)
+    .where(and(eq(fileNodesTable.parentId, parentId), eq(fileNodesTable.name, name)));
+  if (!row) return ok(null);
+  return toPersistedFileNode(row);
+}
+
+/** parentId が実在する ready な folder かどうかを確認する（書き込み系の親検証専用）。 */
+export async function findParentFolder(parentId: string): Promise<{ id: string } | null> {
+  const [row] = await db
+    .select({ id: fileNodesTable.id })
+    .from(fileNodesTable)
+    .where(
+      and(
+        eq(fileNodesTable.id, parentId),
+        eq(fileNodesTable.kind, 'folder'),
+        eq(fileNodesTable.status, 'ready'),
+      ),
+    );
+  return row ?? null;
+}
+
+/**
+ * 新規行を追加する。行を親の下に置く書き込みなので、親フォルダ行の版も同一トランザクションで
+ * 増分する（並行時の孤児行を DSQL の OCC に拾わせるための書き込み集合の意図的な重ね合わせ。
+ * docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。この親の版増分が OCC abort と
+ * 衝突したら null を返す（呼び出し側は 409 に倒す。CAS ミスと区別しない）。
+ */
+export async function addFileNode<T extends FileNode>(node: T): Promise<Persisted<T> | null> {
+  const now = new Date();
+  try {
+    return await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(fileNodesTable)
+        .values({
+          ...fileNodeToRow(node),
+          version: INITIAL_VERSION,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      // insert が行を返さないのは不変条件違反（到達しない）。回復させず throw。
+      if (!created) {
+        throw new Error(`failed to insert file node: ${node.id}`);
+      }
+      const [parentBumped] = await tx
+        .update(fileNodesTable)
+        .set({ version: incrementVersion(fileNodesTable) })
+        .where(eq(fileNodesTable.id, node.parentId))
+        .returning({ id: fileNodesTable.id });
+      // 親が 0 行（実在確認の後に削除された）なら、insert ごとロールバックする。
+      if (!parentBumped) {
+        throw new ParentGoneError();
+      }
+      return {
+        value: node,
+        version: created.version,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      };
+    });
+  } catch (cause) {
+    if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
+    throw cause;
+  }
+}
+
+/**
+ * 既存の pending 行の storageKey を差し替えて再利用する（アップロード再開の手当て）。
+ * CAS は不要（先に来た方を勝たせる）だが、`kind='file' AND status='pending'` を述語に含める
+ * ことで check-and-act を 1 文に畳む —— これが無いと、呼び出し側（ルート）の pending 判定と
+ * この UPDATE の間に別クライアントの③が行を ready 化した場合、アップロード済み実体の
+ * storageKey を無条件に上書きしてしまう（参照喪失というデータ損失）。0 行なら「割り込まれた」
+ * ので null を返し、呼び出し側は 409 に倒す。版は必ず増分する —— 増分しないと、旧チケットを
+ * 持つクライアントの確定（③）が新しい storageKey に対して成立してしまう。
+ */
+export async function reuseUploadTarget(
+  id: string,
+  { storageKey }: { storageKey: string },
+): Promise<Persisted<PendingFile> | null> {
+  const now = new Date();
+  const [updated] = await db
+    .update(fileNodesTable)
+    .set({ storageKey, updatedAt: now, version: incrementVersion(fileNodesTable) })
+    .where(
+      and(
+        eq(fileNodesTable.id, id),
+        eq(fileNodesTable.kind, 'file'),
+        eq(fileNodesTable.status, 'pending'),
+      ),
+    )
+    .returning();
+  if (!updated) {
+    return null;
+  }
+  const parsed = rowToFileNode(updated);
+  if (!parsed.ok || parsed.value.kind !== 'file' || parsed.value.status !== 'pending') {
+    throw new Error(`inconsistent row after reusing upload target: ${id}`);
+  }
+  return {
+    value: parsed.value,
+    version: updated.version,
+    createdAt: updated.createdAt,
+    updatedAt: updated.updatedAt,
+  };
+}
+
+/**
+ * 次の状態を CAS で永続化する（リネーム・移動・アップロード確定の共通経路）。`previousParentId`
+ * と `node.parentId` が異なるとき（＝移動）だけ、移動先の親フォルダ行の版も同一トランザクションで
+ * 増分する。リネーム（parentId が変わらない）は対象行そのものを書くので追加の増分が要らない
+ * （docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。CAS ミスと、親の版増分が起こす
+ * OCC abort は区別せず、どちらも null で返す
+ * （呼び出し側はどちらも 409 に倒す）。
+ */
+export async function saveFileNode<T extends FileNode>(
+  node: T,
+  expectedVersion: number,
+  { previousParentId }: { previousParentId: string },
+): Promise<Persisted<T> | null> {
+  const { id: _id, createdBy: _createdBy, ...fields } = fileNodeToRow(node);
+  const now = new Date();
+  try {
+    return await db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(fileNodesTable)
+        .set({ ...fields, updatedAt: now, version: incrementVersion(fileNodesTable) })
+        .where(and(eq(fileNodesTable.id, node.id), eq(fileNodesTable.version, expectedVersion)))
+        .returning();
+      if (!saved) return null;
+
+      if (node.parentId !== previousParentId) {
+        const [parentBumped] = await tx
+          .update(fileNodesTable)
+          .set({ version: incrementVersion(fileNodesTable) })
+          .where(eq(fileNodesTable.id, node.parentId))
+          .returning({ id: fileNodesTable.id });
+        // 移動先の親が 0 行（実在確認の後に削除された）なら、対象行の更新ごとロールバックする。
+        if (!parentBumped) {
+          throw new ParentGoneError();
+        }
+      }
+      return {
+        value: node,
+        version: saved.version,
+        createdAt: saved.createdAt,
+        updatedAt: saved.updatedAt,
+      };
+    });
+  } catch (cause) {
+    if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
+    throw cause;
+  }
+}
+
+/**
+ * expectedVersion が一致するときだけ 1 行を削除する。アップロード確定（③）で HeadObject が
+ * 空を返した（＝② が失敗した）ときの後始末専用 —— 版が不一致なら「割り込まれていた」ので
+ * 行を残したまま呼び出し側が 409 にする。
+ */
+export async function removeFileNodeIfVersionMatches(
+  id: string,
+  expectedVersion: number,
+): Promise<boolean> {
+  const [removed] = await db
+    .delete(fileNodesTable)
+    .where(and(eq(fileNodesTable.id, id), eq(fileNodesTable.version, expectedVersion)))
+    .returning();
+  return removed != null;
+}
+
+export type FileNodeSubtree = {
+  ids: string[];
+  storageKeys: string[];
+  // 監査ログ（file.deleted の detail）用。行を消した後では名前を引けなくなるため、
+  // 削除と同じトランザクションで読み取っておく（ADR 0008）。
+  name: string;
+  parentId: string;
+};
+export type RemoveSubtreeError =
+  | { type: 'too-large'; count: number }
+  | { type: 'too-deep' }
+  | { type: 'conflict' };
+
+/**
+ * id を根とするサブツリー（自身＋子孫）を再帰 CTE で集めて削除する。件数（自身込み）が上限を
+ * 超えたら `too-large`、深さが上限を超えたら `too-deep` を返す。どちらも 1 行も消さない
+ * （呼び出し側は 400）。**収集から削除までを 1
+ * トランザクションに包む** —— 分けると、収集後・削除前の間に対象サブツリーへ作成/移動が commit
+ * した場合、その行は削除対象に入らないまま親だけ消え、孤児行が残る（「書き込み集合を重ねて OCC に
+ * 拾わせる」で閉じたはずのレースが、分割によって再び開いてしまう）。
+ * file には子孫が無いので単独行の削除として自然に動く。S3 の実体削除はここでは行わない
+ * （返した storageKeys を使って呼び出し側が object-storage を呼ぶ）。
+ */
+export async function removeFileNodeSubtree(
+  id: string,
+): Promise<Result<FileNodeSubtree | null, RemoveSubtreeError>> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [root] = await tx
+        .select({ name: fileNodesTable.name, parentId: fileNodesTable.parentId })
+        .from(fileNodesTable)
+        .where(eq(fileNodesTable.id, id));
+      if (!root) {
+        return ok(null);
+      }
+
+      // 上限より 1 段深くまで展開し、その段に行があれば「展開しきる前に打ち切られた」と判定する。
+      // 上限ちょうどで止めると、木を辿り終えたのか途中で切れたのかを区別できず、サブツリーの
+      // 一部だけを消して成功を返してしまう（親を失った到達不能な行が残り、誰も気づけない）。
+      const subtree = await tx.execute(sql`
+        WITH RECURSIVE subtree AS (
+          SELECT id, storage_key, 0 AS depth FROM file_nodes WHERE id = ${id}
+          UNION ALL
+          SELECT f.id, f.storage_key, s.depth + 1
+          FROM file_nodes f
+          INNER JOIN subtree s ON f.parent_id = s.id
+          WHERE s.depth < ${fileNodeLimits.subtreeDepth + 1}
+        )
+        SELECT id, storage_key, depth FROM subtree
+      `);
+      const rows = subtree.rows as { id: string; storage_key: string | null; depth: number }[];
+      // depth は integer なので pg ドライバでも number に来るが、db.execute は drizzle の型変換を
+      // 通らない経路なので、比較の前に明示的に数値へ寄せる。
+      if (rows.some((row) => Number(row.depth) > fileNodeLimits.subtreeDepth)) {
+        return err({ type: 'too-deep' as const });
+      }
+      if (rows.length > fileNodeLimits.subtreeSize) {
+        return err({ type: 'too-large' as const, count: rows.length });
+      }
+
+      const ids = rows.map((row) => row.id);
+      const storageKeys = rows
+        .map((row) => row.storage_key)
+        .filter((key): key is string => key !== null);
+
+      await tx.delete(fileNodesTable).where(inArray(fileNodesTable.id, ids));
+      return ok({ ids, storageKeys, name: root.name, parentId: root.parentId });
+    });
+  } catch (cause) {
+    if (isConflictError(cause)) return err({ type: 'conflict' });
+    throw cause;
+  }
+}
+
+export type FindAncestorIdsError = { type: 'max-depth-exceeded' };
+
+/**
+ * parentId 自身は含めず、その親から辿った祖先の id 列（ルート行到達で終わり）を返す。
+ * relocateFolder の循環判定にだけ使う（ドメインは DB を触らないため、辿るのはこのルート層寄りの
+ * repo の仕事。ADR 0007）。深さに上限を設けて有界にする（超えたら呼び出し側で 400）。
+ */
+export async function findAncestorIds(
+  parentId: string,
+): Promise<Result<string[], FindAncestorIdsError>> {
+  const ids: string[] = [];
+  let currentId = parentId;
+  // 次に辿る id は直前の行の parent_id に依存するため、この for は定義上逐次実行が正しく
+  // 並列化できない（migration runner の逐次適用と同型の理由）。
+  for (let depth = 0; depth < fileNodeLimits.ancestorDepth; depth++) {
+    // oxlint-disable-next-line no-await-in-loop
+    const [row] = await db
+      .select({ parentId: fileNodesTable.parentId })
+      .from(fileNodesTable)
+      .where(eq(fileNodesTable.id, currentId));
+    if (!row) {
+      return ok(ids);
+    }
+    ids.push(row.parentId);
+    if (row.parentId === currentId) {
+      // ルート行は自分自身を指す（自己参照）。到達したら終わり。
+      return ok(ids);
+    }
+    currentId = row.parentId;
+  }
+  return err({ type: 'max-depth-exceeded' });
+}
+
+function toPersistedFileNode(
+  row: FileNodeRow,
+): Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }> {
+  const parsed = rowToFileNode(row);
+  if (!parsed.ok) return parsed;
+  return ok({
+    value: parsed.value,
+    version: row.version,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
+}

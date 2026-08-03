@@ -1,4 +1,4 @@
-import type { NewTask, Task } from '@icasu/db/schema';
+import type { FileNodeRow, NewFileNodeRow, NewTask, Task } from '@icasu/db/schema';
 
 import { newRowColumns } from '../../__tests__/support.ts';
 
@@ -35,4 +35,52 @@ export async function seedTask(
     throw new Error('failed to seed task');
   }
   return row;
+}
+
+/**
+ * file_nodes を 1 行 seed して返す（files ルートと file-node repo のテスト用）。既定はルート直下・ready な
+ * folder。file を seed するときは `kind: 'file'` を渡す（既定で pending の storageKey を持つ
+ * ready なファイルにする）。マイグレーションが投入したルート行（ROOT_FILE_NODE_ID）を親の既定にする。
+ */
+export async function seedFileNode(
+  db: Db,
+  values: Partial<NewFileNodeRow> & { name: string },
+): Promise<FileNodeRow> {
+  const { ROOT_FILE_NODE_ID, fileNodesTable } = await import('@icasu/db/schema');
+  const kind = values.kind ?? 'folder';
+  const defaults =
+    kind === 'folder'
+      ? { status: 'ready' as const, storageKey: null, size: null, contentType: null }
+      : {
+          status: 'ready' as const,
+          storageKey: `files/seed/${values.name}`,
+          size: 10,
+          contentType: 'text/plain',
+        };
+  const [row] = await db
+    .insert(fileNodesTable)
+    .values({
+      ...newRowColumns(),
+      parentId: ROOT_FILE_NODE_ID,
+      createdBy: DEFAULT_CREATED_BY,
+      kind,
+      ...defaults,
+      ...values,
+    })
+    .returning();
+  if (!row) {
+    throw new Error('failed to seed file node');
+  }
+  return row;
+}
+
+/**
+ * file_nodes をルート行以外すべて削除する（file_nodes を触るテストの afterEach 用）。ルート行は
+ * マイグレーションが 1 回だけ投入する固定行なので、`db.delete(fileNodesTable)` で無条件に消すと
+ * 以降のテストが軒並み「親フォルダが見つからない」404 になる。
+ */
+export async function clearFileNodes(db: Db): Promise<void> {
+  const { ROOT_FILE_NODE_ID, fileNodesTable } = await import('@icasu/db/schema');
+  const { ne } = await import('drizzle-orm');
+  await db.delete(fileNodesTable).where(ne(fileNodesTable.id, ROOT_FILE_NODE_ID));
 }
