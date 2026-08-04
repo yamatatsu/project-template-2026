@@ -128,12 +128,14 @@ describe('DELETE /files/:id', () => {
     expect(res.status).toBe(400);
   });
 
-  it('member (file:read only) gets 403', async () => {
+  // ファイルの書き込みは member にも開いている（file:write を持つ）。role ゲートそのものの
+  // 検証は middleware/auth.test.ts の task:write 経路が担当する。
+  it('lets a member delete', async () => {
     await db.delete(usersTable);
     await seedSessionUser(db, 'member');
     const file = await seedFileNode(db, { name: 'a.txt', kind: 'file' });
 
     const res = await client.files[':id'].$delete({ param: { id: file.id } });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
   });
 });

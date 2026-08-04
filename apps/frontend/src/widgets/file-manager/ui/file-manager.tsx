@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { fetchFileNodes, searchFileNodes } from '@/entities/file-node';
-import { sessionQuery } from '@/entities/session';
+import { hasPermission, sessionQuery } from '@/entities/session';
 import { downloadFile, fetchContentUrl, openFile } from '@/features/download-file';
 import { createFolder, deleteFileNode, relocateFileNode } from '@/features/manage-file-node';
 import { uploadFile } from '@/features/upload-file';
@@ -57,7 +57,14 @@ export function FileManagerWidget() {
   if (!session) {
     return null;
   }
-  return <FileManager rootFileNodeId={session.rootFileNodeId} />;
+  // file:write を持たないユーザー（member）には書き込み操作の UI を出さない。これは UX であって
+  // 門番ではない —— 実際の拒否はサーバ側 RBAC の 403（apps/backend/CLAUDE.md）。
+  return (
+    <FileManager
+      rootFileNodeId={session.rootFileNodeId}
+      readonly={!hasPermission(session, 'file:write')}
+    />
+  );
 }
 
 /**
@@ -65,7 +72,7 @@ export function FileManagerWidget() {
  * （FSD の widget 層に閉じる）。ツリーの表示状態は widget のストアだけが持ち、
  * TanStack Query とは二重管理しない（ADR 0001）。
  */
-function FileManager({ rootFileNodeId }: { rootFileNodeId: string }) {
+function FileManager({ rootFileNodeId, readonly }: { rootFileNodeId: string; readonly: boolean }) {
   const [rootData, setRootData] = useState<FmEntity[] | null>(null);
   const previewUrls = useRef(new Map<string, string>());
   const [, forcePreviewRerender] = useState(0);
@@ -101,12 +108,17 @@ function FileManager({ rootFileNodeId }: { rootFileNodeId: string }) {
 
     api.intercept('request-data', handlers.handleRequestData);
     api.intercept('filter-files', handlers.handleFilterFiles);
-    api.intercept('create-file', handlers.handleCreateFile);
-    api.intercept('rename-file', handlers.handleRenameFile);
-    api.intercept('move-files', handlers.handleMoveFiles);
-    api.intercept('delete-files', handlers.handleDeleteFiles);
     api.intercept('download-file', handlers.handleDownloadFile);
     api.intercept('open-file', handlers.handleOpenFile);
+
+    // readonly が落とすのはメニュー項目と「Add New」ボタンだけで、ドラッグ＆ドロップの
+    // アップロード領域は残る（SVAR 2.6.0）。拒否されると分かっている要求を投げないよう、
+    // 書き込みアクションはここで握りつぶす（最終的な門番はサーバ側 RBAC の 403 のまま）。
+    const cancel = () => false as const;
+    api.intercept('create-file', readonly ? cancel : handlers.handleCreateFile);
+    api.intercept('rename-file', readonly ? cancel : handlers.handleRenameFile);
+    api.intercept('move-files', readonly ? cancel : handlers.handleMoveFiles);
+    api.intercept('delete-files', readonly ? cancel : handlers.handleDeleteFiles);
     // copy-files はスコープ外（menuOptions でメニューからも落とす）。
   }
 
@@ -142,7 +154,13 @@ function FileManager({ rootFileNodeId }: { rootFileNodeId: string }) {
 
   return (
     <Willow>
-      <Filemanager init={init} data={rootData} icons="simple" previews={previews} />
+      <Filemanager
+        init={init}
+        data={rootData}
+        icons="simple"
+        previews={previews}
+        readonly={readonly}
+      />
     </Willow>
   );
 }

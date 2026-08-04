@@ -27,20 +27,25 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 - ルート定義ファイルは `app/routes/*.tsx`。トップレベルに `src/routes/`（FSD 非レイヤー）は**作らない**。`tanstackRouter` プラグインで `routesDirectory` と `generatedRouteTree` を `app/` 配下に向ける（`vite.config.ts`）。
 - 生成物 `app/routeTree.gen.ts` は手で触らない。コミットはするが oxlint/oxfmt/steiger の対象外（各設定で除外済み。`tsc` 単独の typecheck/CI を壊さないため commit する）。
 - `app/router.tsx` は生成 `routeTree` を `createRouter` に束ねるだけの薄い層（テスト互換のため `routeTree` を re-export）。
-- レイアウトシェル（providers + ヘッダー/サイドナビ）はルートルート `app/routes/__root.tsx` → `app/app-layout.tsx`（`@/widgets/*` を合成）。
+- ルートルート `app/routes/__root.tsx` → `app/app-layout.tsx` は providers と認証ゲートだけを供給する。見た目のシェル（ヘッダー/サイドナビ）は pathless レイアウト `_app` が持つ。
 
 **ルートファイルは薄く保つ**。`createFileRoute(...)` で `component` に `@/pages/*` の public API を渡すだけ。データ取得・画面ロジックは pages に置く。
 
 **flat routes 命名規約**（`.` 区切りでパスを表現。子を持つ葉は `*.index.tsx`、`tasks.tsx` のような中間レイアウトは作らない）
 
-| URL                   | ファイル                         | route id                      |
-| --------------------- | -------------------------------- | ----------------------------- |
-| `/`                   | `routes/index.tsx`               | `/`（→ `/tasks` へ redirect） |
-| `/tasks`              | `routes/tasks.index.tsx`         | `/tasks/`                     |
-| `/tasks/new`          | `routes/tasks.new.tsx`           | `/tasks/new`                  |
-| `/tasks/$taskId`      | `routes/tasks.$taskId.index.tsx` | `/tasks/$taskId/`             |
-| `/tasks/$taskId/edit` | `routes/tasks.$taskId.edit.tsx`  | `/tasks/$taskId/edit`         |
-| `/users`              | `routes/users.tsx`               | `/users`                      |
+pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。URL には `_app` / `_admin` は現れない。
+
+| URL                   | ファイル                                     | route id                          |
+| --------------------- | -------------------------------------------- | --------------------------------- |
+| `/`                   | `routes/_app.index.tsx`                      | `/_app/`                          |
+| `/files`              | `routes/_app.files.tsx`（+ `.lazy.tsx`）     | `/_app/files`                     |
+| `/tasks`              | `routes/_app._admin.tasks.index.tsx`         | `/_app/_admin/tasks/`             |
+| `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`           | `/_app/_admin/tasks/new`          |
+| `/tasks/$taskId`      | `routes/_app._admin.tasks.$taskId.index.tsx` | `/_app/_admin/tasks/$taskId/`     |
+| `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx`  | `/_app/_admin/tasks/$taskId/edit` |
+| `/users`              | `routes/_app._admin.users.tsx`               | `/_app/_admin/users`              |
+
+**admin と member の機能差は画面の作り分けではなくサイドメニューの項目の有無で表す**（`widgets/app-sidebar` が各項目の表示条件を permission で宣言する）。到達性の制御は上記 `_app._admin`、実際の門番はサーバ側 RBAC の 403。
 
 **ルート追加の手順**: ① `app/routes/` に薄いルートファイルを足す → ② 画面実体は `@/pages/*` に作り public API を import → ③ `pnpm dev`（または `pnpm build`）で `routeTree.gen.ts` が再生成される。
 
@@ -51,8 +56,8 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 値を prop で注入する。
 
 ```tsx
-// app/routes/tasks.$taskId.index.tsx（app 層 — ここだけが path を知る）
-export const Route = createFileRoute('/tasks/$taskId/')({ component: RouteComponent });
+// app/routes/_app._admin.tasks.$taskId.index.tsx（app 層 — ここだけが path を知る）
+export const Route = createFileRoute('/_app/_admin/tasks/$taskId/')({ component: RouteComponent });
 
 function RouteComponent() {
   const { taskId } = Route.useParams();

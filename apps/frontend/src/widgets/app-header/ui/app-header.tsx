@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 
 import { sessionQuery } from '@/entities/session';
-import { LogoutButton, useIsAdmin } from '@/features/auth';
+import { LogoutButton } from '@/features/auth';
 import { Avatar, AvatarFallback } from '@/shared/ui/avatar';
 import {
   DropdownMenu,
@@ -12,24 +11,18 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { SidebarTrigger } from '@/shared/ui/sidebar';
 
-// トップ（サイドナビ無しのタスク一覧）と管理画面（サイドナビ有り）で共有するヘッダー。
-// 差分は variant に閉じる: 管理画面はサイドバートリガーを出し、トップは admin にだけ管理画面への
-// 導線を出す。
-type AppHeaderProps = { variant: 'top' | 'admin' };
-
-export function AppHeader({ variant }: AppHeaderProps) {
+// 全画面共通のヘッダー。画面間の遷移はサイドメニューに一本化しているので、ここはサイドバーの
+// 開閉とユーザーメニュー（email 表示・ログアウト）だけを持つ。
+export function AppHeader() {
   const { data: session } = useQuery(sessionQuery());
-  const isAdmin = useIsAdmin();
   const email = session?.email;
   const initial = (email?.[0] ?? 'U').toUpperCase();
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
       <div className="flex items-center gap-2">
-        {variant === 'admin' && <SidebarTrigger />}
-        <span className="text-lg font-semibold">
-          {variant === 'admin' ? '管理画面' : 'タスク一覧'}
-        </span>
+        <SidebarTrigger />
+        <span className="text-lg font-semibold">project-template-2026</span>
       </div>
 
       <DropdownMenu>
@@ -47,10 +40,6 @@ export function AppHeader({ variant }: AppHeaderProps) {
               {email}
             </DropdownMenuItem>
           ) : null}
-          {variant === 'top' && isAdmin ? (
-            <DropdownMenuItem render={<Link to="/tasks">管理画面へ</Link>} />
-          ) : null}
-          {variant === 'admin' ? <DropdownMenuItem render={<Link to="/">トップへ</Link>} /> : null}
           <LogoutButton />
         </DropdownMenuContent>
       </DropdownMenu>

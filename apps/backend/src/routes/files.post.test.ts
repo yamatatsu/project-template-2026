@@ -120,14 +120,16 @@ describe('POST /files (folder)', () => {
     expect(row).toBeUndefined();
   });
 
-  it('member (file:read only) gets 403', async () => {
+  // ファイルの書き込みは member にも開いている（file:write を持つ）。role ゲートそのものの
+  // 検証は middleware/auth.test.ts の task:write 経路が担当する。
+  it('lets a member create', async () => {
     await db.delete(usersTable);
     await seedSessionUser(db, 'member');
 
     const res = await client.files.$post({
       json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' } as CreateInput,
     });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
   });
 });
 

@@ -43,6 +43,22 @@
 クライアントの前提になってしまう（将来ルートをユーザー／グループ単位に分けるなら、`GET /me` が
 返す値が変わるだけで済む形にしておく）。
 
+## 認可 —— ツリーは全員で読み書きする
+
+ファイル機能は **member にも全面的に公開する**。`file:read`（一覧・検索・content URL 発行）と
+`file:write`（作成・アップロード確定・リネーム/移動・削除）を member と admin の両方が持つ
+（`apps/backend/src/authorization.ts` が単一定義源）。ツリーは全員共有の 1 本で行レベル認可を持たない
+以上、閲覧できる相手に編集を許さない理由が無い。
+
+フロントは `file:write` を持たないユーザーに対して `/files` の widget を read-only で描く。これは
+**UX であって門番ではない** —— 実際に拒むのはサーバ側 RBAC の 403 で、フロントに二重の判定を
+持たせない。SVAR の `readonly` はメニュー項目と「Add New」ボタンしか落とさず、ドラッグ＆ドロップの
+アップロード領域は残るため、`widgets/file-manager` は readonly のとき書き込みアクションの intercept を
+キャンセルに差し替える（拒否されると分かっている要求を送らないため）。
+
+現在の role 構成では両者とも `file:write` を持つので、この read-only 経路は将来 `file:write` を
+持たない role が増えたときに効く。
+
 ## ドメインの直和（`kind` / `status`）
 
 ドメイン型は `Folder` / `PendingFile` / `ReadyFile` の直和（`apps/backend/src/entities/file-node.ts`）。

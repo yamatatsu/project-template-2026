@@ -22,11 +22,11 @@ describe('GET /me', () => {
     const res = await client.me.$get();
 
     expect(res.status).toBe(200);
-    // 初回アクセスは JIT で role=member → task:read / file:read のみ。
+    // 初回アクセスは JIT で role=member → タスクは読むだけ、ファイルは読み書きできる。
     expect(await res.json()).toEqual({
       userSub: 'member-sub',
       email: 'member@example.com',
-      permissions: ['task:read', 'file:read'],
+      permissions: ['task:read', 'file:read', 'file:write'],
       rootFileNodeId: ROOT_FILE_NODE_ID,
     });
   });

@@ -7,7 +7,7 @@ export const actionValues = ['task:read', 'task:write', 'file:read', 'file:write
 export type Action = (typeof actionValues)[number];
 
 const rolePermissions: Record<UserRole, readonly Action[]> = {
-  member: ['task:read', 'file:read'],
+  member: ['task:read', 'file:read', 'file:write'],
   admin: ['task:read', 'task:write', 'file:read', 'file:write'],
 };
 
