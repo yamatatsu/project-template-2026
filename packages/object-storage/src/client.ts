@@ -13,14 +13,20 @@ function buildClientConfig(): S3ClientConfig {
   const endpoint = process.env.S3_ENDPOINT;
   const region = process.env.AWS_REGION;
 
+  // SDK 既定の `WHEN_SUPPORTED` は S3 リクエストに CRC32 チェックサムを自動付与する。presign は
+  // ボディを持たないまま署名するため「空ボディの CRC32」が署名済みクエリに焼き付き、実ファイルを
+  // PUT したクライアントが必ず 400 になる。チェックサムが必須の API（DeleteObjects 等）には
+  // `WHEN_REQUIRED` でも付くので、この設定で失うものは無い。
+  const common: S3ClientConfig = { region, requestChecksumCalculation: 'WHEN_REQUIRED' };
+
   if (!endpoint) {
-    return { region };
+    return common;
   }
 
   const accessKeyId = process.env.S3_ACCESS_KEY_ID;
   const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
   return {
-    region,
+    ...common,
     endpoint,
     forcePathStyle: true,
     ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
