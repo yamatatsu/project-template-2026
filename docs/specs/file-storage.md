@@ -13,7 +13,8 @@
 [0003](../adr/0003-presign-signature-in-url.md)（署名を URL クエリに載せる）・
 [0005](../adr/0005-object-storage-package.md)（`@icasu/object-storage` への切り出し）・
 [0007](../adr/0007-file-tree-parent-id.md)（`parentId` によるツリー表現）・
-[0008](../adr/0008-file-audit-log-exceptions.md)（監査ログの例外）。
+[0008](../adr/0008-file-audit-log-exceptions.md)（監査ログの例外）・
+[0009](../adr/0009-files-bucket-outside-cloudfront.md)（ファイル用バケットを CloudFront の外に置く）。
 
 ## ツリーの表現 —— `parentId` 参照
 
@@ -90,6 +91,9 @@ OCC」にある。どの操作でどの行を増分するかは `repositories/fi
 ブラウザ → S3 の presigned PUT/GET は、このアプリで唯一のクロスオリジンリクエストになる。BFF は
 同一オリジンのままなので、`apps/backend` に CORS ミドルウェアは足さない。S3 バケット側の CORS は
 `apps/iac` の `Files` construct が設定する。
+
+ファイル用バケットは CloudFront の背後に置かない（＝この境界を同一オリジン化しない）。理由は
+[ADR 0009](../adr/0009-files-bucket-outside-cloudfront.md)。
 
 ## 監査ログ
 

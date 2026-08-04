@@ -9,6 +9,7 @@ import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import type { IBucket } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -103,6 +104,11 @@ export class Api extends Construct {
   /** Lambda にセッションストアへの読み書き権限を付与する。 */
   grantSessionStore(table: ITable): void {
     table.grantReadWriteData(this.apiFn);
+  }
+
+  /** Lambda にファイル用バケットへの読み書き権限を付与する。 */
+  grantFileStorage(bucket: IBucket): void {
+    bucket.grantReadWrite(this.apiFn);
   }
 
   /**

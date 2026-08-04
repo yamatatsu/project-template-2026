@@ -6,6 +6,7 @@ import type { Construct } from 'constructs';
 import { Api } from './api.ts';
 import { Cdn } from './cdn.ts';
 import { Cognito } from './cognito.ts';
+import { Files } from './files.ts';
 import { Sessions } from './sessions.ts';
 
 export interface WebStackProps extends StackProps {
@@ -53,13 +54,17 @@ export class WebStack extends Stack {
       generateSecretString: { passwordLength: 64, excludePunctuation: true },
     });
 
-    // --- BFF Lambda の配線: セッションストア・OIDC 設定・ルート -------------
+    // --- ファイル用 S3 バケット（CORS の許可オリジンに cdn.appUrl が要るため Cdn の後） -----
+    const files = new Files(this, 'Files', { stage: props.stage, appUrl: cdn.appUrl });
+
+    // --- BFF Lambda の配線: セッションストア・ファイルストレージ・OIDC 設定・ルート ---------
     // API Gateway の authorizer は付けない — ブラウザはセッション Cookie しか持たず、
     // 認証は Lambda 内の Hono セッションミドルウェアが行う。クライアントシークレットと
     // Cookie シークレットは Lambda の環境変数として注入する（保存時は KMS で暗号化）。
     // 将来の強化策として、実行時に Secrets Manager から読む方式に変える余地がある。
     const issuer = `https://cognito-idp.${this.region}.amazonaws.com/${cognito.userPool.userPoolId}`;
     api.grantSessionStore(sessions.table);
+    api.grantFileStorage(files.bucket);
     api.addEnvironment({
       OIDC_ISSUER: issuer,
       OIDC_AUTHORIZE_URL: `${cognito.domainBaseUrl}/oauth2/authorize`,
@@ -75,6 +80,7 @@ export class WebStack extends Stack {
       COOKIE_SECURE: 'true',
       COOKIE_SECRET: cookieSecret.secretValue.unsafeUnwrap(),
       SESSION_TABLE_NAME: sessions.table.tableName,
+      S3_BUCKET: files.bucket.bucketName,
     });
     api.addRoutes();
   }

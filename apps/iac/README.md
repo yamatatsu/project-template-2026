@@ -2,10 +2,10 @@
 
 このアプリの AWS CDK（TypeScript）インフラ。スタックは2つ:
 
-| スタック            | リソース                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `Icasu-<Stage>-Db`  | Aurora **DSQL** クラスタ（サーバーレスな分散 Postgres）+ マイグレーション **Trigger**                     |
-| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**API Gateway + Lambda**（BFF）、**DynamoDB**（セッション） |
+| スタック            | リソース                                                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Icasu-<Stage>-Db`  | Aurora **DSQL** クラスタ（サーバーレスな分散 Postgres）+ マイグレーション **Trigger**                                                              |
+| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**API Gateway + Lambda**（BFF）、**DynamoDB**（セッション）、**S3**（ファイル管理の実体。CORS 付き） |
 
 ## アーキテクチャ
 
@@ -26,6 +26,11 @@ API と静的コンテンツは**単一オリジン**を共有する: CloudFront
 これはフロントエンドの構成と一致しており、RPC クライアントは本番で既に `/api` を向いている
 （`apps/frontend/src/shared/api/index.ts`）。Lambda はローカル開発（`apps/backend`）と
 _同じ_ Hono `app` を実行するため、バックエンドのコードは無変更で済む。
+
+**ファイル管理機能だけは例外**（[`docs/specs/file-storage.md`](../../docs/specs/file-storage.md)）:
+アップロード / ダウンロードはブラウザと専用の S3 バケット（`Files` construct）を presigned URL で
+直結し、BFF はバイトを中継しない。このアプリで唯一のクロスオリジンリクエストになるため、
+バケットに CORS（`allowedOrigins: [cdn.appUrl]`）を設定してある。
 
 ## 前提条件
 
