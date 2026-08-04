@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
+    "dev": "pnpm -r --parallel --reporter=append-only dev",
     "dev:backend": "pnpm --filter @icasu/backend dev",
     "dev:frontend": "pnpm --filter @icasu/frontend dev",
     "build": "pnpm -r build",
