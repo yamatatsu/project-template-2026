@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminUsersRouteImport } from './routes/_admin.users'
+import { Route as AdminFilesRouteImport } from './routes/_admin.files'
 import { Route as AdminTasksIndexRouteImport } from './routes/_admin.tasks.index'
 import { Route as AdminTasksNewRouteImport } from './routes/_admin.tasks.new'
 import { Route as AdminTasksTaskIdIndexRouteImport } from './routes/_admin.tasks.$taskId.index'
@@ -31,6 +32,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminFilesRoute = AdminFilesRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => AdminRoute,
+} as any).lazy(() => import('./routes/_admin.files.lazy').then((d) => d.Route))
 const AdminTasksIndexRoute = AdminTasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
@@ -54,6 +60,7 @@ const AdminTasksTaskIdEditRoute = AdminTasksTaskIdEditRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/files': typeof AdminFilesRoute
   '/users': typeof AdminUsersRoute
   '/tasks/new': typeof AdminTasksNewRoute
   '/tasks/': typeof AdminTasksIndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/files': typeof AdminFilesRoute
   '/users': typeof AdminUsersRoute
   '/tasks/new': typeof AdminTasksNewRoute
   '/tasks': typeof AdminTasksIndexRoute
@@ -72,6 +80,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_admin': typeof AdminRouteWithChildren
+  '/_admin/files': typeof AdminFilesRoute
   '/_admin/users': typeof AdminUsersRoute
   '/_admin/tasks/new': typeof AdminTasksNewRoute
   '/_admin/tasks/': typeof AdminTasksIndexRoute
@@ -82,6 +91,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/files'
     | '/users'
     | '/tasks/new'
     | '/tasks/'
@@ -90,6 +100,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/files'
     | '/users'
     | '/tasks/new'
     | '/tasks'
@@ -99,6 +110,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_admin'
+    | '/_admin/files'
     | '/_admin/users'
     | '/_admin/tasks/new'
     | '/_admin/tasks/'
@@ -134,6 +146,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/_admin/files': {
+      id: '/_admin/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof AdminFilesRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/_admin/tasks/': {
       id: '/_admin/tasks/'
       path: '/tasks'
@@ -166,6 +185,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminFilesRoute: typeof AdminFilesRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminTasksNewRoute: typeof AdminTasksNewRoute
   AdminTasksIndexRoute: typeof AdminTasksIndexRoute
@@ -174,6 +194,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminFilesRoute: AdminFilesRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminTasksNewRoute: AdminTasksNewRoute,
   AdminTasksIndexRoute: AdminTasksIndexRoute,

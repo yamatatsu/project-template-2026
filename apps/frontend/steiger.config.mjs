@@ -27,6 +27,23 @@ export default defineConfig([
       'fsd/insignificant-slice': 'off',
     },
   },
+  // SVAR File Manager は全アクションが単一の api オブジェクトに集まる構造で、intercept 配線を
+  // features に割ると api の参照が各所へ散る。widgets/file-manager/model/ に配線を集約し、
+  // 実際のミューテーションだけを features/* に切り出しているため、参照元は widgets/file-manager
+  // だけになる（docs/plans/0001-file-manager-s3.md §9.1）。widgets → features の依存方向は
+  // 正しいので、意図した構成として insignificant-slice を緩和する。
+  {
+    files: [
+      './src/entities/file-node/**',
+      './src/features/upload-file/**',
+      './src/features/download-file/**',
+      './src/features/manage-file-node/**',
+      './src/widgets/file-manager/**',
+    ],
+    rules: {
+      'fsd/insignificant-slice': 'off',
+    },
+  },
   // テスト・設定ファイル・生成物はアーキテクチャ解析の対象外。
   // テストコードの置き場は __tests__ ディレクトリ（または同居の *.test.{ts,tsx}）に統一する。
   // `test` ディレクトリは意図的に免除しない（FSD 解析に晒すことで __tests__ へ誘導する）。

@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { CheckSquare, Users } from 'lucide-react';
+import { CheckSquare, Folder, Users } from 'lucide-react';
 
 import {
   Sidebar,
@@ -13,6 +13,7 @@ import {
 
 const navItems = [
   { title: 'タスク', to: '/tasks', icon: CheckSquare },
+  { title: 'ファイル', to: '/files', icon: Folder },
   { title: 'ユーザー', to: '/users', icon: Users },
 ] as const;
 

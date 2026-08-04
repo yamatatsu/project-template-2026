@@ -99,6 +99,21 @@ drizzle/DB 層まで越境して bundle に漏れる）。
 - 置き場所: フォーム検証スキーマはそのスライスの `model/` に置く（例:
   `features/task-form/model/schema.ts`）。UI からは相対 import で使う。
 
+## SVAR ウィジェットの表示状態（例: `/files`）
+
+一部のウィジェット（`widgets/file-manager` 等）は自前のストアを持つ外部ライブラリ
+（SVAR File Manager）をラップする。この種のウィジェットでは以下を守る。
+
+- **ウィジェットのストアを表示状態の唯一の源にする**。TanStack Query と二重管理しない。
+- ウィジェットが要求する id（パス文字列等）とサーバの実体（uuid・楽観ロックの版）が食い違う場合は、
+  ウィジェットの要素に `uuid` / `version` を追加プロパティとして載せて運ぶ（サーバは id 変換の都合を
+  知らなくてよい）。
+- ミューテーション成功時はサーバが返した最新の版をストアへ書き戻す。失敗時は自前でロールバックを
+  書かず、対象を再取得してストアへ供給し直す。
+- ライブラリとの intercept 配線（`widgets/<name>/model/`）は、ライブラリの `api` を抽象した最小限の
+  インタフェースを受け取る関数として書く。ライブラリ本体を使わずに単体テストできるようにするため
+  （`widgets/file-manager/model/handlers.test.ts` が実例）。
+
 ## アーキテクチャ検査（steiger）
 
 `steiger`（`@feature-sliced/steiger-plugin`）が FSD 違反を検出する。設定は `steiger.config.mjs`。
