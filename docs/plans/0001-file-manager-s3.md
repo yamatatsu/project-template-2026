@@ -1,8 +1,26 @@
 # 実装計画 0001 — S3 オフロード型ファイル管理
 
-- ステータス: **未着手**
+- ステータス: **実装済み**。設計の生きた記述は [`docs/specs/file-storage.md`](../specs/file-storage.md)
+  へ転記済み（本ドキュメントは実装当時の計画として残す）。
 - 対象: `packages/db` / `packages/object-storage`（新規）/ `apps/backend` / `apps/frontend` / `apps/iac` /
   `docker-compose.yml`
+- **実装時の主な変更点**:
+  - Garage のブートストラップ（§8.1）は、手動の `layout assign` / `key import` ではなく
+    `garage server --single-node --default-bucket` に一本化した。より単純で、cookbook の
+    マルチノード手順を単一ノード用に手で調整する必要が無い。init コンテナに残る仕事は CORS だけに
+    なったため、ADR 0006 のとおり公式イメージ + ワンショット init コンテナ（`docker/garage/init.sh`）
+    の構成になっている。
+  - wire のスキーマ名は名詞始まりに統一した（`folderInputSchema` / `fileUploadInputSchema` /
+    `fileNodeInputSchema` / `fileNodeLocationInputSchema`。§6.1 の初期案は動詞始まりだったが
+    `apps/backend/CLAUDE.md` の命名規約に合わせて設計監査で修正した）。
+  - OCC abort（`OC001`）・unique 制約違反の判定は、drizzle が `DrizzleQueryError.cause` に生エラーを
+    ラップすることを踏まえ `cause` チェーンを辿る形にした（`repositories/shared/index.ts`）。
+  - 親フォルダ版の増分 UPDATE が 0 行（実在確認後に親が削除された TOCTOU）の場合はトランザクション
+    全体を rollback するようにした（`addFileNode` / `saveFileNode`）。`docs/specs/optimistic-lock.md`
+    に一般則として追記済み。
+  - `reuseUploadTarget` の UPDATE に `kind='file' AND status='pending'` の述語を追加し、③ の確定と
+    競合したときに ready 行の `storageKey` を破壊しないようにした。
+  - アップロード確定（③）で `ready` 行への再確定は 404 ではなく 409 を返す（行は実在するため）。
 - 関連仕様: [`docs/specs/backend-architecture.md`](../specs/backend-architecture.md)（BFF のレイヤ設計）・
   [`docs/specs/optimistic-lock.md`](../specs/optimistic-lock.md)（楽観ロック）・
   [`docs/specs/logs.md`](../specs/logs.md)（監査ログ）
