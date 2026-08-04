@@ -9,7 +9,7 @@ vi.mock('@icasu/db/client', () =>
 
 const meRoute = (await import('./me.get.ts')).default;
 const { db } = await import('@icasu/db/client');
-const { usersTable } = await import('@icasu/db/schema');
+const { usersTable, ROOT_FILE_NODE_ID } = await import('@icasu/db/schema');
 
 beforeAll(() => migrateTestDb(db));
 afterEach(() => db.delete(usersTable));
@@ -22,11 +22,12 @@ describe('GET /me', () => {
     const res = await client.me.$get();
 
     expect(res.status).toBe(200);
-    // 初回アクセスは JIT で role=member → task:read のみ。
+    // 初回アクセスは JIT で role=member → task:read / file:read のみ。
     expect(await res.json()).toEqual({
       userSub: 'member-sub',
       email: 'member@example.com',
-      permissions: ['task:read'],
+      permissions: ['task:read', 'file:read'],
+      rootFileNodeId: ROOT_FILE_NODE_ID,
     });
   });
 
@@ -41,7 +42,8 @@ describe('GET /me', () => {
     expect(await res.json()).toEqual({
       userSub: 'admin-sub',
       email: undefined,
-      permissions: ['task:read', 'task:write'],
+      permissions: ['task:read', 'task:write', 'file:read', 'file:write'],
+      rootFileNodeId: ROOT_FILE_NODE_ID,
     });
   });
 });

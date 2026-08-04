@@ -72,6 +72,10 @@ BFF（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コ�
   業務値はドメイン（`createTask`／`applyUpdate`）、記録メタデータは repo（`addTask`／`saveTask`）が決める。
   **`$onUpdate` は使わず、ハンドラでもセットしない**。
 - **DELETE はドメイン関数を挟まない**（状態遷移が無い）。repo の `removeTask` を直接呼ぶ。
+- **1 テーブルを複数の直和ドメインへ写すとき**（`file_nodes` → `kind`/`status` で判別する
+  `Folder`/`PendingFile`/`ReadyFile` が実例）は、DB 行 → 直和の parse を repo の境界で 1 回だけ払い、
+  それより内側（ドメイン・wire）に nullable を出さない。判別子は落とさず型で持つ（構造だけで分けると
+  TypeScript の構造的部分型に負ける）。
 
 ## 読み取り系（mini-CQRS）
 
@@ -122,13 +126,26 @@ BFF（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コ�
 - **action 名は `auditActionValues`（`src/audit.ts`）に足す**。RBAC の `actionValues`（`authorization.ts`）
   とは別物なので混ぜない。認証イベント（`auth.*`）は `@icasu/backend-auth` が所有する。
 
-| 仕掛け所                                | イベント                                         |
-| --------------------------------------- | ------------------------------------------------ |
-| `src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT） |
-| `src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted` |
+| 仕掛け所                                | イベント                                                                                              |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                                      |
+| `src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                                      |
+| `src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted` / `file.url_issued` |
 
 **記録しないもの**（要求が変わるまで増やさない）: 読み取り（`GET`）・404 / 409・Cookie が無い 401・
 リクエスト本文・email。`task.updated` の `detail` に載せるのは版と status の遷移だけ。
+
+**ファイル操作は例外を 2 つ持つ**（根拠は [ADR 0008](../../docs/adr/0008-file-audit-log-exceptions.md)）:
+`file.url_issued` は `disposition=attachment` のときだけ記録する（inline プレビューは記録しない）。
+`detail` にファイル名と `parentId` を載せる（フルパス・presigned URL 自体は載せない）。
+
+## ファイル管理
+
+`files.*.ts`（7 エンドポイント）・`entities/file-node.ts`・`repositories/file-node-db-repo.ts`・
+`wire/file-node.ts` の設計は [`docs/specs/file-storage.md`](../../docs/specs/file-storage.md) を参照
+（ツリー表現・アップロードの 3 段・親フォルダ版の増分・CORS 境界）。ファイルストレージ
+（`@icasu/object-storage`）は `@icasu/db/client` と同じ扱いで静的 import する
+（[ADR 0005](../../docs/adr/0005-object-storage-package.md)）。
 
 ## 公開面（exports）は `AppType` 一本
 

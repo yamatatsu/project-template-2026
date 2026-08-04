@@ -10,6 +10,14 @@ export const auditActionValues = [
   'task.created',
   'task.updated',
   'task.deleted',
+  'file.created',
+  'file.uploaded',
+  'file.renamed',
+  'file.moved',
+  'file.deleted',
+  // logs.md の「GET は記録しない」の例外（ADR 0008）。presigned URL がこのアプリで唯一の
+  // ファイルアクセス証跡になるため、disposition=attachment のときだけ発行の事実を記録する。
+  'file.url_issued',
 ] as const;
 export type AuditAction = (typeof auditActionValues)[number];
 

@@ -4,6 +4,13 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
 import { requestLogger } from './middleware/request-logger.ts';
+import fileContent from './routes/files.$fileId.content.get.ts';
+import fileDelete from './routes/files.$fileId.delete.ts';
+import filePut from './routes/files.$fileId.put.ts';
+import fileUploaded from './routes/files.$fileId.uploaded.post.ts';
+import fileList from './routes/files.list.ts';
+import filePost from './routes/files.post.ts';
+import fileSearch from './routes/files.search.get.ts';
 import me from './routes/me.get.ts';
 import taskDelete from './routes/tasks.$taskId.delete.ts';
 import taskGet from './routes/tasks.$taskId.get.ts';
@@ -35,7 +42,14 @@ export function createApp(config: AppConfig) {
     .route('/', taskGet)
     .route('/', taskPost)
     .route('/', taskPut)
-    .route('/', taskDelete);
+    .route('/', taskDelete)
+    .route('/', fileList)
+    .route('/', fileSearch)
+    .route('/', filePost)
+    .route('/', fileUploaded)
+    .route('/', filePut)
+    .route('/', fileDelete)
+    .route('/', fileContent);
 
   // requestLogger は最外周に置く。/auth 配下（認証イベントの発生源）まで含めて
   // リクエストスコープと requestId を行き渡らせるため。
@@ -43,6 +57,11 @@ export function createApp(config: AppConfig) {
   // CORS ミドルウェアは置かない。SPA と BFF は常に同一オリジンで配信される（dev は Vite プロキシ、
   // 本番は CloudFront が /api を同居させる）ため CORS 自体が発生しない。クロスオリジン配信に変える
   // 場合は、Cookie 認証なので origin の明示 + credentials 対応が必須（ワイルドカードは不可）。
+  //
+  // ブラウザ → S3 の presigned PUT/GET（ファイルのアップロード/ダウンロード。ADR 0002）はこの
+  // アプリで最初のクロスオリジンリクエストになるが、崩れるのは S3 側の CORS 設定だけで、
+  // BFF は同一オリジンのまま（この BFF は presigned URL の発行しかせず、バイトを中継しない）。
+  // ここに CORS ミドルウェアを足さないこと（apps/iac 側で S3 バケットに CORS を設定する）。
   return new Hono()
     .use('*', requestLogger())
     .route('/auth', auth.navRoute)
