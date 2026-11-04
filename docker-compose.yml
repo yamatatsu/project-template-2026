@@ -22,7 +22,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # DynamoDB Local — BFF のセッション/一時 state ストア（本番は CDK の DynamoDB テーブル）。
+  # DynamoDB Local — API のセッション/一時 state ストア（本番は CDK の DynamoDB テーブル）。
   # -sharedDb で単一テーブルを共有、-inMemory なので停止でデータは消える（dev 用途で十分）。
   dynamodb:
     image: amazon/dynamodb-local:latest
@@ -56,7 +56,7 @@ services:
     # 公式イメージは ENTRYPOINT を持たず CMD が ["/garage", "server"] なのでフルパスから書く。
     command: ['/garage', 'server', '--single-node', '--default-bucket']
     ports:
-      # S3 API。presigned URL は署名に Host を含むため、BFF(署名する側)とブラウザ(使う側)の
+      # S3 API。presigned URL は署名に Host を含むため、API(署名する側)とブラウザ(使う側)の
       # 両方からこの同じアドレス(http://localhost:3900)で到達できる必要がある。
       - '3900:3900'
       # RPC(クラスタ内部通信用。単一ノードでも garage server が bind する)。
@@ -91,7 +91,7 @@ services:
     restart: 'no'
 
   # oidc-server-mock — ローカル用の OIDC プロバイダ(本番は Cognito Hosted UI)。Duende IdentityServer ベース。
-  # BFF は OIDC 標準フローで実装しているため、環境変数で URL を差し替えるだけで同一コードで動く。
+  # API は OIDC 標準フローで実装しているため、環境変数で URL を差し替えるだけで同一コードで動く。
   # member/admin を email 付きで事前定義し、ログイン画面でユーザーを選べる
   # (設定は docker/oidc-server-mock/{clients,users}.json)。エンドポイントは Duende 形式
   # (/connect/authorize・/connect/token・/.well-known/openid-configuration/jwks)。

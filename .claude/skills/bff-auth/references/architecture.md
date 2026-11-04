@@ -10,23 +10,23 @@
 - [6. 設定注入（DI）と env](#6-設定注入diと-env)
 - [7. ローカル ↔ 本番の切り替え](#7-ローカル--本番の切り替え)
 - [8. フロントエンド連携](#8-フロントエンド連携)
-- [9. draft-ietf-oauth-browser-based-apps との対応](#9-draft-ietf-oauth-browser-based-apps-との対応)
+- [9. RFC 10017 との対応](#9-rfc-10017-との対応)
 
 ## 1. 登場人物とトラストモデル
 
 - **OIDC プロバイダ** = Cognito user pool + hosted UI（本番）/ oidc-server-mock（ローカル）。
-- **BFF** = Hono アプリ（`apps/backend`）。OAuth の **confidential client**。client secret を持ち、
+- **API** = Hono アプリ（`apps/backend`）。OAuth の **confidential client**。client secret を持ち、
   token endpoint に HTTP Basic（`client_id:client_secret`）で認証する（`libs/oidc.ts`）。
 - **SPA** = React（`apps/frontend`）。**トークンを一切扱わない**。持つのは session Cookie だけ。
 - **セッションストア** = DynamoDB（`libs/session.ts`）。トークンの実体はここにだけ置く。
 
 信頼境界: ブラウザは信頼しない。トークンはサーバ側にしか存在しないため、XSS があっても
-盗めるのは「Cookie 経由で BFF を叩ける」ことだけで、トークンそのものは奪えない
+盗めるのは「Cookie 経由で API を叩ける」ことだけで、トークンそのものは奪えない
 （HttpOnly なので JS からは Cookie 値すら読めない）。
 
 ## 2. ルーティングの2系統: `/auth` と `/api`
 
-**この分離が最重要かつ最も間違えやすい。** BFF は用途の異なる2系統を持つ。
+**この分離が最重要かつ最も間違えやすい。** API は用途の異なる2系統を持つ。
 
 | 系統 | パス | 何 | 呼び出し方 | Hono マウント | CloudFront / Vite |
 | --- | --- | --- | --- | --- | --- |
@@ -138,10 +138,10 @@ env 一覧（必須/任意・既定値は `apps/backend/.env.example` が単一�
 | セッション DB | DynamoDB Local（`:8000`、`DYNAMODB_ENDPOINT` 設定） | AWS DynamoDB（endpoint 未設定） |
 | Cookie Secure | `false`（http） | `true` + `__Host-` |
 | `/api`・`/auth` 振り分け | Vite proxy（`vite.config.ts`） | CloudFront Function（`cdn.ts`） |
-| 起動 | `vp run local:up` → `vp run dev`（フロント :5001 / BFF :3001） | Lambda（`apps/iac`） |
+| 起動 | `vp run local:up` → `vp run dev`（フロント :5001 / API :3001） | Lambda（`apps/iac`） |
 
 - IaC の Cognito は **confidential client**（`generateSecret: true`）で、callback URL は SPA では
-  なく **BFF の `/auth/callback`**。`callbackUrls` に本番 URL とローカル `http://localhost:5001/auth/callback`
+  なく **API の `/auth/callback`**。`callbackUrls` に本番 URL とローカル `http://localhost:5001/auth/callback`
   を両方登録している。
 - Lambda（`api.ts`）に **JWT authorizer を付けない**。ブラウザは JWT を持たない（Cookie のみ）ため。
   認証は Lambda 内の Hono `requireSession` が行う。
@@ -152,7 +152,7 @@ env 一覧（必須/任意・既定値は `apps/backend/.env.example` が単一�
 FSD レイヤーに沿って配置（`apps/frontend/CLAUDE.md` 参照）。
 
 - `shared/api`（`index.ts`）: `hc<AppType>(baseUrl, { init: { credentials: 'include' } })`。
-  `credentials: 'include'` が **BFF セッション Cookie を全 API 呼び出しに同送**する鍵。
+  `credentials: 'include'` が **セッション Cookie を全 API 呼び出しに同送**する鍵。
   `baseUrl` は `VITE_API_URL ?? '/api'`。
 - `entities/session`: `sessionQuery()`（`client.me.$get()`、non-OK は `UnauthorizedError` を throw、
   `retry: false`、`staleTime: 5 分`）。`UnauthorizedError` は「未ログイン」を一時障害と区別する専用型。
@@ -166,13 +166,13 @@ FSD レイヤーに沿って配置（`apps/frontend/CLAUDE.md` 参照）。
 - **重要**: フロントは backend の内部モジュール（zod スキーマ等）を runtime import しない。
   契約面は `AppType`（Hono RPC 型）一本（`apps/frontend/CLAUDE.md` / `apps/backend/CLAUDE.md`）。
 
-## 9. draft-ietf-oauth-browser-based-apps との対応
+## 9. RFC 10017 との対応
 
-このアプリの設計は [OAuth 2.0 for Browser-Based Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps)
-の **§6 BFF パターン**に準拠する。
+このアプリの設計は [RFC 10017](https://www.rfc-editor.org/info/rfc10017/)（OAuth 2.0 for Browser-Based Applications）
+の **§6.1 BFF パターン**に準拠する。
 
-- SPA にトークンを渡さず BFF がトークンを保持（§6 の中心思想）。
+- SPA にトークンを渡さず API がトークンを保持（§6.1 の中心思想）。
 - session Cookie の属性（HttpOnly / Secure / SameSite=Strict / `__Host-` / Domain なし / Path=/）は
   **§6.1.3.2** に対応（`libs/cookie.ts` の doc コメントに §6.1.3.2 が明記されている）。
-- BFF は confidential client として authorization code + PKCE を実行（`libs/oidc.ts`・`pkce.ts`）。
+- API は confidential client として authorization code + PKCE を実行（`libs/oidc.ts`・`pkce.ts`）。
 - state（CSRF）・nonce（id_token リプレイ）・PKCE（code 横取り）を各フローで検証。

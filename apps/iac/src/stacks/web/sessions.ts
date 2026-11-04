@@ -8,7 +8,7 @@ export interface SessionsProps {
 }
 
 /**
- * BFF 用の DynamoDB セッションストア。
+ * API 用の DynamoDB セッションストア。
  *
  * 単一テーブルにセッション（`sess#<id>`）と短命なログイン state（`state#<state>`）の
  * 両方を持ち、パーティションキー `pk` で区別する。期限切れのアイテムは `ttl` 属性に

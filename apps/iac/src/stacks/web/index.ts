@@ -57,7 +57,7 @@ export class WebStack extends Stack {
     // --- ファイル用 S3 バケット（CORS の許可オリジンに cdn.appUrl が要るため Cdn の後） -----
     const files = new Files(this, 'Files', { stage: props.stage, appUrl: cdn.appUrl });
 
-    // --- BFF Lambda の配線: セッションストア・ファイルストレージ・OIDC 設定・ルート ---------
+    // --- API Lambda の配線: セッションストア・ファイルストレージ・OIDC 設定・ルート ---------
     // API Gateway の authorizer は付けない — ブラウザはセッション Cookie しか持たず、
     // 認証は Lambda 内の Hono セッションミドルウェアが行う。クライアントシークレットと
     // Cookie シークレットは Lambda の環境変数として注入する（保存時は KMS で暗号化）。

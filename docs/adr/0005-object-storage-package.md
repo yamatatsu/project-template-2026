@@ -5,7 +5,7 @@
 
 ## 背景
 
-BFF から S3 を触る必要が生まれた（presigned URL の発行・`HeadObject`・`CopyObject`・`DeleteObjects`）。
+API から S3 を触る必要が生まれた（presigned URL の発行・`HeadObject`・`CopyObject`・`DeleteObjects`）。
 置き場所の候補は 3 つ。
 
 1. `apps/backend/src/repositories/` —— 既存の永続化層に同居させる。

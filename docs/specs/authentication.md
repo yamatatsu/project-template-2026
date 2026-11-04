@@ -1,4 +1,4 @@
-# 認証仕様（BFF パターン）
+# 認証仕様（RFC 10017 の BFF パターン）
 
 このドキュメントは、本モノレポの認証がどう動くかを人が読んで理解するための仕様書。
 実装は `packages/backend-auth`（`@icasu/backend-auth`）にあり、**このドキュメントとコードが
@@ -8,13 +8,13 @@
 
 ## 概要
 
-OAuth 2.0 authorization code + PKCE を **BFF（Backend-For-Frontend）パターン**で実装している。
-出典は [OAuth 2.0 for Browser-Based Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps)
-の §6（BFF）、Cookie 属性は §6.1.3.2。
+OAuth 2.0 authorization code + PKCE を **RFC 10017 の BFF パターン**で実装している。
+出典は [RFC 10017](https://www.rfc-editor.org/info/rfc10017/)（OAuth 2.0 for Browser-Based Applications）
+の §6.1（Backend for Frontend）、Cookie 属性は §6.1.3.2。
 
 - **OIDC プロバイダ**: 本番は Amazon Cognito、ローカルは oidc-server-mock。**同一コードが両方で動く**
   （差分はすべて `AuthConfig` に注入されるため）。
-- **クライアント**: Hono の BFF が **confidential client**（client secret を保持）としてトークン交換する。
+- **クライアント**: Hono の API が **confidential client**（client secret を保持）としてトークン交換する。
 - **セッション**: DynamoDB の 1 テーブルに保存。ブラウザには署名付き session id を載せた Cookie だけを返す。
 
 ### 中心不変条件 —— ブラウザが手にするトークンはゼロ
@@ -23,15 +23,15 @@ OAuth 2.0 authorization code + PKCE を **BFF（Backend-For-Frontend）パター
 > access / refresh / **id** トークンはすべてサーバ側（DynamoDB のセッション行）にだけ存在する。
 
 この一線を崩す変更（トークンを JSON で返す、`localStorage` に入れる、Cookie にアクセストークンを
-載せる、API Gateway に JWT authorizer を付ける等）は BFF パターンの否定であり、XSS による
+載せる、API Gateway に JWT authorizer を付ける等）は RFC 10017 の BFF パターンの否定であり、XSS による
 トークン窃取への構造的防御を失う。実装・レビューではこれを最優先で守る。
 
 ## 登場人物
 
 | 登場人物           | 実体                                     | 役割                                                                                                                                         |
 | ------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ブラウザ (SPA)** | `apps/frontend`（React）                 | `AuthGuard` が `/api/me` でセッションを確認し、未認証なら BFF のログインへ全画面遷移する。トークンには一切触れない。                         |
-| **BFF (Hono)**     | `apps/backend` + `@icasu/backend-auth`   | OAuth 遷移（`/auth/*`）と保護 JSON API（`/api/*`）を提供。confidential client としてトークン交換・リフレッシュを行い、セッションを管理する。 |
+| **ブラウザ (SPA)** | `apps/frontend`（React）                 | `AuthGuard` が `/api/me` でセッションを確認し、未認証なら API のログインへ全画面遷移する。トークンには一切触れない。                         |
+| **API (Hono)**     | `apps/backend` + `@icasu/backend-auth`   | OAuth 遷移（`/auth/*`）と保護 JSON API（`/api/*`）を提供。confidential client としてトークン交換・リフレッシュを行い、セッションを管理する。 |
 | **Cognito / OIDC** | 本番 Cognito / ローカル oidc-server-mock | hosted UI・`/authorize`・`/token`・`/logout` を提供する OIDC プロバイダ。                                                                    |
 | **DynamoDB**       | `apps/iac` の sessions テーブル          | 1 テーブルを `pk` で名前空間分け。`state#<state>`（ログイン途中の一時データ）と `sess#<sessionId>`（トークンを含むセッション行）を持つ。     |
 
@@ -54,26 +54,26 @@ OAuth 2.0 authorization code + PKCE を **BFF（Backend-For-Frontend）パター
 sequenceDiagram
     autonumber
     actor B as ブラウザ (SPA)
-    participant BFF as BFF (Hono)
+    participant API as API (Hono)
     participant IdP as Cognito / OIDC
     participant DB as DynamoDB
 
-    B->>BFF: GET /api/me（起動時・AuthGuard）
-    BFF-->>B: 401 unauthenticated（Cookie 無し）
-    B->>BFF: GET /auth/login?returnTo=/tasks（全画面遷移）
-    Note over BFF: PKCE verifier・state・nonce を生成
-    BFF->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo}・TTL 10分）
-    BFF-->>B: 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
+    B->>API: GET /api/me（起動時・AuthGuard）
+    API-->>B: 401 unauthenticated（Cookie 無し）
+    B->>API: GET /auth/login?returnTo=/tasks（全画面遷移）
+    Note over API: PKCE verifier・state・nonce を生成
+    API->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo}・TTL 10分）
+    API-->>B: 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
     B->>IdP: GET /authorize（hosted UI へ直接遷移）
     Note over IdP: ユーザーがログイン
     IdP-->>B: 302 → /auth/callback?code&state
-    B->>BFF: GET /auth/callback?code&state
-    BFF->>DB: consumeState(state)（読み取り＋削除・ワンタイム）
-    BFF->>IdP: POST /token（grant_type=authorization_code<br/>code_verifier・Basic(client_id:secret)）
-    IdP-->>BFF: access + refresh + id token + expires_in
-    Note over BFF: id_token を JWKS 検証（nonce 照合）→ sub, email を抽出
-    BFF->>DB: saveSession  sess#{id}（トークン一式・expiresAt・sub・email・TTL 30日）
-    BFF-->>B: Set-Cookie __Host-session + 302 → returnTo
+    B->>API: GET /auth/callback?code&state
+    API->>DB: consumeState(state)（読み取り＋削除・ワンタイム）
+    API->>IdP: POST /token（grant_type=authorization_code<br/>code_verifier・Basic(client_id:secret)）
+    IdP-->>API: access + refresh + id token + expires_in
+    Note over API: id_token を JWKS 検証（nonce 照合）→ sub, email を抽出
+    API->>DB: saveSession  sess#{id}（トークン一式・expiresAt・sub・email・TTL 30日）
+    API-->>B: Set-Cookie __Host-session + 302 → returnTo
 ```
 
 ### 説明
@@ -84,9 +84,9 @@ sequenceDiagram
 - **PKCE と state / nonce**: `/auth/login` で code verifier・state・nonce（各 32 バイト乱数）を
   生成し、`state#<state>` として DynamoDB に一時保存（TTL 10 分）。プロバイダには code verifier
   ではなく `code_challenge`（S256 ハッシュ）だけを渡す。
-- **hosted UI へは “ブラウザが” 遷移する**: BFF は authorize URL へリダイレクトするだけで、
-  hosted UI とやり取りするのはブラウザ本人。ユーザーの資格情報が BFF を通ることはない。
-- **コールバックとトークン交換**: プロバイダは `code` を付けて `/auth/callback` へ戻す。BFF は
+- **hosted UI へは “ブラウザが” 遷移する**: API は authorize URL へリダイレクトするだけで、
+  hosted UI とやり取りするのはブラウザ本人。ユーザーの資格情報が API を通ることはない。
+- **コールバックとトークン交換**: プロバイダは `code` を付けて `/auth/callback` へ戻す。API は
   `consumeState` で state を**一度だけ**消費（読み取りと同時に削除）して CSRF を防ぎ、
   `code` + `code_verifier` を `/token` に送ってトークンに交換する。confidential client なので
   HTTP Basic（`client_id:client_secret`）で認証する。
@@ -111,24 +111,24 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor B as ブラウザ (SPA)
-    participant BFF as BFF (Hono)
+    participant API as API (Hono)
     participant DB as DynamoDB
 
-    B->>BFF: GET /api/me（credentials: include）<br/>Cookie: __Host-session
-    Note over BFF: Cookie の署名を検証 → sessionId
+    B->>API: GET /api/me（credentials: include）<br/>Cookie: __Host-session
+    Note over API: Cookie の署名を検証 → sessionId
     alt Cookie が無い / 署名不正
-        BFF-->>B: 401 unauthenticated
+        API-->>B: 401 unauthenticated
     else 有効な Cookie
-        BFF->>DB: getSession(sessionId)
+        API->>DB: getSession(sessionId)
         alt セッションが無い / TTL 切れ
-            DB-->>BFF: （該当なし）
-            Note over BFF: Cookie をクリア
-            BFF-->>B: 401 unauthenticated
+            DB-->>API: （該当なし）
+            Note over API: Cookie をクリア
+            API-->>B: 401 unauthenticated
         else セッションあり
-            DB-->>BFF: SessionData（accessTokenExpiresAt 含む）
-            Note over BFF: expiresAt − 60秒 ≤ now ? でリフレッシュ要否を判定<br/>（失効間近なら「3. トークンリフレッシュ」へ）
-            Note over BFF: c.set('session', {userSub, email}) → ハンドラ実行
-            BFF-->>B: 200 { userSub, email }
+            DB-->>API: SessionData（accessTokenExpiresAt 含む）
+            Note over API: expiresAt − 60秒 ≤ now ? でリフレッシュ要否を判定<br/>（失効間近なら「3. トークンリフレッシュ」へ）
+            Note over API: c.set('session', {userSub, email}) → ハンドラ実行
+            API-->>B: 200 { userSub, email }
         end
     end
 ```
@@ -160,26 +160,26 @@ API 保護の中で、アクセストークンが**失効間近のときだけ**
 sequenceDiagram
     autonumber
     actor B as ブラウザ (SPA)
-    participant BFF as BFF (Hono)
+    participant API as API (Hono)
     participant IdP as Cognito / OIDC
     participant DB as DynamoDB
 
-    Note over BFF: 保護 API 処理中に「失効間近」と判定（expiresAt − 60秒 ≤ now）
+    Note over API: 保護 API 処理中に「失効間近」と判定（expiresAt − 60秒 ≤ now）
     alt refresh token が無い
-        Note over BFF: セッション破棄 + Cookie クリア
-        BFF-->>B: 401 unauthenticated
+        Note over API: セッション破棄 + Cookie クリア
+        API-->>B: 401 unauthenticated
     else refresh token あり
-        BFF->>IdP: POST /token（grant_type=refresh_token<br/>refresh_token・Basic(client_id:secret)）
+        API->>IdP: POST /token（grant_type=refresh_token<br/>refresh_token・Basic(client_id:secret)）
         alt invalid_grant（refresh token が失効/無効）
-            IdP-->>BFF: 400 invalid_grant
-            Note over BFF: セッション破棄 + Cookie クリア
-            BFF-->>B: 401 unauthenticated
+            IdP-->>API: 400 invalid_grant
+            Note over API: セッション破棄 + Cookie クリア
+            API-->>B: 401 unauthenticated
         else 成功
-            IdP-->>BFF: 新しい access + id token（+ refresh token?） + expires_in
-            Note over BFF: refresh token はローテーション時のみ差し替え<br/>id token もここで一緒に更新される
-            BFF->>DB: saveSession（access・id token・expiresAt を上書き）
-            Note over BFF: そのまま本来の API 処理を続行
-            BFF-->>B: 200（Cookie は不変）
+            IdP-->>API: 新しい access + id token（+ refresh token?） + expires_in
+            Note over API: refresh token はローテーション時のみ差し替え<br/>id token もここで一緒に更新される
+            API->>DB: saveSession（access・id token・expiresAt を上書き）
+            Note over API: そのまま本来の API 処理を続行
+            API-->>B: 200（Cookie は不変）
         end
     end
 ```
@@ -216,15 +216,15 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor B as ブラウザ (SPA)
-    participant BFF as BFF (Hono)
+    participant API as API (Hono)
     participant IdP as Cognito / OIDC
     participant DB as DynamoDB
 
-    B->>BFF: GET /auth/logout（LogoutButton・全画面遷移）
+    B->>API: GET /auth/logout（LogoutButton・全画面遷移）
     opt Cookie があれば
-        BFF->>DB: deleteSession(sessionId)
+        API->>DB: deleteSession(sessionId)
     end
-    BFF-->>B: Set-Cookie 削除（__Host- 削除時も Secure 必須） + 302 → Cognito logout
+    API-->>B: Set-Cookie 削除（__Host- 削除時も Secure 必須） + 302 → Cognito logout
     B->>IdP: GET /logout?...&redirect=appBaseUrl
     IdP-->>B: 302 → アプリ先頭（未認証状態）
 ```

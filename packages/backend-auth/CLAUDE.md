@@ -1,7 +1,7 @@
 # CLAUDE.md — packages/backend-auth
 
-BFF（Backend-For-Frontend）認証パッケージ（`@icasu/backend-auth`）で作業する際のルール。
-OIDC 認可コード + PKCE フローを実装し、**設定を注入で受け取る**（`process.env` を直接読まない）。
+認証パッケージ（`@icasu/backend-auth`）で作業する際のルール。
+RFC 10017 の BFF パターンで OIDC 認可コード + PKCE フローを実装し、**設定を注入で受け取る**（`process.env` を直接読まない）。
 ホスト（`apps/backend`）が `createAuth(config)` で組み立て、返ってきた Hono app を
 `app.route('/auth', auth.route)` にマウントし、保護ルートで `auth.requireSession` を再利用する。
 
@@ -14,7 +14,7 @@ OIDC 認可コード + PKCE フローを実装し、**設定を注入で受け�
 src/
   index.ts        # 公開 API（createAuth / loadAuthConfigFromEnv / 型）
   route.ts        # createAuthRoute → /login /callback /logout（/me はホスト apps/backend が所有）
-  route.test.ts   # BFF フロー全体の仕様（後述）
+  route.test.ts   # 認証フロー全体の仕様（後述）
   middleware.ts   # createRequireSession（セッション検証 + アクセストークンの自動リフレッシュ）
   audit.ts        # 認証（authN）の監査イベント名の単一定義源 + auditAuth
   libs/
@@ -52,7 +52,7 @@ src/
   フロントの Hono RPC クライアントに流れるため、途中変数に分解しない（`tasks` ルートと同じ規約）。
 - **ステートフルな部品は `createAuth` で1度だけ構築する**。DynamoDB クライアント（`session.ts`）
   とリモート JWKS（`jwks.ts`）は各ファクトリのクロージャに閉じ込め、リクエストごとに作らない。
-- **BFF セキュリティプロファイル**。ブラウザが持つのは不透明・署名付きの session id を載せた
+- **RFC 10017 の BFF パターンのセキュリティプロファイル**。ブラウザが持つのは不透明・署名付きの session id を載せた
   Cookie のみ（HttpOnly / SameSite=Strict / 本番は `__Host-` プレフィックス）。アクセス／
   リフレッシュ／id トークンはサーバ側（`session.ts` の DynamoDB）だけに保持する。
 - **トークンのリフレッシュ**。`requireSession` は失効間近のアクセストークンを透過的に更新し、
@@ -74,7 +74,7 @@ src/
 実物を動かす（`process.env` を書き換えない）。
 
 - `route.test.ts` — `createAuthRoute` の Hono app を実 Cookie で駆動し、login → callback →
-  logout の BFF フロー全体（PKCE・state・Cookie 署名・自動リフレッシュ・オープンリダイレクト防止）を
+  logout の認証フロー全体（PKCE・state・Cookie 署名・自動リフレッシュ・オープンリダイレクト防止）を
   記述する。`/me` 本体はホストが所有するため、ここでは `requireSession` を差した最小の保護プローブ
   （`/probe`）で Cookie 検証・自動リフレッシュ・ログアウト後の失効という統合挙動だけを見る。注入する
   フェイクは2つの境界のみ: セッションストア（in-memory Map）と、トークンエンドポイント / id_token 検証

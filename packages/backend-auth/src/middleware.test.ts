@@ -8,7 +8,7 @@ import { type AuthEnv, createRequireSession } from './middleware.ts';
 /**
  * `requireSession` の仕様。
  *
- * BFF フロー全体を実 Cookie で駆動する `route.test.ts` と違い、こちらは3つの依存 —
+ * 認証フロー全体を実 Cookie で駆動する `route.test.ts` と違い、こちらは3つの依存 —
  * cookie ヘルパー・セッションストア・トークンエンドポイント — にフェイクを注入して
  * ミドルウェアを分離し、各分岐（Cookie 無し / セッション無し / 有効 / リフレッシュ＋
  * ローテーション / 無効化）を、どの副作用が発火したかまで直接検証できるようにする。

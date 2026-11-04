@@ -1,13 +1,13 @@
 ---
 name: bff-auth
-description: このモノレポ（project-template-2026）の認証の唯一の実装ガイド。OAuth 2.0 authorization code + PKCE を confidential client として実装した BFF（Backend-For-Frontend）パターン（draft-ietf-oauth-browser-based-apps §6 準拠）。ブラウザには不透明・署名付きの HttpOnly セッション Cookie だけを渡し、アクセス／リフレッシュ／id トークンはサーバ側（DynamoDB）にのみ保持する。以下のいずれかのとき必ず読むこと —— (1) 認証・ログイン・ログアウト・セッション・Cookie・OIDC/OAuth/PKCE・トークンリフレッシュ・`@icasu/backend-auth`・Cognito・oidc-server-mock について質問された、(2) ログイン/ログアウト/セッション/保護ルート/認可などの認証関連機能を実装・変更・レビューする、(3) `packages/backend-auth`・`apps/frontend` の `features/auth`・`entities/session`・`apps/iac` の Cognito/CloudFront/DynamoDB セッション周りを触る、(4) 認証の設計判断（なぜ Cookie にトークンを載せないか、なぜ /auth と /api を分けるか等）や落とし穴を知りたい。
+description: このモノレポ（project-template-2026）の認証の唯一の実装ガイド。OAuth 2.0 authorization code + PKCE を confidential client として実装した RFC 10017 の BFF パターン（§6.1 準拠）。ブラウザには不透明・署名付きの HttpOnly セッション Cookie だけを渡し、アクセス／リフレッシュ／id トークンはサーバ側（DynamoDB）にのみ保持する。以下のいずれかのとき必ず読むこと —— (1) 認証・ログイン・ログアウト・セッション・Cookie・OIDC/OAuth/PKCE・トークンリフレッシュ・`@icasu/backend-auth`・Cognito・oidc-server-mock について質問された、(2) ログイン/ログアウト/セッション/保護ルート/認可などの認証関連機能を実装・変更・レビューする、(3) `packages/backend-auth`・`apps/frontend` の `features/auth`・`entities/session`・`apps/iac` の Cognito/CloudFront/DynamoDB セッション周りを触る、(4) 認証の設計判断（なぜ Cookie にトークンを載せないか、なぜ /auth と /api を分けるか等）や落とし穴を知りたい。
 ---
 
-# BFF 認証（project-template-2026）
+# 認証（project-template-2026）
 
-このモノレポの認証は **BFF（Backend-For-Frontend）パターン**で実装されている。
-出典は [OAuth 2.0 for Browser-Based Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps)（IETF draft）の
-**§6 "Backend For Frontend (BFF)"**、Cookie 属性は **§6.1.3.2**。
+このモノレポの認証は **RFC 10017 の BFF パターン**で実装されている。
+出典は [RFC 10017](https://www.rfc-editor.org/info/rfc10017/)（OAuth 2.0 for Browser-Based Applications） の
+**§6.1 "Backend for Frontend (BFF)"**、Cookie 属性は **§6.1.3.2**。
 
 作業を始める前にまずこの SKILL.md 全体を読み、深掘りが必要になったら下記の reference を開く。
 **このスキルと各ソースの doc コメント／各 `CLAUDE.md` が認証の正典**で、記憶や一般論で
@@ -20,16 +20,16 @@ description: このモノレポ（project-template-2026）の認証の唯一の�
 > （DynamoDB のセッション行）にだけ存在する。
 
 この一線を崩す提案（トークンを JSON で返す、`localStorage` に入れる、API Gateway に JWT
-authorizer を付ける、Cookie にアクセストークンを載せる等）は **BFF パターンの否定**であり、
+authorizer を付ける、Cookie にアクセストークンを載せる等）は **RFC 10017 の BFF パターンの否定**であり、
 XSS によるトークン窃取への構造的防御を失う。実装・レビューではこれを最優先で守る。
 
 ## 全体像（1 段落）
 
-Cognito（本番）/ oidc-server-mock（ローカル）を **OIDC プロバイダ**、Hono BFF を
+Cognito（本番）/ oidc-server-mock（ローカル）を **OIDC プロバイダ**、Hono の API を
 **confidential client**（client secret 保持）とする authorization code + PKCE フロー。
-ログインは BFF の `/auth/login` → プロバイダ hosted UI → `/auth/callback` へフルページ遷移し、
-BFF が code をトークンに交換して DynamoDB にセッション行を作り、署名付き session Cookie を
-発行する。以後 SPA は `credentials: 'include'` で `/api/*`（JSON API）を叩き、BFF の
+ログインは API の `/auth/login` → プロバイダ hosted UI → `/auth/callback` へフルページ遷移し、
+API が code をトークンに交換して DynamoDB にセッション行を作り、署名付き session Cookie を
+発行する。以後 SPA は `credentials: 'include'` で `/api/*`（JSON API）を叩き、API の
 `requireSession` ミドルウェアが Cookie → セッション検証（＋失効間近なら透過リフレッシュ）を行う。
 
 ## パッケージと責務（どこを触るか）

@@ -16,7 +16,7 @@
 session Cookie は `SameSite=Strict`。一見「IdP からの `/auth/callback` リダイレクトで Cookie が
 送られず壊れる」と思えるが壊れない。理由: **この Cookie が発行されるのは callback の中**で、
 クロスサイトの IdP→callback リダイレクト時点ではまだ存在しない。以後 Cookie が送られるのは
-同一オリジンの SPA→BFF（API 呼び出し・ログアウト遷移）だけ。だから Strict がログインフローを
+同一オリジンの SPA→API（API 呼び出し・ログアウト遷移）だけ。だから Strict がログインフローを
 妨げない。「Lax に緩めないと動かない」という誤解で緩めないこと。`libs/cookie.ts` の doc コメント参照。
 
 ## 3. DynamoDB Local は TTL で失効させない → 読み取り時にも ttl チェック
@@ -91,7 +91,7 @@ JWKS はキャッシュが効く。ハンドラ内で `new DynamoDBClient()` し
 ## 12. 「認証の仕様＝テスト」。挙動を変えたらテストを更新
 
 `packages/backend-auth/src/route.test.ts`・`middleware.test.ts`・`libs/auth.test.ts` が
-BFF フロー全体（login→callback→me→logout、リフレッシュ、ローテーション、無効化、
+認証フロー全体（login→callback→me→logout、リフレッシュ、ローテーション、無効化、
 open-redirect ガード、`__Host-` 削除）を**実 Cookie で駆動して**固定している。DI を活かして
 フェイクを注入する境界は「セッションストア（in-memory Map）」と「token endpoint / id_token 検証
 （`vi.fn()`）」の2つだけで、`process.env` は書き換えない。認証を変更したら必ずこれらを

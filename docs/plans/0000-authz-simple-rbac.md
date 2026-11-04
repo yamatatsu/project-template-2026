@@ -6,7 +6,7 @@
 - **実装時の 0000 からの変更**: `users` に `email` を**持たせない**（IdP を単一の真実の源とする。
   `session.email` は `string | undefined` で結合キーにもならず、DB に置くと二重管理になる）。これに伴い
   §5 Phase 1/3 のコード例から `email` を除き、§8 の「email 更新」未決事項を削除した。
-- 関連仕様: [`docs/specs/authentication.md`](../specs/authentication.md)（BFF 認証の全体像）
+- 関連仕様: [`docs/specs/authentication.md`](../specs/authentication.md)（認証の全体像）
 
 このドキュメントは実装者がこのリポジトリの他の文脈を知らなくても着手できるよう、**現状・設計判断・
 手順・受け入れ条件**を自己完結で書いてある。着手前にこの計画と上記 2 リンクに目を通すこと。
@@ -38,7 +38,7 @@ User）** も **何を許すか（authZ）** も持っていない。ここに�
 
 - 管理画面や role 付与 UI。role 変更は当面シード / 手動運用（§6 で最小手段だけ示す）。
 - tasks の owner スコープ化（行レベル認可）。→ §7 に将来フェーズとして記載。
-- 認証（authN）そのものの変更。BFF パターン・セッション実装（`@icasu/backend-auth`）は触らない。
+- 認証（authN）そのものの変更。RFC 10017 の BFF パターン・セッション実装（`@icasu/backend-auth`）は触らない。
 
 ## 3. 現状（実装者向けの最小コンテキスト）
 
@@ -299,4 +299,4 @@ RBAC（role の粗粒度）とは別物。「この User の tasks だけ見せ�
 - [`packages/db/CLAUDE.md`](../../packages/db/CLAUDE.md) — DSQL 互換のスキーマ規約とマイグレーション。
 - [`packages/backend-auth/CLAUDE.md`](../../packages/backend-auth/CLAUDE.md) — session / `requireSession`
   / `SessionContext` の実装。
-- [`docs/specs/authentication.md`](../specs/authentication.md) — BFF 認証の全体像。
+- [`docs/specs/authentication.md`](../specs/authentication.md) — 認証の全体像。

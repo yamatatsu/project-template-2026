@@ -10,7 +10,7 @@ import { hc } from 'hono/client';
  */
 const baseUrl = import.meta.env.VITE_API_URL ?? '/api';
 
-// `credentials: 'include'` は、BFF のセッション Cookie をすべての API 呼び出しに
+// `credentials: 'include'` は、API のセッション Cookie をすべての API 呼び出しに
 // 同送する（かつ Set-Cookie を保存する）ため。ブラウザがトークンを目にすることはなく、
 // 持つのは backend が発行する不透明な HttpOnly セッション Cookie だけ。
 export const client = hc<AppType>(baseUrl, {

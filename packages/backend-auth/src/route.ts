@@ -24,7 +24,7 @@ export interface AuthRouteDeps {
 }
 
 /**
- * BFF の OAuth 遷移ルート（`/login`・`/callback`・`/logout`）を組み立てる。
+ * API の OAuth 遷移ルート（`/login`・`/callback`・`/logout`）を組み立てる。
  *
  * ここはすべて**ブラウザのフルページ遷移**専用で、RPC クライアントからは呼ばない
  * （`/callback` は IdP に登録する redirect_uri）。ホストは `/auth` にマウントする。

@@ -13,7 +13,7 @@
 - **署名 Cookie（CloudFront signed cookies）** —— リソースのパスパターンと期限を含むポリシーに署名し、Cookie
   として渡す。既存の CloudFront distribution に `/files/*` behavior を足し、trusted key group を設定する。
 
-このアプリは既にセッションを HttpOnly Cookie で運ぶ BFF パターンなので、後者は一見よく馴染む。
+このアプリは既にセッションを HttpOnly Cookie で運ぶ RFC 10017 の BFF パターンなので、後者は一見よく馴染む。
 
 ## 決定
 

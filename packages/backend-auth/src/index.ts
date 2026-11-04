@@ -1,8 +1,8 @@
 import { type AuthConfig } from './libs/config.ts';
 /**
- * `@icasu/backend-auth` — BFF（Backend-For-Frontend）認証機能。
+ * `@icasu/backend-auth` — RFC 10017 の BFF パターンによる認証機能。
  *
- * `createAuth(config)` は注入された `AuthConfig` から、自己完結した BFF 認証部品一式を
+ * `createAuth(config)` は注入された `AuthConfig` から、自己完結した認証部品一式を
  * 組み立てる:
  *  - `navRoute`: OIDC authorization-code + PKCE の**ブラウザ遷移**（login / callback / logout）
  *    を実装する Hono app。ホストが `/auth` にマウントする;
@@ -25,7 +25,7 @@ import { createAuthRoute } from './route.ts';
 export { type AuthConfig, loadAuthConfigFromEnv } from './libs/config.ts';
 export { type AuthEnv, type RequireSession, type SessionContext } from './middleware.ts';
 
-/** 注入された設定から BFF 認証部品を配線する。 */
+/** 注入された設定から認証部品を配線する。 */
 export function createAuth(config: AuthConfig) {
   const cookies = createCookies(config.cookie);
   const store = createSessionStore(config.dynamo);

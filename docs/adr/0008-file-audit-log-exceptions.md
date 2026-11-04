@@ -13,7 +13,7 @@
 
 ファイル管理にこれをそのまま適用すると、証跡が成立しない。[ADR 0002](0002-presigned-direct-s3-transfer.md)
 によりサーバはバイトを見ず、[ADR 0003](0003-presign-signature-in-url.md) により実際のダウンロードは
-presigned URL を持つブラウザと S3 の間で起きる —— **BFF にはファイルへのアクセスが 1 件も残らない。**
+presigned URL を持つブラウザと S3 の間で起きる —— **API にはファイルへのアクセスが 1 件も残らない。**
 
 ## 決定
 

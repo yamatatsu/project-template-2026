@@ -1,6 +1,6 @@
 # CLAUDE.md — apps/backend
 
-BFF（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コマンドはルート
+API（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コマンドはルート
 [`CLAUDE.md`](../../CLAUDE.md)。
 
 **設計の根拠（なぜこの層分けか・なぜ `AppType` 一本か・なぜ read に層を積まないか）は

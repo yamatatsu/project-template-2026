@@ -56,10 +56,10 @@ export class Cognito extends Construct {
     });
     this.domainBaseUrl = domain.baseUrl();
 
-    // Confidential クライアント（`generateSecret`）: BFF がクライアントシークレットで
+    // Confidential クライアント（`generateSecret`）: API がクライアントシークレットで
     // token endpoint に対して認証するため、ブラウザは一切トークンを持たない。
-    // コールバック URL は SPA ではなく BFF の OAuth 遷移ルート（`/auth/callback`）を指す。
-    // localhost の URL はローカル BFF 向け（Vite が `/api`・`/auth` を BFF にプロキシする）。
+    // コールバック URL は SPA ではなく API の OAuth 遷移ルート（`/auth/callback`）を指す。
+    // localhost の URL はローカル API 向け（Vite が `/api`・`/auth` を API にプロキシする）。
     this.userPoolClient = this.userPool.addClient('WebClient', {
       generateSecret: true,
       preventUserExistenceErrors: true,

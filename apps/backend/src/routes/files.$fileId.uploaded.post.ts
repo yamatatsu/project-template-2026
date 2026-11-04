@@ -17,7 +17,7 @@ import {
 } from '../wire/file-node.ts';
 
 // アップロードの 3 段の③（docs/specs/file-storage.md）—— ② の完了をクライアントから受け取り、
-// ①で作った行を「一覧・検索に出る」状態へ確定させる。② はブラウザ→S3 の直 PUT でバイトが BFF を
+// ①で作った行を「一覧・検索に出る」状態へ確定させる。② はブラウザ→S3 の直 PUT でバイトが API を
 // 経由しないため、サーバがアップロードの成否と実バイト数を知る機会はこの endpoint しかない。
 export default new Hono().post(
   '/files/:id/uploaded',

@@ -4,39 +4,39 @@ TypeScript モノレポのテンプレート。Node.js 上の Hono バックエ�
 Hono RPC クライアントによるエンドツーエンドの型安全性でつなぐ。
 
 サンプルとして**認証付きのタスク管理アプリ**が動く状態で入っている。認証は OAuth 2.0 の
-authorization code + PKCE を BFF（Backend-For-Frontend）パターンで実装しており、ブラウザには
+authorization code + PKCE を RFC 10017 の BFF パターンで実装しており、ブラウザには
 トークンを一切渡さない。インフラは AWS CDK で、Aurora DSQL・Lambda・CloudFront・Cognito に
 デプロイできる。
 
 ## 技術スタック
 
-| 領域           | 採用技術                                                            |
-| -------------- | ------------------------------------------------------------------- |
-| ランタイム     | Node.js v24（ネイティブの TypeScript 型ストリッピング）             |
-| モノレポ       | pnpm workspaces（`apps/*`, `packages/*`）                           |
-| ツールチェーン | Vite+（`vp`）— Node / pnpm の解決・lint・format・テスト・タスク実行 |
-| パッケージ管理 | pnpm v11（`vp` 経由で実行）                                         |
-| バックエンド   | Hono on Node.js（`@hono/node-server`）                              |
-| フロントエンド | React + Vite + Tailwind v4 + shadcn/ui（Base UI）                   |
-| フロント設計   | Feature-Sliced Design (FSD v2.1) + steiger による検査               |
-| データ層       | Hono RPC クライアント + TanStack Query（エンドツーエンドで型付け）  |
-| DB             | drizzle ORM（本番は Aurora DSQL、ローカルは Postgres）              |
-| 認証           | OAuth BFF パターン（本番は Cognito、ローカルは oidc-server-mock）   |
-| インフラ       | AWS CDK (TypeScript)                                                |
-| Lint/format    | oxlint + oxfmt + 型チェック（`vp check`）                           |
-| テスト         | Vitest（`vp test`。backend は PGlite 上で実行）                     |
-| Hooks / CI     | `vp hooks` + `vp staged` · GitHub Actions（`setup-vp`）             |
+| 領域           | 採用技術                                                                 |
+| -------------- | ------------------------------------------------------------------------ |
+| ランタイム     | Node.js v24（ネイティブの TypeScript 型ストリッピング）                  |
+| モノレポ       | pnpm workspaces（`apps/*`, `packages/*`）                                |
+| ツールチェーン | Vite+（`vp`）— Node / pnpm の解決・lint・format・テスト・タスク実行      |
+| パッケージ管理 | pnpm v11（`vp` 経由で実行）                                              |
+| バックエンド   | Hono on Node.js（`@hono/node-server`）                                   |
+| フロントエンド | React + Vite + Tailwind v4 + shadcn/ui（Base UI）                        |
+| フロント設計   | Feature-Sliced Design (FSD v2.1) + steiger による検査                    |
+| データ層       | Hono RPC クライアント + TanStack Query（エンドツーエンドで型付け）       |
+| DB             | drizzle ORM（本番は Aurora DSQL、ローカルは Postgres）                   |
+| 認証           | RFC 10017 の BFF パターン（本番は Cognito、ローカルは oidc-server-mock） |
+| インフラ       | AWS CDK (TypeScript)                                                     |
+| Lint/format    | oxlint + oxfmt + 型チェック（`vp check`）                                |
+| テスト         | Vitest（`vp test`。backend は PGlite 上で実行）                          |
+| Hooks / CI     | `vp hooks` + `vp staged` · GitHub Actions（`setup-vp`）                  |
 
 ## 構成
 
 ```
 apps/
-  backend/   Hono の BFF — /auth（OAuth 遷移）と /me・/tasks（JSON API）を提供し、AppType を公開
+  backend/   Hono の API — /auth（OAuth 遷移）と /me・/tasks（JSON API）を提供し、AppType を公開
   frontend/  React SPA（FSD）— TanStack Query + Hono RPC でバックエンドを型付きで呼ぶ
   iac/       AWS CDK — フロント配信・API・Cognito・DB・セッションテーブル
 packages/
   db/              @icasu/db — drizzle のスキーマ / DB クライアント / マイグレーション
-  backend-auth/    @icasu/backend-auth — BFF 認証（OIDC 認可コード + PKCE）の Hono app
+  backend-auth/    @icasu/backend-auth — 認証（RFC 10017 の BFF パターン）の Hono app
   simple-result/   @icasu/simple-result — 失敗を throw せず値で返す最小の Result<T, E>
 ```
 
@@ -96,7 +96,7 @@ architecture-beta
     service ddb(logos:aws-dynamodb)[DynamoDB Local 8000]
     service s3(logos:aws-s3)[Garage 3900]
     junction jct1
-    service bff(logos:hono)[Hono BFF 3001]
+    service api(logos:hono)[Hono API 3001]
     service vite(logos:vite)[Vite Dev Server 5001]
     service oidc(server)[oidc server mock 8080]
     junction jct2
@@ -106,18 +106,18 @@ architecture-beta
     jct2:T --> B:oidc
     browser:T --> B:vite
     browser:B --> T:s3
-    vite:T --> B:bff
-    bff:T -- B:jct1
+    vite:T --> B:api
+    api:T -- B:jct1
     jct1:L --> R:ddb
     jct1:R --> L:pg
-    bff:R --> L:s3
+    api:R --> L:s3
 ```
 
 | リソース                   | 説明                                                                                                                                                                                                                                      |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser                    | ユーザーのブラウザ。SPA を表示し、OAuth のログイン/ログアウトは oidc-server-mock へ直接遷移する。ファイルのアップロード/ダウンロードは presigned URL で Garage と直接やり取りする（BFF を経由しない）。                                   |
-| Vite Dev Server (`:5001`)  | フロントの開発サーバ。SPA を配信し、`/api/*`・`/auth/*` を Hono BFF へプロキシする。                                                                                                                                                      |
-| Hono BFF (`:3001`)         | Hono バックエンド。JSON API（`/me`・`/tasks`・`/files`）と OAuth 遷移（`/auth`）を処理し、セッションを検証。                                                                                                                              |
+| Browser                    | ユーザーのブラウザ。SPA を表示し、OAuth のログイン/ログアウトは oidc-server-mock へ直接遷移する。ファイルのアップロード/ダウンロードは presigned URL で Garage と直接やり取りする（API を経由しない）。                                   |
+| Vite Dev Server (`:5001`)  | フロントの開発サーバ。SPA を配信し、`/api/*`・`/auth/*` を Hono API へプロキシする。                                                                                                                                                      |
+| Hono API (`:3001`)         | Hono バックエンド。JSON API（`/me`・`/tasks`・`/files`）と OAuth 遷移（`/auth`）を処理し、セッションを検証。                                                                                                                              |
 | Postgres (`:5432`)         | アプリデータ（tasks・file_nodes など）の DB（drizzle 経由）。docker-compose のエミュレータ。本番は Aurora DSQL。                                                                                                                          |
 | DynamoDB Local (`:8000`)   | 不透明セッション + 一時 state のストア。docker-compose のエミュレータ。本番は DynamoDB。                                                                                                                                                  |
 | oidc-server-mock (`:8080`) | ローカル用の OIDC プロバイダ。docker-compose のエミュレータ。本番は Cognito。                                                                                                                                                             |
@@ -126,7 +126,7 @@ architecture-beta
 ## クラウド構成（AWS）
 
 `vp run cdk:deploy`（AWS CDK / `apps/iac`）でデプロイする本番相当の構成。ローカルの
-エミュレータは、CloudFront + S3（SPA 配信）、API Gateway + Lambda（Hono BFF）、
+エミュレータは、CloudFront + S3（SPA 配信）、API Gateway + Lambda（Hono API）、
 Aurora DSQL（アプリ DB）、DynamoDB（セッション）、Cognito（OIDC）に置き換わる。
 
 ```mermaid
@@ -135,7 +135,7 @@ architecture-beta
     service dsql(logos:aws-aurora)[Aurora DSQL] in aws
     service ddb(logos:aws-dynamodb)[DynamoDB Sessions] in aws
     junction jct1 in aws
-    service lambda(logos:aws-lambda)[Lambda Hono BFF] in aws
+    service lambda(logos:aws-lambda)[Lambda Hono API] in aws
     service apigw(logos:aws-api-gateway)[API Gateway HTTP API] in aws
     service s3(logos:aws-s3)[S3 SPA assets] in aws
     service cf(logos:aws-cloudfront)[CloudFront] in aws
@@ -234,5 +234,5 @@ CI=true vp install --frozen-lockfile --ignore-scripts -- --store-dir "$PWD/.stor
 | [`apps/frontend/CLAUDE.md`](apps/frontend/CLAUDE.md)                 | Feature-Sliced Design (FSD v2.1)・ルーティング・shadcn の追加      |
 | [`apps/iac/CLAUDE.md`](apps/iac/CLAUDE.md)                           | CDK の規約（`STAGE` のみ・context 不使用・`CfnOutput` 不使用）     |
 | [`packages/db/CLAUDE.md`](packages/db/CLAUDE.md)                     | DSQL 互換のスキーマルール・自前マイグレーションランナー            |
-| [`packages/backend-auth/CLAUDE.md`](packages/backend-auth/CLAUDE.md) | BFF 認証の設計・公開 API・テスト方針                               |
+| [`packages/backend-auth/CLAUDE.md`](packages/backend-auth/CLAUDE.md) | 認証（RFC 10017 の BFF パターン）の設計・公開 API・テスト方針      |
 | [`docs/specs/authentication.md`](docs/specs/authentication.md)       | 認証のシーケンス図（ログイン・ログアウト・リフレッシュ・API 保護） |

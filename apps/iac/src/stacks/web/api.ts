@@ -24,7 +24,7 @@ export interface ApiProps {
 }
 
 /**
- * API Gateway（HTTP API）+ Hono バックエンド（BFF）を動かす Lambda。
+ * API Gateway（HTTP API）+ Hono の APIを動かす Lambda。
  *
  * ルートと OIDC 環境変数はコンストラクタでは追加しない: それらの設定は
  * （Cognito 経由で）CloudFront の URL に依存し、その CloudFront はこの API の
@@ -112,7 +112,7 @@ export class Api extends Construct {
   }
 
   /**
-   * プロキシルートを配線する。API Gateway の authorizer は付けない: これは BFF であり、
+   * プロキシルートを配線する。API Gateway の authorizer は付けない: 認証は RFC 10017 の BFF パターンで、
    * ブラウザはセッション Cookie しか持たない（JWT を持たない）ため。認証は Lambda 内の
    * Hono セッションミドルウェアが行う。
    */

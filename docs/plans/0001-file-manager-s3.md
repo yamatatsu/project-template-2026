@@ -21,7 +21,7 @@
   - `reuseUploadTarget` の UPDATE に `kind='file' AND status='pending'` の述語を追加し、③ の確定と
     競合したときに ready 行の `storageKey` を破壊しないようにした。
   - アップロード確定（③）で `ready` 行への再確定は 404 ではなく 409 を返す（行は実在するため）。
-- 関連仕様: [`docs/specs/backend-architecture.md`](../specs/backend-architecture.md)（BFF のレイヤ設計）・
+- 関連仕様: [`docs/specs/backend-architecture.md`](../specs/backend-architecture.md)（API のレイヤ設計）・
   [`docs/specs/optimistic-lock.md`](../specs/optimistic-lock.md)（楽観ロック）・
   [`docs/specs/logs.md`](../specs/logs.md)（監査ログ）
 - 先行計画: [`0000-authz-simple-rbac.md`](0000-authz-simple-rbac.md)（`auth({ action })` の RBAC）
@@ -37,7 +37,7 @@
 | ADR                                                 | 決定                                                                         |
 | --------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [0001](../adr/0001-svar-file-manager.md)            | SVAR File Manager を使い、同梱の `RestDataProvider` は使わない               |
-| [0002](../adr/0002-presigned-direct-s3-transfer.md) | ファイル実体は BFF を経由せず presigned URL でブラウザ ⇄ S3 を直結する       |
+| [0002](../adr/0002-presigned-direct-s3-transfer.md) | ファイル実体は API を経由せず presigned URL でブラウザ ⇄ S3 を直結する       |
 | [0003](../adr/0003-presign-signature-in-url.md)     | presign の署名は URL クエリに持たせる（CloudFront signed cookie を採らない） |
 | [0005](../adr/0005-object-storage-package.md)       | S3 アクセスは `@icasu/object-storage` に切り出す                             |
 | [0006](../adr/0006-garage-for-local-s3.md)          | ローカルの S3 互換ストレージに Garage を使う                                 |
@@ -52,13 +52,13 @@
 
 フロントエンドのサイドメニューに「ファイル」を足し、[SVAR React File Manager](https://svar.dev/react/filemanager/)
 で共有ファイルツリーを操作できるようにする。ファイル実体は S3 に置き、**アップロード / ダウンロードは
-BFF を通さず presigned URL でブラウザ ⇄ S3 を直結する**（10MB 超を扱うため）。
+API を通さず presigned URL でブラウザ ⇄ S3 を直結する**（10MB 超を扱うため）。
 
 **やる**
 
 - `file_nodes` テーブル（ファイル / フォルダの単一ツリー）とマイグレーション。
 - S3 アクセスを閉じ込める `@icasu/object-storage`。
-- BFF のファイル API（一覧・検索・作成・アップロード確定・リネーム/移動・削除・URL 発行）。
+- API のファイル API（一覧・検索・作成・アップロード確定・リネーム/移動・削除・URL 発行）。
 - SVAR File Manager を組み込んだ `/files` 画面とサイドメニュー項目。
 - フォルダ作成 / アップロード / ダウンロード / リネーム / 移動 / 削除 ＋ 画像サムネイル・プレビュー
   ＋ サーバサイド検索。
@@ -342,7 +342,7 @@ deleteObjects(keys: string[]): Promise<void>
 presigned URL が**発行後に認可を通らない bearer capability** であることは、TTL 以外にも 2 箇所へ効く
 —— 発行時の入力検証が唯一の門になること（§6.1）と、ログに残さないこと（§6.4）。
 
-## 6. BFF の API 設計
+## 6. API 設計
 
 契約面は `AppType` 一本。ルートは 1 エンドポイント 1 ファイルで `src/routes/` 直下にフラット配置する。
 
@@ -436,7 +436,7 @@ export type ContentUrlResponse = { url: string; expiresIn: number };
 ① POST /files { parentId, name, kind: 'file', contentType, size }
      → 行を status='pending' で作成、storageKey を採番、presigned PUT を発行
      → 201 { file, upload: { url, headers, expiresIn } }
-② ブラウザ → S3 に直接 PUT（BFF は経由しない）
+② ブラウザ → S3 に直接 PUT（API は経由しない）
 ③ POST /files/:id/uploaded { expectedVersion }
      → 行が pending か確認（ready なら 409）
      → expectedVersion の一致を確認（不一致なら 409。ここより後は破壊的）
@@ -543,10 +543,10 @@ construct のプロパティで受け渡す。
 
 ### 7.1 「同一オリジンだから CORS は無い」という前提が 1 箇所だけ崩れる
 
-`apps/backend/src/app.ts` には「SPA と BFF は常に同一オリジンで配信されるため CORS 自体が発生しない」と
+`apps/backend/src/app.ts` には「SPA と API は常に同一オリジンで配信されるため CORS 自体が発生しない」と
 書いてある。**ブラウザ → S3 の直 PUT はこのアプリで最初のクロスオリジンリクエストになる。**
 
-ただし**崩れるのは S3 側だけ**で、BFF は同一オリジンのまま（プリフライトが飛ぶのは S3 のホスト）。
+ただし**崩れるのは S3 側だけ**で、API は同一オリジンのまま（プリフライトが飛ぶのは S3 のホスト）。
 **`apps/backend` に CORS ミドルウェアを足してはいけない。** この区別を `app.ts` のコメントに追記する。
 
 （CloudFront に `/files/*` behavior を足して S3 を同一オリジンに寄せれば CORS 設定は消えるが、OAC 越しの
@@ -578,7 +578,7 @@ PUT と presigned URL の署名（Host を含む）を両立させる配線が�
 
 ### 8.2 presigned URL のホストを一致させる
 
-presigned URL は**署名に Host が含まれる**ので、BFF（Node）が署名に使うエンドポイントと、ブラウザが
+presigned URL は**署名に Host が含まれる**ので、API（Node）が署名に使うエンドポイントと、ブラウザが
 アクセスするエンドポイントが一致していなければならない。compose のポートマップにより
 **両方から `http://localhost:3900` で到達できる**ようにし、`S3_ENDPOINT` にはその値を入れる
 （コンテナ名 `http://garage:3900` を使うとブラウザから引けず署名も食い違う）。
@@ -789,7 +789,7 @@ ADR へリンクする（`docs/adr/README.md` の使い分け）。
 - [ ] `file_nodes` のマイグレーションが生成・適用でき、DSQL 互換（`CREATE TYPE` / FK を含まず、
       `UNIQUE` が `CREATE TABLE` 内にある）。
 - [ ] ローカルで 10MB 超のファイルをアップロードでき、**ブラウザの Network タブで PUT の宛先が
-      BFF ではなく S3（Garage）である**ことを確認できる。
+      API ではなく S3（Garage）である**ことを確認できる。
 - [ ] アップロード後にダウンロードでき、**元のファイル名**で保存される。
 - [ ] フォルダを作成・リネーム・移動・削除でき、リネーム後もフォルダを開くと中身が正しく見える。
 - [ ] **子孫を数百件持つフォルダをリネーム・移動できる**（件数上限に当たらない）。

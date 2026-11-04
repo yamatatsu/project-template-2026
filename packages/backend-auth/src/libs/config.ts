@@ -1,7 +1,7 @@
 /**
  * 認証の設定。
  *
- * BFF は汎用の OIDC authorization-code + PKCE フローに対して実装しているため、同じコードが
+ * この認証は汎用の OIDC authorization-code + PKCE フローに対して実装しているため、同じコードが
  * Cognito（本番）と oidc-server-mock（ローカル）の両方で動く — 違うのは `AuthConfig` の
  * 値だけ。
  *
@@ -20,7 +20,7 @@ export interface AuthConfig {
     readonly clientSecret: string;
     readonly scopes: string;
   };
-  /** プロバイダに登録済みの redirect URI（BFF の `/auth/callback`）。 */
+  /** プロバイダに登録済みの redirect URI（API の `/auth/callback`）。 */
   readonly redirectUri: string;
   /** ログアウト URL のテンプレート。`{redirect}` はアプリのベース URL に置換される。 */
   readonly logoutUrl: string;

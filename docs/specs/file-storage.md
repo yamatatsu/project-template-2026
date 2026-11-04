@@ -68,12 +68,12 @@
 
 ## アップロードの 3 段
 
-バイトは BFF を経由しない（presigned URL でブラウザ ⇄ S3 を直結）。この機能で唯一、フロント・
+バイトは API を経由しない（presigned URL でブラウザ ⇄ S3 を直結）。この機能で唯一、フロント・
 backend の 2 endpoint・S3 に跨る手順になる。
 
 1. `POST /files`（`kind: 'file'`）—— 行を `status='pending'` で作成し、`storageKey` を採番して
    presigned PUT を発行する。
-2. ブラウザ → S3 へ直接 PUT する（BFF は経由しない）。
+2. ブラウザ → S3 へ直接 PUT する（API は経由しない）。
 3. `POST /files/:id/uploaded` —— `HeadObject` で実在と実バイト数を確認し、`status='ready'` に
    確定する。
 
@@ -104,7 +104,7 @@ OCC」にある。どの操作でどの行を増分するかは `repositories/fi
 
 ## CORS 境界
 
-ブラウザ → S3 の presigned PUT/GET は、このアプリで唯一のクロスオリジンリクエストになる。BFF は
+ブラウザ → S3 の presigned PUT/GET は、このアプリで唯一のクロスオリジンリクエストになる。API は
 同一オリジンのままなので、`apps/backend` に CORS ミドルウェアは足さない。S3 バケット側の CORS は
 `apps/iac` の `Files` construct が設定する。
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { createApp } from './app.ts';
 
-// `createApp` が BFF の部品を組み立てられるよう、完全な auth 設定を用意する。組み立て自体は
+// `createApp` が API の部品を組み立てられるよう、完全な auth 設定を用意する。組み立て自体は
 // 副作用なし（ネットワークアクセスなし）なので、認証以外のルートのテストにはこれで足りる。
 const TEST_ENV: Record<string, string> = {
   OIDC_ISSUER: 'http://localhost:8080/default',

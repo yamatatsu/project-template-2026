@@ -13,7 +13,7 @@ import {
 } from '../wire/file-node.ts';
 
 // presigned GET を発行する（ダウンロード / プレビュー共用）。ダウンロード / プレビューの実体は
-// このブラウザ ⇄ S3 の直リンクで完結し、BFF はこの endpoint を経由しない（ADR 0002）。
+// このブラウザ ⇄ S3 の直リンクで完結し、API はこの endpoint を経由しない（ADR 0002）。
 export default new Hono().get(
   '/files/:id/content',
   auth({ action: 'file:read' }),

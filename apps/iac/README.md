@@ -5,7 +5,7 @@
 | スタック            | リソース                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Icasu-<Stage>-Db`  | Aurora **DSQL** クラスタ（サーバーレスな分散 Postgres）+ マイグレーション **Trigger**                                                              |
-| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**API Gateway + Lambda**（BFF）、**DynamoDB**（セッション）、**S3**（ファイル管理の実体。CORS 付き） |
+| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**API Gateway + Lambda**（API）、**DynamoDB**（セッション）、**S3**（ファイル管理の実体。CORS 付き） |
 
 ## アーキテクチャ
 
@@ -29,7 +29,7 @@ _同じ_ Hono `app` を実行するため、バックエンドのコードは無
 
 **ファイル管理機能だけは例外**（[`docs/specs/file-storage.md`](../../docs/specs/file-storage.md)）:
 アップロード / ダウンロードはブラウザと専用の S3 バケット（`Files` construct）を presigned URL で
-直結し、BFF はバイトを中継しない。このアプリで唯一のクロスオリジンリクエストになるため、
+直結し、API はバイトを中継しない。このアプリで唯一のクロスオリジンリクエストになるため、
 バケットに CORS（`allowedOrigins: [cdn.appUrl]`）を設定してある。
 
 ## 前提条件
@@ -57,7 +57,7 @@ vp run @icasu/frontend#build && vp run cdk:deploy
 （`region`・`account`・`stackPrefix`）は [`src/config.ts`](src/config.ts) に stage ごとの
 定数（`devConfig` / `prodConfig`）として定義してある — 変更はそこで行う。
 
-認証は **BFF パターン**を採用する: Lambda（Hono）が confidential な OAuth クライアントとして
+認証は **RFC 10017 の BFF パターン**を採用する: Lambda（Hono）が confidential な OAuth クライアントとして
 Cognito の認可コード + PKCE フローを実行し、トークンは DynamoDB に保存、ブラウザには HttpOnly
 なセッション Cookie だけを渡す。API Gateway の JWT authorizer は使わない — 認証は Hono の
 セッションミドルウェアが担う。
@@ -75,7 +75,7 @@ STAGE=prod cdk deploy --all
 2. REST API ではなく **HTTP API（API Gateway v2）** — 安価で低レイテンシ。
 3. **`/api` プレフィックスは CloudFront で除去**（CloudFront Function）。これにより
    バックエンドはルートパス（`/tasks`）のまま提供でき、Hono に `basePath` は不要。
-4. **認証は BFF パターン（API Gateway の authorizer なし）。** Lambda（Hono）は
+4. **認証は RFC 10017 の BFF パターン（API Gateway の authorizer なし）。** Lambda（Hono）は
    confidential な OAuth クライアントで、Cognito の認可コード + PKCE フローを実行し、
    トークンは DynamoDB に保持、ブラウザには HttpOnly なセッション Cookie のみを渡す —
    ブラウザは JWT を一切持たない。

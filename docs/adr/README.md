@@ -38,7 +38,7 @@ ADR へリンクする。
 | #                                               | 決定                                                                              | ステータス         |
 | ----------------------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
 | [0001](0001-svar-file-manager.md)               | ファイル管理 UI に SVAR File Manager を使い、同梱の `RestDataProvider` は使わない | 採用               |
-| [0002](0002-presigned-direct-s3-transfer.md)    | ファイル実体の転送は BFF を経由せず presigned URL でブラウザ ⇄ S3 を直結する      | 採用               |
+| [0002](0002-presigned-direct-s3-transfer.md)    | ファイル実体の転送は API を経由せず presigned URL でブラウザ ⇄ S3 を直結する      | 採用               |
 | [0003](0003-presign-signature-in-url.md)        | presign の署名は URL クエリに持たせる（CloudFront signed cookie を採らない）      | 採用               |
 | [0004](0004-file-tree-path-and-storage-key.md)  | ツリーは `parentPath` + `name` で表し、S3 のキーは論理パスから独立させる          | 置換済み（→ 0007） |
 | [0005](0005-object-storage-package.md)          | S3 アクセスは `@icasu/object-storage` に切り出す                                  | 採用               |

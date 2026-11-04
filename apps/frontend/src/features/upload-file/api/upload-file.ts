@@ -2,7 +2,7 @@ import type { FileNodeResponse } from '@/entities/file-node';
 import { client } from '@/shared/api';
 
 /**
- * アップロードの 3 段（docs/specs/file-storage.md）。バイトは BFF を経由せず、
+ * アップロードの 3 段（docs/specs/file-storage.md）。バイトは API を経由せず、
  * ② はブラウザから S3 へ直接 PUT する（ADR 0002）。
  */
 export async function uploadFile({
@@ -35,7 +35,7 @@ export async function uploadFile({
   }
   const ticket = startBody;
 
-  // ② ブラウザ → S3 へ直接 PUT する（BFF は経由しない）。
+  // ② ブラウザ → S3 へ直接 PUT する（API は経由しない）。
   const putRes = await fetch(ticket.upload.url, {
     method: ticket.upload.method,
     headers: ticket.upload.headers,

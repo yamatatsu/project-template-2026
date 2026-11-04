@@ -2,7 +2,7 @@
   {
     "ClientId": "local-client",
     "ClientSecrets": ["local-secret"],
-    "Description": "ローカル BFF（apps/backend）。本番の Cognito app client 相当。",
+    "Description": "ローカル API（apps/backend）。本番の Cognito app client 相当。",
     "AllowedGrantTypes": ["authorization_code"],
     "RequirePkce": true,
     "RequireClientSecret": true,

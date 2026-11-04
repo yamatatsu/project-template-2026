@@ -9,7 +9,7 @@ import { type AuthEnv, createRequireSession } from './middleware.ts';
 import { createAuthRoute } from './route.ts';
 
 /**
- * BFF 認証フローの仕様。
+ * 認証フローの仕様。
  *
  * `createAuthRoute` が返す Hono app を実 Cookie で駆動し、OIDC authorization-code + PKCE
  * フローをエンドツーエンドで記述する。DI で差し替えるのは2つの外部境界のみで、それ以外

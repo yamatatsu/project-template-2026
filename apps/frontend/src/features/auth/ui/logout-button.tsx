@@ -3,7 +3,7 @@ import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { authUrls } from '../lib/urls';
 
 /**
- * ログアウトのメニュー項目 — BFF へのフルページ遷移で、BFF がセッションを破棄した上で
+ * ログアウトのメニュー項目 — API へのフルページ遷移で、API がセッションを破棄した上で
  * プロバイダのログアウトエンドポイントへリダイレクトする。`DropdownMenuContent` の
  * 中に置いて使う。
  */

@@ -210,7 +210,7 @@ child cold_start: true   child cold_start: true    ← 常に true
 
 ### `POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない
 
-Lambda の event 全体をログに吐く機能。**この BFF では致命的**で、event には認証 Cookie、
+Lambda の event 全体をログに吐く機能。**この API では致命的**で、event には認証 Cookie、
 `/auth/callback` の認可コード、リクエストボディが丸ごと入る。有効にすると生の秘密が CloudWatch に落ちる。
 
 ### テストでログを黙らせる
@@ -231,7 +231,7 @@ Lambda の event 全体をログに吐く機能。**この BFF では致命的**
 （`level: "INFO"` / `timestamp` / `service`）だけで、Powertools の主目的である `addContext` / middy /
 デコレータ / バッファリング / サンプリングは一つも使っていない。純粋なロガーとしての素直さでは
 pino の方が上で、上記「Powertools の癖」の 3 つ（レベル優先順位・`createChild` と cold start の干渉・
-インスタンスごとの `Console`）はいずれも pino には存在しない。pino の `redact` も BFF には魅力がある。
+インスタンスごとの `Console`）はいずれも pino には存在しない。pino の `redact` もこの API には魅力がある。
 
 それでも Powertools を選ぶのは、**ロガー単体の優劣ではなく AWS 可観測性スイートの入口として**。
 このリポは AWS CDK + Lambda + DSQL のテンプレで、Powertools Metrics / Tracer / Idempotency を
