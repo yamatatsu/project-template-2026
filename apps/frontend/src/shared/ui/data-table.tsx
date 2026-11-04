@@ -1,11 +1,14 @@
 import {
+  type CellData,
   type ColumnDef,
   flexRender,
-  getCoreRowModel,
   type OnChangeFn,
   type PaginationState,
-  type Table as ReactTable,
-  useReactTable,
+  type ReactTable,
+  type RowData,
+  rowPaginationFeature,
+  tableFeatures,
+  useTable,
 } from '@tanstack/react-table';
 import { useEffect } from 'react';
 
@@ -15,8 +18,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50];
 
-type DataTableProps<TData, TValue> = {
-  columns: ColumnDef<TData, TValue>[];
+// TanStack Table は使う機能を明示登録した分だけ API が生える。ここで使うのはページ割りだけ。
+const dataTableFeatures = tableFeatures({ rowPaginationFeature });
+
+type DataTableFeatures = typeof dataTableFeatures;
+
+export type DataTableColumnDef<
+  TData extends RowData,
+  TValue extends CellData = CellData,
+> = ColumnDef<DataTableFeatures, TData, TValue>;
+
+type DataTableProps<TData extends RowData> = {
+  columns: DataTableColumnDef<TData>[];
   // 現在ページの行だけを渡す。全件は rowCount で伝える（ページ割りはサーバ側）。
   data: TData[];
   rowCount: number;
@@ -30,7 +43,7 @@ type DataTableProps<TData, TValue> = {
  * データ配列を行に展開して見せる「データテーブル」の共通コンポーネント（サーバサイドページネーション前提）。
  *
  * 推奨利用シーン: **一覧・検索結果など、取得したデータを表形式で表示するすべての画面**。列は
- * `ColumnDef<TData>[]` で宣言し、`data`（現在ページの行）と `rowCount`（全件数）を渡す。ページャ UI・
+ * `DataTableColumnDef<TData>[]` で宣言し、`data`（現在ページの行）と `rowCount`（全件数）を渡す。ページャ UI・
  * ページ数算出・ページ範囲外補正はこのコンポーネントが受け持つので、各画面で作り込まない。
  *
  * 使わない場合: 行が固定的な静的表・レイアウト目的の表は、素の {@link Table}（`@/shared/ui/table`）で書く。
@@ -38,7 +51,7 @@ type DataTableProps<TData, TValue> = {
  * 設計メモ: ページング状態は呼び出し側が所有する（query key が pagination に依存するため prop で受け取る）。
  * ローディング/エラー/空表示は testid・文言がスライスごとに異なるため、ここには持たず呼び出し側に委ねる。
  */
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData>({
   columns,
   data,
   rowCount,
@@ -46,11 +59,11 @@ export function DataTable<TData, TValue>({
   onPaginationChange,
   pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   'data-testid': dataTestid,
-}: DataTableProps<TData, TValue>) {
-  const table = useReactTable({
+}: DataTableProps<TData>) {
+  const table = useTable({
+    features: dataTableFeatures,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     // ページ分割はサーバ側（バックエンドが 1 レスポンスの行数に上限を持つ）。テーブルには現在
     // ページの行だけを渡し、ページ数・前後可否は rowCount（全件数）から導出させる。
     manualPagination: true,
@@ -86,7 +99,7 @@ export function DataTable<TData, TValue>({
         <TableBody>
           {table.getRowModel().rows.map((row) => (
             <TableRow key={row.id}>
-              {row.getVisibleCells().map((cell) => (
+              {row.getAllCells().map((cell) => (
                 <TableCell key={cell.id}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
@@ -100,16 +113,16 @@ export function DataTable<TData, TValue>({
   );
 }
 
-function DataTablePagination<TData>({
+function DataTablePagination<TData extends RowData>({
   table,
   total,
   pageSizeOptions,
 }: {
-  table: ReactTable<TData>;
+  table: ReactTable<DataTableFeatures, TData>;
   total: number;
   pageSizeOptions: number[];
 }) {
-  const { pageIndex, pageSize } = table.getState().pagination;
+  const { pageIndex, pageSize } = table.state.pagination;
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-2"

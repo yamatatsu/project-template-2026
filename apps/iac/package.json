@@ -9,16 +9,16 @@
     "deploy": "cdk deploy --all --require-approval never"
   },
   "dependencies": {
-    "@aws-cdk/aws-dsql-alpha": "2.260.0-alpha.0",
+    "@aws-cdk/aws-dsql-alpha": "2.273.0-alpha.0",
     "@icasu/backend": "workspace:*",
     "@icasu/db": "workspace:*",
-    "aws-cdk-lib": "^2.260.0",
-    "constructs": "^10.4.2",
-    "hono": "^4.12.26"
+    "aws-cdk-lib": "^2.273.0",
+    "constructs": "^10.8.1",
+    "hono": "^4.13.13"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "aws-cdk": "^2.1027.0",
-    "esbuild": "^0.25.0"
+    "@types/node": "^26.6.5",
+    "aws-cdk": "^2.1145.0",
+    "esbuild": "^0.28.2"
   }
 }

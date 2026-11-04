@@ -11,8 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
-import { Route as AppFilesRouteImport } from './routes/_app.files'
 import { Route as AppAdminRouteImport } from './routes/_app._admin'
+import { Route as AppFilesRouteImport } from './routes/_app.files'
 import { Route as AppAdminUsersRouteImport } from './routes/_app._admin.users'
 import { Route as AppAdminTasksIndexRouteImport } from './routes/_app._admin.tasks.index'
 import { Route as AppAdminTasksNewRouteImport } from './routes/_app._admin.tasks.new'
@@ -28,15 +28,15 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/_admin',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFilesRoute = AppFilesRouteImport.update({
   id: '/files',
   path: '/files',
   getParentRoute: () => AppRoute,
 } as any).lazy(() => import('./routes/_app.files.lazy').then((d) => d.Route))
-const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/_admin',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -146,18 +146,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/files': {
-      id: '/_app/files'
-      path: '/files'
-      fullPath: '/files'
-      preLoaderRoute: typeof AppFilesRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/_admin': {
       id: '/_app/_admin'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/files': {
+      id: '/_app/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof AppFilesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/_admin/users': {

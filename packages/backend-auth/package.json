@@ -11,14 +11,14 @@
     "test:watch": "vp test watch"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1072.0",
-    "@aws-sdk/lib-dynamodb": "^3.1072.0",
+    "@aws-sdk/client-dynamodb": "^3.1151.0",
+    "@aws-sdk/lib-dynamodb": "^3.1151.0",
     "@icasu/logger": "workspace:*",
-    "hono": "^4.12.26",
-    "jose": "^6.2.3"
+    "hono": "^4.13.13",
+    "jose": "^6.2.12"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.5",
     "vite-plus": "catalog:"
   }
 }

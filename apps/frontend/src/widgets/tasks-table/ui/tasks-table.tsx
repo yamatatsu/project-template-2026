@@ -1,17 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { ColumnDef, PaginationState } from '@tanstack/react-table';
+import type { PaginationState } from '@tanstack/react-table';
 import { useState } from 'react';
 
 import { type Task, TaskPriorityBadge, TaskStatusBadge, taskListQuery } from '@/entities/task';
 import { DeleteTaskButton } from '@/features/delete-task';
 import { formatDateTime } from '@/shared/lib/utils';
 import { ButtonLink } from '@/shared/ui/button-link';
-import { DataTable } from '@/shared/ui/data-table';
+import { DataTable, type DataTableColumnDef } from '@/shared/ui/data-table';
 
 const DEFAULT_PAGE_SIZE = 20;
 
-const columns: ColumnDef<Task>[] = [
+const columns: DataTableColumnDef<Task>[] = [
   {
     accessorKey: 'title',
     header: 'タイトル',

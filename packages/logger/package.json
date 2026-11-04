@@ -11,10 +11,10 @@
     "test:watch": "vp test watch"
   },
   "dependencies": {
-    "@aws-lambda-powertools/logger": "^2.33.1"
+    "@aws-lambda-powertools/logger": "^2.36.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.5",
     "vite-plus": "catalog:"
   }
 }

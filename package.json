@@ -9,8 +9,6 @@
     "dev:frontend": "vp run @icasu/frontend#dev",
     "build": "vp run -r build",
     "test": "vp run -r test",
-    "check": "vp check",
-    "check:fix": "vp check --fix",
     "steiger": "vp run @icasu/frontend#steiger",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -26,8 +24,8 @@
     "prepare": "vp config"
   },
   "devDependencies": {
-    "@types/node": "^24.13.2",
-    "esbuild": "^0.25.0",
+    "@types/node": "^26.6.5",
+    "esbuild": "^0.28.2",
     "typescript": "7.0.2",
     "vite-plus": "catalog:"
   },

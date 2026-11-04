@@ -1,16 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ColumnDef, PaginationState } from '@tanstack/react-table';
+import type { PaginationState } from '@tanstack/react-table';
 import { useState } from 'react';
 
 import { type Task, TaskPriorityBadge, TaskStatusBadge, taskListQuery } from '@/entities/task';
 import { formatDateTime } from '@/shared/lib/utils';
-import { DataTable } from '@/shared/ui/data-table';
+import { DataTable, type DataTableColumnDef } from '@/shared/ui/data-table';
 
 const DEFAULT_PAGE_SIZE = 20;
 
 // トップ用の読み取り専用の列。編集・削除や詳細への導線は持たない（それらは管理画面の責務）。
 // widgets/tasks-table と役割が別（あちらは管理操作込み）なので列は共有せず、トップの関心に閉じて置く。
-const columns: ColumnDef<Task>[] = [
+const columns: DataTableColumnDef<Task>[] = [
   {
     accessorKey: 'title',
     header: 'タイトル',

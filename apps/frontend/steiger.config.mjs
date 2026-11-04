@@ -44,6 +44,14 @@ export default defineConfig([
       'fsd/insignificant-slice': 'off',
     },
   },
+  // FSD v2.1 は app レイヤの `providers` を目的を表すセグメントとして認めている（React の
+  // Provider 群を束ねる場所）。segments-by-purpose は名前だけで「中身の種類」と誤判定するので緩和する。
+  {
+    files: ['./src/app/**'],
+    rules: {
+      'fsd/segments-by-purpose': 'off',
+    },
+  },
   // テスト・設定ファイル・生成物はアーキテクチャ解析の対象外。
   // テストコードの置き場は __tests__ ディレクトリ（または同居の *.test.{ts,tsx}）に統一する。
   // `test` ディレクトリは意図的に免除しない（FSD 解析に晒すことで __tests__ へ誘導する）。
