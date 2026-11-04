@@ -10,7 +10,7 @@ import {
   usersTable,
 } from './schema.ts';
 
-// ローカル動作確認用のシード。`pnpm db:seed`（ルート）/ `pnpm --filter @icasu/db db:seed` で流す。
+// ローカル動作確認用のシード。`vp run db:seed`（ルート）/ `vp run @icasu/db#db:seed` で流す。
 // - member / admin の 2 ユーザーと、確認に十分な件数（101 件）のタスクを投入する。
 // - user_sub は oidc-server-mock の事前定義ユーザー（docker/oidc-server-mock/users.json）に合わせる。
 //   これにより、ローカルで `member` / `admin` でログインしたときに JIT ではなくこの行に解決される。

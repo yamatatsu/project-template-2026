@@ -6,7 +6,8 @@
 
 pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツーエンド型安全。ツールチェーン
 （Node / pnpm の解決・lint・format・型チェック・テスト・タスク実行・Git フック）は Vite+（`vp`、
-グローバルインストール前提）に集約し、設定はルートの `vite.config.ts` に置く。
+グローバルインストール前提）に集約し、設定はルートの `vite.config.ts` に置く（根拠は
+[ADR 0010](docs/adr/0010-vite-plus-toolchain.md)）。
 
 セットアップ・ローカル起動・ログイン手順は [`README.md`](README.md)（「はじめ方」）。**ここには
 書かない**。
