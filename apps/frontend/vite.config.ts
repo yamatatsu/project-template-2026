@@ -1,13 +1,13 @@
-/// <reference types="vitest/config" />
+/// <reference types="vite-plus" />
 import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
-  plugins: [
+  plugins: lazyPlugins(() => [
     // ルーティングは FSD の app レイヤーの責務。routes と生成物 routeTree.gen.ts を
     // app/ 配下に閉じ込め、トップレベルに FSD 非レイヤーの src/routes/ を作らない。
     // tanstackRouter は react より前に置く必要がある。
@@ -18,7 +18,7 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
-  ],
+  ]),
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

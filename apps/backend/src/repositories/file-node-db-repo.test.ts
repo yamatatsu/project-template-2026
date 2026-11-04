@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { FileNodeRow } from '@icasu/db/schema';
 import { eq, ne } from 'drizzle-orm';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb } from '../__tests__/support.ts';
 import { createFolder } from '../entities/file-node.ts';

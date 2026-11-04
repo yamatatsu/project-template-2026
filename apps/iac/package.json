@@ -6,8 +6,7 @@
   "scripts": {
     "synth": "cdk synth",
     "diff": "cdk diff",
-    "deploy": "cdk deploy --all --require-approval never",
-    "typecheck": "tsc --noEmit"
+    "deploy": "cdk deploy --all --require-approval never"
   },
   "dependencies": {
     "@aws-cdk/aws-dsql-alpha": "2.260.0-alpha.0",

@@ -1,6 +1,6 @@
 import type { InferRequestType } from 'hono/client';
 import { testClient } from 'hono/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
 import { seedTask } from './__tests__/seed.ts';

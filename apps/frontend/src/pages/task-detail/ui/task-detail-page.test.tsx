@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { makeTask, rpcResponse } from '@/__tests__/fixtures';
 import { renderAt } from '@/__tests__/render-route';

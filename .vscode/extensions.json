@@ -1,7 +1,7 @@
 {
   // このリポジトリで推奨する VSCode 拡張。クローンした人にインストールを促す。
   "recommendations": [
-    // oxlint / oxfmt（Oxc）公式拡張。エディタ上の lint 診断と保存時整形を担う。
-    "oxc.oxc-vscode"
+    // Vite+ 公式の拡張パック（Oxc + Vitest）。エディタ上の lint 診断・保存時整形・テスト実行を担う。
+    "VoidZero.vite-plus-extension-pack"
   ]
 }

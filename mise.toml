@@ -1,5 +1,0 @@
-[tools]
-node = "24"
-# patch まで固定する。package.json の packageManager / CI（pnpm/action-setup が
-# packageManager から解決する）と一致させるため。
-pnpm = "11.9.0"

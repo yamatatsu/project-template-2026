@@ -12,7 +12,7 @@ src/
   client.ts          # 接続（DSQL / ローカル）を変えるときに触る
   migration/         # マイグレーションの仕組みを変える・バグを直すときに触る
     runner.ts        # 自前ランナー（後述）
-    cli.ts           # `pnpm db:migrate` のエントリ
+    cli.ts           # `vp run db:migrate` のエントリ
     handler.ts       # CDK Trigger 用の Lambda ハンドラ
     folder.ts        # ddl/ の絶対パス
     ddl/             # drizzle-kit が生成する SQL とスナップショット
@@ -71,10 +71,10 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
 ### フロー
 
 1. `src/schema.ts` を編集する。
-2. `pnpm db:generate` — SQL とスナップショットを `src/migration/ddl/` に生成。
+2. `vp run db:generate` — SQL とスナップショットを `src/migration/ddl/` に生成。
 3. 生成された SQL が上記の DSQL 互換ルールに収まっているか確認してコミット。
 4. 適用:
-   - **ローカル**: `pnpm db:migrate`（`.env` の `DATABASE_URL` に対して実行）。
+   - **ローカル**: `vp run db:migrate`（`.env` の `DATABASE_URL` に対して実行）。
    - **AWS**: `cdk deploy` 中に DbStack の Trigger が自動適用する
      （`apps/iac/src/stacks/db/migration.ts`）。手動適用は不要。
 
@@ -116,12 +116,12 @@ drizzle 標準の `drizzle-orm/node-postgres/migrator` は (1) ファイル全�
 
 ## コマンド（このパッケージ内から）
 
-| 目的                             | コマンド           |
-| -------------------------------- | ------------------ |
-| マイグレーション生成             | `pnpm db:generate` |
-| マイグレーション適用（ローカル） | `pnpm db:migrate`  |
-| 動作確認用データ投入（ローカル） | `pnpm db:seed`     |
-| 型チェック                       | `pnpm typecheck`   |
+| 目的                             | コマンド             |
+| -------------------------------- | -------------------- |
+| マイグレーション生成             | `vp run db:generate` |
+| マイグレーション適用（ローカル） | `vp run db:migrate`  |
+| 動作確認用データ投入（ローカル） | `vp run db:seed`     |
+| 型チェック                       | `vp check`           |
 
 `db:seed`（`src/seed.ts`）はローカル動作確認用のデータ投入。member / admin の 2 ユーザー
 （oidc-server-mock の `member-user` / `admin-user` に対応）とタスクを冪等に入れる。`DATABASE_URL`

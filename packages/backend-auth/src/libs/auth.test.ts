@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { type AuthConfig, loadAuthConfigFromEnv } from './config.ts';
 import { createOidcClient, TokenError } from './oidc.ts';

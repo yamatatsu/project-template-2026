@@ -7,9 +7,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vp test",
+    "test:watch": "vp test watch"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1072.0",
@@ -18,6 +17,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "vitest": "^4.1.9"
+    "vite-plus": "catalog:"
   }
 }

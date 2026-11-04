@@ -10,21 +10,22 @@ authorization code + PKCE を BFF（Backend-For-Frontend）パターンで実装
 
 ## 技術スタック
 
-| 領域           | 採用技術                                                           |
-| -------------- | ------------------------------------------------------------------ |
-| ランタイム     | Node.js v24（ネイティブの TypeScript 型ストリッピング）            |
-| モノレポ       | pnpm workspaces（`apps/*`, `packages/*`）                          |
-| パッケージ管理 | pnpm v11                                                           |
-| バックエンド   | Hono on Node.js（`@hono/node-server`）                             |
-| フロントエンド | React + Vite + Tailwind v4 + shadcn/ui（Base UI）                  |
-| フロント設計   | Feature-Sliced Design (FSD v2.1) + steiger による検査              |
-| データ層       | Hono RPC クライアント + TanStack Query（エンドツーエンドで型付け） |
-| DB             | drizzle ORM（本番は Aurora DSQL、ローカルは Postgres）             |
-| 認証           | OAuth BFF パターン（本番は Cognito、ローカルは oidc-server-mock）  |
-| インフラ       | AWS CDK (TypeScript)                                               |
-| Lint/format    | oxlint + oxfmt                                                     |
-| テスト         | Vitest（backend は PGlite 上で実行）                               |
-| Hooks / CI     | husky + lint-staged · GitHub Actions                               |
+| 領域           | 採用技術                                                            |
+| -------------- | ------------------------------------------------------------------- |
+| ランタイム     | Node.js v24（ネイティブの TypeScript 型ストリッピング）             |
+| モノレポ       | pnpm workspaces（`apps/*`, `packages/*`）                           |
+| ツールチェーン | Vite+（`vp`）— Node / pnpm の解決・lint・format・テスト・タスク実行 |
+| パッケージ管理 | pnpm v11（`vp` 経由で実行）                                         |
+| バックエンド   | Hono on Node.js（`@hono/node-server`）                              |
+| フロントエンド | React + Vite + Tailwind v4 + shadcn/ui（Base UI）                   |
+| フロント設計   | Feature-Sliced Design (FSD v2.1) + steiger による検査               |
+| データ層       | Hono RPC クライアント + TanStack Query（エンドツーエンドで型付け）  |
+| DB             | drizzle ORM（本番は Aurora DSQL、ローカルは Postgres）              |
+| 認証           | OAuth BFF パターン（本番は Cognito、ローカルは oidc-server-mock）   |
+| インフラ       | AWS CDK (TypeScript)                                                |
+| Lint/format    | oxlint + oxfmt + 型チェック（`vp check`）                           |
+| テスト         | Vitest（`vp test`。backend は PGlite 上で実行）                     |
+| Hooks / CI     | `vp hooks` + `vp staged` · GitHub Actions（`setup-vp`）             |
 
 ## 構成
 
@@ -47,27 +48,26 @@ packages/
 
 - **Docker**（必須）— ローカルの DB・セッションストア・OIDC プロバイダを docker-compose の
   エミュレータで動かす。AWS 認証情報は不要。
-- **[mise](https://mise.jdx.dev)**（推奨）— ツールチェーン（Node.js v24 + pnpm v11）を `mise.toml`
-  に固定してある。使わない場合は Node.js v24 以上（`.node-version` を参照）と pnpm v11 が PATH に
-  あればよい。
+- **[Vite+](https://viteplus.dev)（`vp`）**（必須・グローバルインストール）— Node.js は
+  `.node-version`、pnpm は `package.json` の `packageManager` から `vp` が解決・取得する（個別の
+  インストールは不要）。
 
 ### セットアップ
 
 ```bash
-mise install                                       # Node v24 + pnpm v11
-pnpm install
+vp install                                         # Node / pnpm の取得 + 依存インストール + Git フック設定
 
 cp apps/backend/.env.example apps/backend/.env     # OIDC / Cookie / DynamoDB のローカル既定値
 cp packages/db/.env.example packages/db/.env       # db:migrate が読む DATABASE_URL
 
-pnpm local:up                                      # Postgres + DynamoDB Local + OIDC mock + Garage
-pnpm db:migrate                                    # ローカル Postgres にスキーマを適用
-pnpm db:seed                                       # （任意）動作確認用の member/admin + タスク 101 件
-pnpm dev                                           # backend (:3001) + frontend (:5001)
+vp run local:up                                    # Postgres + DynamoDB Local + OIDC mock + Garage
+vp run db:migrate                                  # ローカル Postgres にスキーマを適用
+vp run db:seed                                     # （任意）動作確認用の member/admin + タスク 101 件
+vp run dev                                         # backend (:3001) + frontend (:5001)
 ```
 
-`.env` を用意せずに `pnpm dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
-即座に落ちる。`pnpm db:migrate` は初回とスキーマ変更時のみ必要。`pnpm db:seed` は任意で、何度流しても
+`.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
+即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても
 同じ状態に収束する（tasks は入れ直し、users は upsert）。
 
 ### ログイン
@@ -81,13 +81,13 @@ oidc-server-mock に事前定義したユーザーでログインするとタス
 | `admin`  | `admin`    | `admin-user`  |
 
 role は DB 側の責務で、どちらのユーザーも初回アクセス時に JIT で `role='member'` の行が作られる。
-`pnpm db:seed` を流していれば admin 行は最初から `role='admin'` で入っている。seed を使わない場合は
+`vp run db:seed` を流していれば admin 行は最初から `role='admin'` で入っている。seed を使わない場合は
 `update users set role='admin' where user_sub='admin-user';` で昇格する
 （認可の設計は [`apps/backend/CLAUDE.md`](apps/backend/CLAUDE.md)「認証・認可」節）。
 
 ## ローカル構成
 
-`pnpm local:up` + `pnpm dev` で立ち上がるローカル開発時の構成。DB・セッションストア・
+`vp run local:up` + `vp run dev` で立ち上がるローカル開発時の構成。DB・セッションストア・
 OIDC プロバイダは docker-compose のエミュレータで代替するため、AWS 認証情報は不要。
 
 ```mermaid
@@ -125,7 +125,7 @@ architecture-beta
 
 ## クラウド構成（AWS）
 
-`pnpm cdk:deploy`（AWS CDK / `apps/iac`）でデプロイする本番相当の構成。ローカルの
+`vp run cdk:deploy`（AWS CDK / `apps/iac`）でデプロイする本番相当の構成。ローカルの
 エミュレータは、CloudFront + S3（SPA 配信）、API Gateway + Lambda（Hono BFF）、
 Aurora DSQL（アプリ DB）、DynamoDB（セッション）、Cognito（OIDC）に置き換わる。
 
@@ -163,37 +163,39 @@ CloudFront が全リクエスト（SPA・`/api`・`/auth`）の単一エント�
 
 ## スクリプト（リポジトリルートから実行）
 
-| コマンド            | 説明                                                     |
-| ------------------- | -------------------------------------------------------- |
-| `pnpm dev`          | 両アプリを起動                                           |
-| `pnpm dev:backend`  | バックエンドのみ                                         |
-| `pnpm dev:frontend` | フロントエンドのみ                                       |
-| `pnpm build`        | 両アプリをビルド                                         |
-| `pnpm test`         | 全テストを実行（Docker 不要 — backend は PGlite で実行） |
-| `pnpm typecheck`    | 全ワークスペースを型チェック                             |
-| `pnpm lint`         | oxlint                                                   |
-| `pnpm lint:fix`     | oxlint（自動修正）                                       |
-| `pnpm format`       | oxfmt（書き込み）                                        |
-| `pnpm format:check` | oxfmt（チェックのみ — CI で使用）                        |
-| `pnpm steiger`      | フロントの FSD アーキテクチャ検査                        |
-| `pnpm local:up`     | ローカル基盤の起動（DB + DynamoDB + OIDC mock）          |
-| `pnpm db:up`        | DB コンテナのみ起動                                      |
-| `pnpm db:down`      | ローカル基盤の停止                                       |
-| `pnpm db:generate`  | スキーマ変更から drizzle マイグレーションを生成          |
-| `pnpm db:migrate`   | マイグレーションをローカル Postgres に適用               |
-| `pnpm db:seed`      | 動作確認用データを投入（member/admin + タスク 101 件）   |
-| `pnpm db:push`      | スキーマを直接反映（マイグレーション無し。開発用）       |
-| `pnpm db:studio`    | drizzle studio を起動                                    |
-| `pnpm cdk:synth`    | CDK スタックを synth                                     |
-| `pnpm cdk:diff`     | CDK スタックの差分を表示                                 |
-| `pnpm cdk:deploy`   | CDK スタックをデプロイ                                   |
+| コマンド              | 説明                                                     |
+| --------------------- | -------------------------------------------------------- |
+| `vp run dev`          | 両アプリを起動                                           |
+| `vp run dev:backend`  | バックエンドのみ                                         |
+| `vp run dev:frontend` | フロントエンドのみ                                       |
+| `vp run build`        | 両アプリをビルド                                         |
+| `vp run test`         | 全テストを実行（Docker 不要 — backend は PGlite で実行） |
+| `vp check`            | format + lint + 型チェック（CI で使用）                  |
+| `vp check --fix`      | format + lint の自動修正                                 |
+| `vp run steiger`      | フロントの FSD アーキテクチャ検査                        |
+| `vp run local:up`     | ローカル基盤の起動（DB + DynamoDB + OIDC mock）          |
+| `vp run db:up`        | DB コンテナのみ起動                                      |
+| `vp run db:down`      | ローカル基盤の停止                                       |
+| `vp run db:generate`  | スキーマ変更から drizzle マイグレーションを生成          |
+| `vp run db:migrate`   | マイグレーションをローカル Postgres に適用               |
+| `vp run db:seed`      | 動作確認用データを投入（member/admin + タスク 101 件）   |
+| `vp run db:push`      | スキーマを直接反映（マイグレーション無し。開発用）       |
+| `vp run db:studio`    | drizzle studio を起動                                    |
+| `vp run cdk:synth`    | CDK スタックを synth                                     |
+| `vp run cdk:diff`     | CDK スタックの差分を表示                                 |
+| `vp run cdk:deploy`   | CDK スタックをデプロイ                                   |
+
+`vp test` / `vp dev` / `vp build` は組み込みコマンドで、カレントパッケージに対して直接走る（ルートの
+script を呼ぶなら `vp run`）。
 
 ## 開発の作法
 
 ### コミット前に通すもの
 
-huskyによりコミット前にチェックが走る。
-`git commit --no-verify` は使用禁止。
+pre-commit フック（`.vite-hooks/pre-commit`）で `vp staged`（ステージしたファイルへの `vp check --fix`）と
+steiger が走る。フックは `vp install` 時に `prepare`（`vp config`）が有効化する。`core.hooksPath` が既に
+別の場所を指しているクローンでは有効化がスキップされるので、`git config --unset core.hooksPath` してから
+`vp config` を実行する。`git commit --no-verify` は使用禁止。
 
 ### 依存の追加・更新
 
@@ -201,9 +203,21 @@ registry は Takumi Guard プロキシ（npm.flatt.tech）、`pnpm-workspace.yam
 `minimumReleaseAge`（21 日）を設定している。
 回避には`minimumReleaseAgeExclude` を使うが、これは期日コメント付きの一時的な措置とする。
 
+依存の追加・更新は `vp add` / `vp update`（pnpm に委譲される）で行う。Vite・Vitest・oxlint・oxfmt は
+`vite-plus` に同梱されるので個別に入れず、`pnpm-workspace.yaml` の `catalog` で `vite-plus`（と `vite`
+エイリアス）のバージョンを揃えて上げる。
+
 `pnpm-lock.yaml` を変更したらコミット前に cold cache で検証すること（pnpm は supply-chain policy の
-検査結果をキャッシュするため、手元の `pnpm install` が通っても CI で落ちることがある）。詳細と
-検証スクリプトは `.claude/skills/pnpm-dependencies/` にある。
+検査結果をキャッシュするため、手元の `vp install` が通っても CI で落ちることがある）。lockfile の
+`resolution` に `tarball: https://registry.npmjs.org/...` が直書きされているとプロキシを迂回するため
+ポリシーで拒否される。その場合は `tarball:` フィールドだけを削除する（`integrity` は残るので検証は弱まらない）。
+
+cold cache での検証は、マニフェスト（`package.json` 群・`pnpm-lock.yaml`・`pnpm-workspace.yaml`・`.npmrc`）を
+空のディレクトリにコピーし、そこで次を実行する。
+
+```bash
+CI=true vp install --frozen-lockfile --ignore-scripts -- --store-dir "$PWD/.store" --cache-dir "$PWD/.cache"
+```
 
 ## 型安全な API 呼び出し
 

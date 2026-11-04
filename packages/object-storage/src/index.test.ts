@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 process.env.S3_BUCKET = 'test-bucket';
 process.env.AWS_REGION = 'ap-northeast-1';

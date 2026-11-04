@@ -138,7 +138,7 @@ env 一覧（必須/任意・既定値は `apps/backend/.env.example` が単一�
 | セッション DB | DynamoDB Local（`:8000`、`DYNAMODB_ENDPOINT` 設定） | AWS DynamoDB（endpoint 未設定） |
 | Cookie Secure | `false`（http） | `true` + `__Host-` |
 | `/api`・`/auth` 振り分け | Vite proxy（`vite.config.ts`） | CloudFront Function（`cdn.ts`） |
-| 起動 | `pnpm local:up` → `pnpm dev`（フロント :5001 / BFF :3001） | Lambda（`apps/iac`） |
+| 起動 | `vp run local:up` → `vp run dev`（フロント :5001 / BFF :3001） | Lambda（`apps/iac`） |
 
 - IaC の Cognito は **confidential client**（`generateSecret: true`）で、callback URL は SPA では
   なく **BFF の `/auth/callback`**。`callbackUrls` に本番 URL とローカル `http://localhost:5001/auth/callback`

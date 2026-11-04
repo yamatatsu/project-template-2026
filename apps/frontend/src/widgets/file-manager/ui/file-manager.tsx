@@ -79,7 +79,7 @@ function FileManager({ rootFileNodeId, readonly }: { rootFileNodeId: string; rea
 
   useEffect(() => {
     let cancelled = false;
-    fetchFileNodes(rootFileNodeId).then((nodes) => {
+    void fetchFileNodes(rootFileNodeId).then((nodes) => {
       if (!cancelled) {
         setRootData(nodes.map((node) => toFmEntity(node, '/')));
       }

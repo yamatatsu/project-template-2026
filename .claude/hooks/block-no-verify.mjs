@@ -9,7 +9,7 @@ const HOOK_BYPASS_MESSAGE = [
   'git のフック（pre-commit / commit-msg）のバイパスは禁止です。',
   'フックが落ちるのは、lint・format・commitlint のいずれかが通っていないというシグナルです。',
   'バイパスせず、報告されたエラーを直してから再度コミットしてください',
-  '（`pnpm lint` / `pnpm format` / `pnpm typecheck` / `pnpm test`）。',
+  '（`vp check` / `vp run test` / `vp run steiger`）。',
 ].join('\n');
 
 const input = await readStdin();

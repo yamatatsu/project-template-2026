@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vite-plus/test';
 
 import { loadAuthConfigFromEnv } from './libs/config.ts';
 import { createCookies } from './libs/cookie.ts';

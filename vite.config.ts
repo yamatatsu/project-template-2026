@@ -1,0 +1,85 @@
+import { defineConfig } from 'vite-plus';
+
+// lint / fmt / staged はワークスペースルートのこのファイルだけが読まれる（パッケージ側の
+// vite.config.ts に書いても `vp check` は無視する）。パッケージ固有の差分は overrides で表す。
+export default defineConfig({
+  fmt: {
+    printWidth: 100,
+    tabWidth: 2,
+    useTabs: false,
+    semi: true,
+    singleQuote: true,
+    trailingComma: 'all',
+    insertFinalNewline: true,
+    sortImports: true,
+    sortTailwindcss: true,
+    ignorePatterns: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/.claude/skills/**',
+      '**/routeTree.gen.ts',
+      '**/src/migration/ddl/**',
+    ],
+  },
+  lint: {
+    plugins: ['typescript', 'react', 'react-hooks', 'import'],
+    jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
+    categories: {
+      correctness: 'error',
+      suspicious: 'warn',
+      perf: 'warn',
+    },
+    env: {
+      browser: true,
+      es2024: true,
+    },
+    // typeCheck で型チェック（tsgolint）も lint に載せ、各パッケージの tsconfig.json で検査する。
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+    rules: {
+      'react/react-in-jsx-scope': 'off',
+      'import/no-unassigned-import': 'off',
+      'typescript/no-explicit-any': 'error',
+      'typescript/no-non-null-assertion': 'error',
+      'typescript/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
+      'typescript/ban-ts-comment': 'error',
+      'typescript/no-empty-object-type': 'error',
+      'typescript/no-unsafe-declaration-merging': 'error',
+      'typescript/no-unnecessary-type-constraint': 'error',
+      'typescript/prefer-as-const': 'error',
+      'vite-plus/prefer-vite-plus-imports': 'error',
+      // React Compiler を導入していないため、Compiler が最適化を諦めるという警告は意味を持たない。
+      'react/incompatible-library': 'off',
+    },
+    ignorePatterns: [
+      'dist',
+      'node_modules',
+      '*.config.*',
+      '**/routeTree.gen.ts',
+      'apps/iac/cdk.out',
+      'apps/iac/cloudfront',
+    ],
+    overrides: [
+      {
+        files: ['**/*.test.ts', '**/*.test.tsx'],
+        rules: {
+          'no-console': 'off',
+          // レスポンス JSON の形を決め打ちしたり、negative test で型契約をわざと外したりするため。
+          'typescript/no-unsafe-type-assertion': 'off',
+        },
+      },
+      {
+        files: ['apps/iac/**/*.ts'],
+        rules: {
+          'no-new': 'off',
+        },
+      },
+    ],
+  },
+  staged: {
+    '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}': 'vp check --fix --no-error-on-unmatched-pattern',
+    '*.{json,jsonc,css,md}': 'vp fmt --no-error-on-unmatched-pattern',
+  },
+});

@@ -1,5 +1,5 @@
 import { testClient } from 'hono/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb, testSession, withSession } from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';

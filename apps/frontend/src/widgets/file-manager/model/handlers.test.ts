@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import type { FileNodeResponse, FileNodeSearchHit, FolderResponse } from '@/entities/file-node';
 
@@ -79,7 +79,7 @@ describe('handleRequestData', () => {
           createdAt: '2026-01-01T00:00:00.000Z',
           updatedAt: '2026-01-01T00:00:00.000Z',
         },
-      } as FileNodeResponse,
+      },
     ]);
     const handlers = createFileManagerHandlers(api, deps);
 

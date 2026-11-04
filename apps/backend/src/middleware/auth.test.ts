@@ -1,6 +1,6 @@
 import type { SessionContext } from '@icasu/backend-auth';
 import { Hono } from 'hono';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb, newRowColumns, withSession } from '../__tests__/support.ts';
 import { auth } from './auth.ts';

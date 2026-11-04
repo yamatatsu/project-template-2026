@@ -83,13 +83,13 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
 
   return {
     /** クライアントは開こうとしている行を直前の一覧で既に持っているので「パス→行」の解決は起きない。 */
-    handleRequestData(ev: { id: string }): false {
+    handleRequestData: (ev: { id: string }): false => {
       refreshFolder(ev.id);
       return false;
     },
 
     /** 空文字は widget 既定の「前のモードへ戻す」挙動に任せる（intercept せず抜ける）。 */
-    handleFilterFiles(ev: { text: string }): false | undefined {
+    handleFilterFiles: (ev: { text: string }): false | undefined => {
       if (!ev.text) {
         return undefined;
       }
@@ -110,7 +110,7 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
     },
 
     /** `ev.file.file` の有無でアップロード開始とフォルダ作成を振り分ける（widget 側の唯一の分岐）。 */
-    handleCreateFile(ev: { file: { name: string; file?: File }; parent: string }): false {
+    handleCreateFile: (ev: { file: { name: string; file?: File }; parent: string }): false => {
       const parentUuid = resolveUuid(ev.parent);
       const task = ev.file.file
         ? deps.uploadFile({ parentId: parentUuid, name: ev.file.name, file: ev.file.file })
@@ -119,7 +119,7 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
       return false;
     },
 
-    handleRenameFile(ev: { id: string; name: string }): false {
+    handleRenameFile: (ev: { id: string; name: string }): false => {
       const entity = requireEntity(ev.id);
       const parentUuid = resolveUuid(entity.parent);
       deps
@@ -135,7 +135,7 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
     },
 
     /** 複数選択の移動は N 回叩く（原子的でない割り切り）。移動元・移動先の両方を取り直す。 */
-    handleMoveFiles(ev: { ids: string[]; target: string }): false {
+    handleMoveFiles: (ev: { ids: string[]; target: string }): false => {
       const targetUuid = resolveUuid(ev.target);
       const affectedFolders = new Set<string>([ev.target]);
       Promise.all(
@@ -158,7 +158,7 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
     },
 
     /** 複数選択の削除は N 回叩く（原子的でない割り切り）。 */
-    handleDeleteFiles(ev: { ids: string[] }): false {
+    handleDeleteFiles: (ev: { ids: string[] }): false => {
       const affectedFolders = new Set<string>();
       Promise.all(
         ev.ids.map((id) => {
@@ -174,12 +174,12 @@ export function createFileManagerHandlers(fm: FmBridgeApi, deps: FmDeps) {
       return false;
     },
 
-    handleDownloadFile(ev: { id: string }): false {
+    handleDownloadFile: (ev: { id: string }): false => {
       deps.downloadFile(requireEntity(ev.id).uuid).catch(reportError);
       return false;
     },
 
-    handleOpenFile(ev: { id: string }): false {
+    handleOpenFile: (ev: { id: string }): false => {
       deps.openFile(requireEntity(ev.id).uuid).catch(reportError);
       return false;
     },

@@ -19,37 +19,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      # action はタグ書き換えの影響を受けないよう commit SHA で固定する（コメントは対応するタグ）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      # vp 本体のバージョンは pnpm-workspace.yaml の catalog（vite-plus）、Node は .node-version、
+      # pnpm は package.json の packageManager から解決される。ローカルと同じ単一の source of truth。
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@68f39c78aaf39be468cabd2afb09c162574c84af # v1.21.2
         with:
-          # Node バージョンは .node-version を単一の source of truth にする（mise / ローカルと揃える）。
-          # pnpm は action-setup が package.json の packageManager から解決する。
-          node-version-file: .node-version
-          cache: pnpm
+          cache: true
+          run-install: |
+            args: ['--frozen-lockfile']
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm run lint
+      # fmt → lint → 型チェック（tsgolint が各パッケージの tsconfig.json で検査する）
+      - name: Check
+        run: vp check
 
       - name: Arch lint (FSD / steiger)
-        run: pnpm steiger
-
-      - name: Format check
-        run: pnpm run format:check
-
-      - name: Typecheck
-        run: pnpm run typecheck
+        run: vp run steiger
 
       - name: Test
-        run: pnpm run test
+        run: vp run test
 
-      # vite build / esbuild / Tailwind 固有の失敗は tsc --noEmit では拾えないので build も回す。
+      # vite build / esbuild / Tailwind 固有の失敗は型チェックでは拾えないので build も回す。
       - name: Build
-        run: pnpm run build
+        run: vp run build

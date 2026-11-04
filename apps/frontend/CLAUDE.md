@@ -25,7 +25,7 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 **配置（FSDでどこに書くか）**
 
 - ルート定義ファイルは `app/routes/*.tsx`。トップレベルに `src/routes/`（FSD 非レイヤー）は**作らない**。`tanstackRouter` プラグインで `routesDirectory` と `generatedRouteTree` を `app/` 配下に向ける（`vite.config.ts`）。
-- 生成物 `app/routeTree.gen.ts` は手で触らない。コミットはするが oxlint/oxfmt/steiger の対象外（各設定で除外済み。`tsc` 単独の typecheck/CI を壊さないため commit する）。
+- 生成物 `app/routeTree.gen.ts` は手で触らない。コミットはするが lint/fmt/steiger の対象外（各設定で除外済み。生成を待たずに `vp check` の型チェックと CI が通るよう commit する）。
 - `app/router.tsx` は生成 `routeTree` を `createRouter` に束ねるだけの薄い層（テスト互換のため `routeTree` を re-export）。
 - ルートルート `app/routes/__root.tsx` → `app/app-layout.tsx` は providers と認証ゲートだけを供給する。見た目のシェル（ヘッダー/サイドナビ）は pathless レイアウト `_app` が持つ。
 
@@ -47,7 +47,7 @@ pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` �
 
 **admin と member の機能差は画面の作り分けではなくサイドメニューの項目の有無で表す**（`widgets/app-sidebar` が各項目の表示条件を permission で宣言する）。到達性の制御は上記 `_app._admin`、実際の門番はサーバ側 RBAC の 403。
 
-**ルート追加の手順**: ① `app/routes/` に薄いルートファイルを足す → ② 画面実体は `@/pages/*` に作り public API を import → ③ `pnpm dev`（または `pnpm build`）で `routeTree.gen.ts` が再生成される。
+**ルート追加の手順**: ① `app/routes/` に薄いルートファイルを足す → ② 画面実体は `@/pages/*` に作り public API を import → ③ `vp run dev`（または `vp run build`）で `routeTree.gen.ts` が再生成される。
 
 **path params は route ファイルで取り出し、pages には prop で渡す**。pages（下位レイヤー）が
 `useParams({ from: '<route id>' })` で自分の route id を知るのは、app 層（ルーティング）への
@@ -74,11 +74,11 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
 
 ### ルール
 
-- **import は下位レイヤー方向のみ**（例: `pages` → `features`/`entities`/`shared`。逆流禁止）。違反は `pnpm steiger` が検出する。
+- **import は下位レイヤー方向のみ**（例: `pages` → `features`/`entities`/`shared`。逆流禁止）。違反は `vp run steiger` が検出する。
 - **slice は public API 経由で import する**。slice 直下の `index.ts` で公開し、`@/pages/home` のように index から import する（深い相対 import を slice 外から行わない）。
 - `shared` はセグメント単位（`@/shared/ui/button`, `@/shared/lib/utils`, `@/shared/api`）で import する（`steiger.config.mjs` で `shared` の public-api ルールは緩和済み）。
 - パスエイリアスは `@/*` → `src/*`（`tsconfig.json` / `vite.config.ts`）。
-- shadcn コンポーネントは `src/shared/ui/` に置く（`components.json` の alias 設定済み。`shadcn add` の出力先も `shared/ui`）。追加は `pnpm dlx shadcn@latest add <component>`。プリミティブは **Base UI** を使う（`components.json` で設定済み）。
+- shadcn コンポーネントは `src/shared/ui/` に置く（`components.json` の alias 設定済み。`shadcn add` の出力先も `shared/ui`）。追加は `vp dlx shadcn@latest add <component>`。プリミティブは **Base UI** を使う（`components.json` で設定済み）。
 - 「まず単純に、必要になってから抽出する」。entities 層を最初から無理に作らない。判断は skill の reference を参照。
 
 ## バックエンド連携（型とフォーム検証）
@@ -122,13 +122,13 @@ drizzle/DB 層まで越境して bundle に漏れる）。
 ## アーキテクチャ検査（steiger）
 
 `steiger`（`@feature-sliced/steiger-plugin`）が FSD 違反を検出する。設定は `steiger.config.mjs`。
-pre-commit と CI で実行される（ルートから `pnpm steiger`）。開発中の常駐監視は `pnpm run steiger:watch`。
+pre-commit と CI で実行される（ルートから `vp run steiger`）。開発中の常駐監視は `vp run steiger:watch`。
 
 ## コマンド（このパッケージ内から）
 
-| 目的                | コマンド                              |
-| ------------------- | ------------------------------------- |
-| 開発サーバ          | `pnpm dev`                            |
-| ビルド / プレビュー | `pnpm build` / `pnpm preview`         |
-| 型チェック / テスト | `pnpm typecheck` / `pnpm test`        |
-| FSD 検査 / 常駐監視 | `pnpm steiger` / `pnpm steiger:watch` |
+| 目的                | コマンド                                  |
+| ------------------- | ----------------------------------------- |
+| 開発サーバ          | `vp run dev`                              |
+| ビルド / プレビュー | `vp run build` / `vp run preview`         |
+| 型チェック / テスト | `vp check` / `vp test`                    |
+| FSD 検査 / 常駐監視 | `vp run steiger` / `vp run steiger:watch` |

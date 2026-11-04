@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm';
-import type { InferRequestType } from 'hono/client';
 import { testClient } from 'hono/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';
@@ -45,12 +44,10 @@ afterEach(async () => {
   Object.assign(limits, defaultLimits);
 });
 
-type CreateInput = InferRequestType<(typeof client.files)['$post']>['json'];
-
 describe('POST /files (folder)', () => {
   it('creates a folder under the root by default', async () => {
     const res = await client.files.$post({
-      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' } as CreateInput,
+      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' },
     });
 
     expect(res.status).toBe(201);
@@ -64,7 +61,7 @@ describe('POST /files (folder)', () => {
     const parent = await seedFileNode(db, { name: 'parent', kind: 'folder' });
 
     await client.files.$post({
-      json: { parentId: parent.id, name: 'child', kind: 'folder' } as CreateInput,
+      json: { parentId: parent.id, name: 'child', kind: 'folder' },
     });
 
     const [updatedParent] = await db.select().from(fileNodesTable).where(eqId(parent.id));
@@ -77,7 +74,7 @@ describe('POST /files (folder)', () => {
         parentId: '11111111-1111-4111-8111-111111111111',
         name: 'docs',
         kind: 'folder',
-      } as CreateInput,
+      },
     });
 
     expect(res.status).toBe(404);
@@ -87,7 +84,7 @@ describe('POST /files (folder)', () => {
     await seedFileNode(db, { name: 'docs', kind: 'folder' });
 
     const res = await client.files.$post({
-      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' } as CreateInput,
+      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' },
     });
 
     expect(res.status).toBe(409);
@@ -95,14 +92,14 @@ describe('POST /files (folder)', () => {
 
   it('rejects names containing "/" or control characters with 400', async () => {
     const res = await client.files.$post({
-      json: { parentId: ROOT_FILE_NODE_ID, name: 'a/b', kind: 'folder' } as CreateInput,
+      json: { parentId: ROOT_FILE_NODE_ID, name: 'a/b', kind: 'folder' },
     });
     expect(res.status).toBe(400);
   });
 
   it('rejects "." and ".." names with 400', async () => {
     const res = await client.files.$post({
-      json: { parentId: ROOT_FILE_NODE_ID, name: '..', kind: 'folder' } as CreateInput,
+      json: { parentId: ROOT_FILE_NODE_ID, name: '..', kind: 'folder' },
     });
     expect(res.status).toBe(400);
   });
@@ -112,7 +109,7 @@ describe('POST /files (folder)', () => {
     limits.ancestorDepth = 1;
 
     const res = await client.files.$post({
-      json: { parentId: parent.id, name: 'level-1', kind: 'folder' } as CreateInput,
+      json: { parentId: parent.id, name: 'level-1', kind: 'folder' },
     });
 
     expect(res.status).toBe(400);
@@ -127,7 +124,7 @@ describe('POST /files (folder)', () => {
     await seedSessionUser(db, 'member');
 
     const res = await client.files.$post({
-      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' } as CreateInput,
+      json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' },
     });
     expect(res.status).toBe(201);
   });
@@ -142,7 +139,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'image/png',
         size: 1024,
-      } as CreateInput,
+      },
     });
 
     expect(res.status).toBe(201);
@@ -176,7 +173,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'video/mp4',
         size: 2048,
-      } as CreateInput,
+      },
     });
 
     expect(res.status).toBe(201);
@@ -195,7 +192,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'text/plain',
         size: 10,
-      } as CreateInput,
+      },
     });
     expect(res.status).toBe(409);
   });
@@ -211,7 +208,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'text/plain',
         size: 10,
-      } as CreateInput,
+      },
     });
 
     expect(res.status).toBe(201);
@@ -225,7 +222,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'application/octet-stream',
         size: 100 * 1024 * 1024 + 1,
-      } as CreateInput,
+      },
     });
     expect(res.status).toBe(400);
     expect(createUploadUrl).not.toHaveBeenCalled();
@@ -239,7 +236,7 @@ describe('POST /files (file upload start)', () => {
         kind: 'file',
         contentType: 'not-a-media-type',
         size: 10,
-      } as CreateInput,
+      },
     });
     expect(res.status).toBe(400);
   });

@@ -40,7 +40,7 @@ routes が使う feature 固有ヘルパ（seed 等）は `src/routes/__tests__/
 
 ```ts
 import { testClient } from 'hono/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb, testSession, withSession } from '../__tests__/support.ts';
 import { seedTask } from './__tests__/seed.ts';
@@ -160,9 +160,9 @@ await client.tasks[':id'].$put({ param: { id }, json: validContent() as never })
 
 | 目的 | コマンド |
 | --- | --- |
-| 全テスト | `pnpm test` |
-| watch | `pnpm test:watch` |
-| 1 ファイルだけ | `npx vitest run src/routes/tasks.list.test.ts` |
+| 全テスト | `vp test` |
+| watch | `vp test watch` |
+| 1 ファイルだけ | `vp test src/routes/tasks.list.test.ts` |
 
 ## リファレンス実装
 

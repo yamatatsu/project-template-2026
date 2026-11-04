@@ -95,7 +95,7 @@ BFF フロー全体（login→callback→me→logout、リフレッシュ、ロ�
 open-redirect ガード、`__Host-` 削除）を**実 Cookie で駆動して**固定している。DI を活かして
 フェイクを注入する境界は「セッションストア（in-memory Map）」と「token endpoint / id_token 検証
 （`vi.fn()`）」の2つだけで、`process.env` は書き換えない。認証を変更したら必ずこれらを
-更新・実行する（`pnpm --filter @icasu/backend-auth test`）。
+更新・実行する（`vp run @icasu/backend-auth#test`）。
 
 ## 13. 契約面は `AppType` 一本。backend 内部をフロントに import しない
 

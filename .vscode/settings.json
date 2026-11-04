@@ -1,8 +1,15 @@
 {
   // Oxc 拡張（oxlint + oxfmt）を全言語の既定フォーマッタにし、保存時に整形する。
-  // CLI（pnpm format / pnpm lint）と挙動を揃え、コミット前の lint-staged と二重に担保する。
+  // CLI（vp check）と挙動を揃え、コミット前の vp staged と二重に担保する。
   "editor.defaultFormatter": "oxc.oxc-vscode",
   "editor.formatOnSave": true,
+  // oxfmt は範囲整形に対応しないため、保存時はファイル全体を整形させる。
+  "editor.formatOnSaveMode": "file",
+  // lint / fmt の設定はルート vite.config.ts だけに置く。入れ子の設定ファイルを拾わせない。
+  "oxc.disableNestedConfig": true,
+  "oxc.fmt.disableNestedConfig": true,
+  // NPM Scripts パネルからの実行も vp のタスクランナーを通す。
+  "npm.scriptRunner": "vp",
   // 保存時に oxlint の自動修正（未使用 import 削除など）を適用する。
   "editor.codeActionsOnSave": {
     "source.fixAll.oxc": "explicit"

@@ -4,50 +4,35 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm -r --parallel --reporter=append-only dev",
-    "dev:backend": "pnpm --filter @icasu/backend dev",
-    "dev:frontend": "pnpm --filter @icasu/frontend dev",
-    "build": "pnpm -r build",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
-    "steiger": "pnpm --filter @icasu/frontend run steiger",
+    "dev": "vp run -r --parallel --log labeled dev",
+    "dev:backend": "vp run @icasu/backend#dev",
+    "dev:frontend": "vp run @icasu/frontend#dev",
+    "build": "vp run -r build",
+    "test": "vp run -r test",
+    "check": "vp check",
+    "check:fix": "vp check --fix",
+    "steiger": "vp run @icasu/frontend#steiger",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "local:up": "docker compose up -d --wait",
-    "db:generate": "pnpm --filter @icasu/db db:generate",
-    "db:migrate": "pnpm --filter @icasu/db db:migrate",
-    "db:seed": "pnpm --filter @icasu/db db:seed",
-    "db:push": "pnpm --filter @icasu/db db:push",
-    "db:studio": "pnpm --filter @icasu/db db:studio",
-    "cdk:synth": "pnpm --filter @icasu/iac run synth",
-    "cdk:diff": "pnpm --filter @icasu/iac run diff",
-    "cdk:deploy": "pnpm --filter @icasu/iac run deploy",
-    "prepare": "husky"
+    "db:generate": "vp run @icasu/db#db:generate",
+    "db:migrate": "vp run @icasu/db#db:migrate",
+    "db:seed": "vp run @icasu/db#db:seed",
+    "db:push": "vp run @icasu/db#db:push",
+    "db:studio": "vp run @icasu/db#db:studio",
+    "cdk:synth": "vp run @icasu/iac#synth",
+    "cdk:diff": "vp run @icasu/iac#diff",
+    "cdk:deploy": "vp run @icasu/iac#deploy",
+    "prepare": "vp config"
   },
   "devDependencies": {
     "@types/node": "^24.13.2",
     "esbuild": "^0.25.0",
-    "husky": "^9.1.7",
-    "lint-staged": "^17.0.7",
-    "oxfmt": "^0.55.0",
-    "oxlint": "^1.70.0",
-    "typescript": "7.0.2"
-  },
-  "lint-staged": {
-    "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
-      "oxfmt --no-error-on-unmatched-pattern",
-      "oxlint --fix --no-error-on-unmatched-pattern"
-    ],
-    "*.{json,jsonc,css,md}": [
-      "oxfmt --no-error-on-unmatched-pattern"
-    ]
+    "typescript": "7.0.2",
+    "vite-plus": "catalog:"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@11.9.0"
+  "packageManager": "pnpm@11.28.5"
 }

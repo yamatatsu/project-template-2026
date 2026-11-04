@@ -27,3 +27,6 @@ yarn-error.log*
 
 # vite
 apps/frontend/dist/
+
+# vite-plus（Vitest）がパッケージごとに書くキャッシュ
+.vitest/

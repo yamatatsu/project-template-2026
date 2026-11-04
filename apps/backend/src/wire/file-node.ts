@@ -17,7 +17,9 @@ const fileNodeNameSchema = z
   .min(1, 'name is required')
   .max(255)
   // "/" と制御文字（\x00-\x1f）を禁止する。正規表現に生の制御文字を書かず、コードポイントで
-  // 判定する（oxlint の no-control-regex を回避するため）。
+  // 判定する（oxlint の no-control-regex を回避するため）。1 文字ずつの判定なので、書記素ではなく
+  // コードポイントに分解する spread が意図どおり。
+  // oxlint-disable-next-line typescript/no-misused-spread
   .refine((name) => [...name].every((char) => char !== '/' && (char.codePointAt(0) ?? 0) > 0x1f), {
     message: '"/" and control characters are not allowed',
   })

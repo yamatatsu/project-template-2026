@@ -1,6 +1,6 @@
 import { loadAuthConfigFromEnv } from '@icasu/backend-auth';
 import { testClient } from 'hono/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { createApp } from './app.ts';
 

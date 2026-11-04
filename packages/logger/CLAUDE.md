@@ -47,12 +47,12 @@ Powertools が直接読む（このパッケージは `process.env` を読まな
 
 ## テスト
 
-- **他パッケージ**は `vitest.config.ts` の `env` に `AWS_LAMBDA_LOG_LEVEL: 'SILENT'` を指定して黙らせる。
+- **他パッケージ**は `vite.config.ts` の `test.env` に `AWS_LAMBDA_LOG_LEVEL: 'SILENT'` を指定して黙らせる。
 - **このパッケージ自身**は出力を検証するので黙らせず、`POWERTOOLS_DEV: 'true'` を指定する。
 
 ## コマンド（このパッケージ内から）
 
-| 目的       | コマンド                        |
-| ---------- | ------------------------------- |
-| 型チェック | `pnpm typecheck`                |
-| テスト     | `pnpm test` / `pnpm test:watch` |
+| 目的       | コマンド                    |
+| ---------- | --------------------------- |
+| 型チェック | `vp check`                  |
+| テスト     | `vp test` / `vp test watch` |

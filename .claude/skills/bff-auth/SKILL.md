@@ -80,5 +80,5 @@ BFF が code をトークンに交換して DynamoDB にセッション行を作
   `saveSession`、必要なら `middleware.ts` の `SessionContext` を揃える。
 - **プロバイダ／スコープ変更** → env（`OIDC_*` / `AUTH_*`）と `apps/iac` の Cognito、
   `apps/backend/.env.example` を一緒に更新。DI のためパッケージ側コードは基本不要。
-- **認証を触ったら必ず** `pnpm --filter @icasu/backend-auth test`（＋ `apps/backend` のテスト）を
+- **認証を触ったら必ず** `vp run @icasu/backend-auth#test`（＋ `apps/backend` のテスト）を
   実行し、テスト＝仕様を満たすことを確認する。

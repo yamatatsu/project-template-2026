@@ -2,8 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    // hook は tsc を通さず node が直接実行する素の .mjs なので、型は
-    // エディタでの検査だけのために付ける（`pnpm typecheck` の対象外）。
+    // hook はビルドを通さず node が直接実行する素の .mjs なので、型は checkJs で付ける
+    // （エディタと `vp check` の型チェックがこの tsconfig で検査する）。
     "allowJs": true,
     "checkJs": true
   },

@@ -16,7 +16,7 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
       updatedAt: '2026-06-02T00:00:00.000Z',
     },
     ...overrides,
-  } as Task;
+  };
 }
 
 /** GET /tasks のレスポンス形（items + total）のフィクスチャを作る。 */

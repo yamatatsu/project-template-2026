@@ -178,6 +178,7 @@ import { db } from '@icasu/db/client';
 import { users, type User } from '@icasu/db/schema';
 import { eq } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
+
 import type { AppEnv } from './env.ts';
 // session 型を読むため backend-auth の AuthEnv も必要（Env は AuthEnv & AppEnv 相当）。
 

@@ -34,7 +34,7 @@ _同じ_ Hono `app` を実行するため、バックエンドのコードは無
 
 ## 前提条件
 
-- CDK 用に bootstrap 済みの AWS アカウント: `pnpm --filter @icasu/iac exec cdk bootstrap`
+- CDK 用に bootstrap 済みの AWS アカウント: `vp -C apps/iac exec cdk bootstrap`
 - 環境に認証情報があること（`AWS_PROFILE` / `AWS_REGION` または SSO）。
 - CDK は Node のネイティブ TS サポートでアプリを実行する（`node src/app.ts`、`cdk.json` 参照）。
   バックエンドが `.ts` を直接実行するのと同じ方式で、ts-node は不要。
@@ -43,12 +43,12 @@ _同じ_ Hono `app` を実行するため、バックエンドのコードは無
 
 ```sh
 # from the repo root
-pnpm cdk:diff                       # preview
-pnpm cdk:deploy                     # deploy both stacks (dev)
+vp run cdk:diff                   # preview
+vp run cdk:deploy                 # deploy both stacks (dev)
 
 # build + upload the SPA in one go: the Web stack auto-uploads
 # apps/frontend/dist if it exists, and invalidates CloudFront.
-pnpm --filter @icasu/frontend build && pnpm cdk:deploy
+vp run @icasu/frontend#build && vp run cdk:deploy
 ```
 
 ## 設定

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterEach, vi } from 'vite-plus/test';
 
 // jsdom は matchMedia を実装しておらず、shadcn の sidebar がこれに依存しているため。
 vi.stubGlobal(

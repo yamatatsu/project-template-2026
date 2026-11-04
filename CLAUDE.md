@@ -4,8 +4,9 @@
 
 ## 概要
 
-pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツーエンド型安全。Lint/format は
-oxlint + oxfmt、テストは Vitest。
+pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツーエンド型安全。ツールチェーン
+（Node / pnpm の解決・lint・format・型チェック・テスト・タスク実行・Git フック）は Vite+（`vp`、
+グローバルインストール前提）に集約し、設定はルートの `vite.config.ts` に置く。
 
 セットアップ・ローカル起動・ログイン手順は [`README.md`](README.md)（「はじめ方」）。**ここには
 書かない**。
@@ -35,14 +36,17 @@ oxlint + oxfmt、テストは Vitest。
 
 ## 変更したら通すもの（リポジトリルートから）
 
-コミット前に通す。`pnpm test` / `pnpm typecheck` はルートから全パッケージを再帰実行する（パッケージに
-`cd` して個別に回す必要はない）。
+コミット前に通す。どれもルートから全パッケージが対象になる（パッケージに `cd` して個別に回す必要はない）。
 
-| 目的                    | コマンド                                |
-| ----------------------- | --------------------------------------- |
-| Lint / フォーマット確認 | `pnpm lint` / `pnpm format:check`       |
-| 型チェック / テスト     | `pnpm typecheck` / `pnpm test`          |
-| FSD アーキテクチャ検査  | `pnpm steiger`（frontend を触ったとき） |
+| 目的                       | コマンド                                  |
+| -------------------------- | ----------------------------------------- |
+| format + lint + 型チェック | `vp check`（自動修正は `vp check --fix`） |
+| テスト（全パッケージ）     | `vp run test`                             |
+| FSD アーキテクチャ検査     | `vp run steiger`（frontend を触ったとき） |
+
+`vp test` / `vp dev` / `vp build` は**組み込みコマンド**で、package.json の script ではなくカレント
+パッケージに対して直接走る。ルートの script（全パッケージへの委譲）は `vp run <script>` で呼ぶ。
+型チェックは `tsc` ではなく `vp check`（tsgolint が各パッケージの `tsconfig.json` で検査する）。
 
 その他のスクリプト（`dev` / `db:*` / `cdk:*` / `local:up`）は [`README.md`](README.md)「スクリプト」。
 
@@ -124,14 +128,16 @@ pre-commit / commit-msg フックが落ちたら、**バイパスせず原因を
 ## ツール導入の方針
 
 パッケージ固有のツール（依存・設定・スクリプト）は、**そのワークスペースパッケージ内に閉じる**
-（例: steiger は `apps/frontend`）。ルートには `pnpm --filter <pkg> run <script>` への薄い委譲スクリプトの
-み置く。横断的な lint/format（oxlint/oxfmt）は意図的にルートに集約している。
+（例: steiger は `apps/frontend`）。ルートには `vp run <pkg>#<script>` への薄い委譲スクリプトのみ置く。
+横断的な lint/format/staged の設定は意図的にルートの `vite.config.ts` に集約している（パッケージの
+`vite.config.ts` に `lint` / `fmt` を書いても `vp check` は読まない。差分は `overrides` で表す）。
 
 ## 依存の追加・更新
 
-**依存や `pnpm-lock.yaml` を触るときは `pnpm-dependencies` skill（`.claude/skills/pnpm-dependencies/`）を
-読む。** registry は Takumi Guard プロキシで `pnpm-workspace.yaml` に `minimumReleaseAge`（21 日）があり、
-素の pnpm とは挙動が違う（手元で `pnpm install` が通っても CI で落ちうる）。
+依存操作は `vp add` / `vp update` / `vp install`（pnpm に委譲される）で行う。**依存や `pnpm-lock.yaml` を
+触るときは [`README.md`](README.md)「依存の追加・更新」を読む。** registry は Takumi Guard プロキシで
+`pnpm-workspace.yaml` に `minimumReleaseAge`（21 日）があり、素の pnpm とは挙動が違う。`vite-plus` は
+Vite・Vitest・oxlint・oxfmt を同梱するので、これらは個別に足さず `catalog` の `vite-plus` を上げる。
 
 ## docker-compose のコンテナ設定ファイル
 
