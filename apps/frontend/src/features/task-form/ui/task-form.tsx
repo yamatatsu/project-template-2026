@@ -4,7 +4,14 @@ import { useNavigate } from '@tanstack/react-router';
 import type { InferRequestType } from 'hono/client';
 import { useState } from 'react';
 
-import { type Task, taskKeys, taskPriorityLabels, taskStatusLabels } from '@/entities/task';
+import {
+  type Task,
+  taskKeys,
+  taskPriorityLabels,
+  taskPriorityOptions,
+  taskStatusLabels,
+  taskStatusOptions,
+} from '@/entities/task';
 import { client } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -180,13 +187,16 @@ export function TaskForm({ mode, task }: TaskFormProps) {
             <Label htmlFor={field.name}>ステータス</Label>
             <Select
               value={field.state.value}
-              onValueChange={(value) => field.handleChange(value as Task['status'])}
+              // Base UI の Select は選択解除で null を渡してくるが、ステータスは必須なので無視する。
+              onValueChange={(value) => {
+                if (value !== null) field.handleChange(value);
+              }}
             >
               <SelectTrigger id={field.name} className="w-48" data-testid="task-form-status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(taskStatusLabels) as Task['status'][]).map((value) => (
+                {taskStatusOptions.map((value) => (
                   <SelectItem key={value} value={value}>
                     {taskStatusLabels[value]}
                   </SelectItem>
@@ -203,13 +213,15 @@ export function TaskForm({ mode, task }: TaskFormProps) {
             <Label htmlFor={field.name}>優先度</Label>
             <Select
               value={field.state.value}
-              onValueChange={(value) => field.handleChange(value as Task['priority'])}
+              onValueChange={(value) => {
+                if (value !== null) field.handleChange(value);
+              }}
             >
               <SelectTrigger id={field.name} className="w-48" data-testid="task-form-priority">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(taskPriorityLabels) as Task['priority'][]).map((value) => (
+                {taskPriorityOptions.map((value) => (
                   <SelectItem key={value} value={value}>
                     {taskPriorityLabels[value]}
                   </SelectItem>

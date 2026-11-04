@@ -27,7 +27,8 @@ export class TokenError extends Error {
     // RFC 6749 §5.2: トークンエンドポイントのエラーは JSON ボディの `error` メンバーで運ばれる。
     // 文字列一致（includes）だと error_description 内の言及だけでも真になるため、パースして判定する。
     try {
-      return (JSON.parse(this.body) as { error?: unknown }).error === 'invalid_grant';
+      const body: unknown = JSON.parse(this.body);
+      return isRecord(body) && body.error === 'invalid_grant';
     } catch {
       return false;
     }
@@ -77,7 +78,12 @@ export function createOidcClient(cfg: AuthConfig): OidcClient {
       throw new TokenError(res.status, await res.text());
     }
 
-    const json = (await res.json()) as TokenResponse;
+    const json: unknown = await res.json();
+    if (!isTokenResponse(json)) {
+      // 200 なのに必須メンバー（RFC 6749 §5.1 / OIDC Core §3.1.3.3）が欠けるのはプロバイダ側の異常。
+      // 本文にトークンが混ざり得るので、エラーに本文は載せない（TokenError の message はログに出る）。
+      throw new TokenError(res.status, 'malformed token response');
+    }
     return {
       accessToken: json.access_token,
       refreshToken: json.refresh_token,
@@ -123,4 +129,18 @@ export function createOidcClient(cfg: AuthConfig): OidcClient {
         .replace('{id_token_hint}', idTokenHint ? encodeURIComponent(idTokenHint) : '');
     },
   };
+}
+
+function isTokenResponse(value: unknown): value is TokenResponse {
+  return (
+    isRecord(value) &&
+    typeof value.access_token === 'string' &&
+    typeof value.id_token === 'string' &&
+    typeof value.expires_in === 'number' &&
+    (value.refresh_token === undefined || typeof value.refresh_token === 'string')
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }

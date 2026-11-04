@@ -138,10 +138,12 @@ function buildContentDisposition(disposition: 'inline' | 'attachment', filename:
 }
 
 function isNotFoundError(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null || !('$metadata' in cause)) return false;
+  const metadata = cause.$metadata;
   return (
-    typeof cause === 'object' &&
-    cause !== null &&
-    '$metadata' in cause &&
-    (cause as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404
+    typeof metadata === 'object' &&
+    metadata !== null &&
+    'httpStatusCode' in metadata &&
+    metadata.httpStatusCode === 404
   );
 }

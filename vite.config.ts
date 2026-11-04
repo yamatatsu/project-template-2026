@@ -52,6 +52,9 @@ export default defineConfig({
       'vite-plus/prefer-vite-plus-imports': 'error',
       // React Compiler を導入していないため、Compiler が最適化を諦めるという警告は意味を持たない。
       'react/incompatible-library': 'off',
+      // 戻り値の欠落は TypeScript（明示した戻り値型と switch の網羅性）が検査する。Hono の middleware は
+      // 「Response を返して打ち切る／next() して何も返さない」が I/F なので、このルールとは両立しない。
+      'typescript/consistent-return': 'off',
     },
     ignorePatterns: [
       'dist',
@@ -63,7 +66,7 @@ export default defineConfig({
     ],
     overrides: [
       {
-        files: ['**/*.test.ts', '**/*.test.tsx'],
+        files: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**'],
         rules: {
           'no-console': 'off',
           // レスポンス JSON の形を決め打ちしたり、negative test で型契約をわざと外したりするため。

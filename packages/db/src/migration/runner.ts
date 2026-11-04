@@ -154,16 +154,15 @@ function parseJournal(content: string): string[] | null {
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null) return null;
-
-  const entries = (parsed as { entries?: unknown }).entries;
-  if (!Array.isArray(entries)) return null;
+  if (typeof parsed !== 'object' || parsed === null || !('entries' in parsed)) return null;
+  if (!Array.isArray(parsed.entries)) return null;
+  const entries: unknown[] = parsed.entries;
 
   const tags: string[] = [];
   for (const entry of entries) {
-    const tag = (entry as { tag?: unknown } | null)?.tag;
-    if (typeof tag !== 'string') return null;
-    tags.push(tag);
+    if (typeof entry !== 'object' || entry === null || !('tag' in entry)) return null;
+    if (typeof entry.tag !== 'string') return null;
+    tags.push(entry.tag);
   }
   return tags;
 }

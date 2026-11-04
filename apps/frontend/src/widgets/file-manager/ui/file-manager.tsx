@@ -17,15 +17,15 @@ import type { FmEntity } from '../model/mapping';
 import '@svar-ui/react-filemanager/all.css';
 
 // widget（IApi）の getFile は IParsedEntity | null を返す。uuid / version はこちらが追加した
-// プロパティ（実行時には必ず載っているが IEntity の型上は any）なので、ここでだけ断定する。
+// プロパティで、IEntity の型上は any なので実行時に確かめる。toFmEntity が必ず載せるため、
+// 欠けているならストアへの供給側のバグ（回復させない）。
 function toManagedEntity(entity: NonNullable<ReturnType<IApi['getFile']>>): FmManagedEntity {
-  return {
-    id: entity.id,
-    parent: entity.parent,
-    name: entity.name,
-    uuid: entity.uuid as string,
-    version: entity.version as number,
-  };
+  const uuid: unknown = entity.uuid;
+  const version: unknown = entity.version;
+  if (typeof uuid !== 'string' || typeof version !== 'number') {
+    throw new Error(`file manager entity ${entity.id} lacks uuid/version`);
+  }
+  return { id: entity.id, parent: entity.parent, name: entity.name, uuid, version };
 }
 
 function toBridgeApi(api: IApi): FmBridgeApi {
@@ -129,8 +129,8 @@ function FileManager({ rootFileNodeId, readonly }: { rootFileNodeId: string; rea
     if (file.type !== 'file' || !file.ext || !isPreviewableExtension(file.ext)) {
       return null;
     }
-    const uuid = file.uuid as string | undefined;
-    if (!uuid) {
+    const uuid: unknown = file.uuid;
+    if (typeof uuid !== 'string' || !uuid) {
       return null;
     }
     const cached = previewUrls.current.get(uuid);

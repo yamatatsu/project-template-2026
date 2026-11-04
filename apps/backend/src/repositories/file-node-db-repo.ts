@@ -2,6 +2,7 @@ import { db } from '@icasu/db/client';
 import { type FileNodeRow, fileNodesTable } from '@icasu/db/schema';
 import { type Result, err, ok } from '@icasu/simple-result';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 
 import type { FileNode, PendingFile } from '../entities/file-node.ts';
 import { fileNodeLimits } from './file-node-limits.ts';
@@ -345,10 +346,8 @@ export async function removeFileNodeSubtree(
         )
         SELECT id, storage_key, depth FROM subtree
       `);
-      const rows = subtree.rows as { id: string; storage_key: string | null; depth: number }[];
-      // depth は integer なので pg ドライバでも number に来るが、db.execute は drizzle の型変換を
-      // 通らない経路なので、比較の前に明示的に数値へ寄せる。
-      if (rows.some((row) => Number(row.depth) > fileNodeLimits.subtreeDepth)) {
+      const rows = subtreeRowsSchema.parse(subtree.rows);
+      if (rows.some((row) => row.depth > fileNodeLimits.subtreeDepth)) {
         return err({ type: 'too-deep' as const });
       }
       if (rows.length > fileNodeLimits.subtreeSize) {
@@ -414,3 +413,10 @@ function toPersistedFileNode(
     updatedAt: row.updatedAt,
   });
 }
+
+// db.execute は drizzle の型変換を通らないため、行の形をここで検証する。列は上の SQL が選んで
+// いるので、合わなければクエリと定義のずれ（バグ）として parse の throw に任せる。depth は integer
+// なので pg ドライバでも number に来るが、文字列で来ても比較を誤らないよう数値へ寄せる。
+const subtreeRowsSchema = z.array(
+  z.object({ id: z.string(), storage_key: z.string().nullable(), depth: z.coerce.number() }),
+);

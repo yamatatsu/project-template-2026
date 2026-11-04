@@ -3,6 +3,7 @@ import { db } from '@icasu/db/client';
 import { fileNodesTable } from '@icasu/db/schema';
 import { inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 
 import { ROOT_FILE_NODE_ID } from '../entities/file-node.ts';
 import { auth } from '../middleware/auth.ts';
@@ -46,7 +47,7 @@ export default new Hono().get(
       WHERE current_id != ${ROOT_FILE_NODE_ID}
       GROUP BY hit_id
     `);
-    const pathRows = pathsResult.rows as { hitId: string; path: string }[];
+    const pathRows = pathRowsSchema.parse(pathsResult.rows);
     if (pathRows.length === 0) {
       return c.json([] satisfies FileNodeSearchHit[]);
     }
@@ -63,3 +64,7 @@ export default new Hono().get(
     return c.json(body);
   },
 );
+
+// db.execute の行は drizzle の型変換を通らないので形を検証する。列は上の SQL が選んでいるため、
+// 合わなければクエリと定義のずれ（バグ）として parse の throw に任せる。
+const pathRowsSchema = z.array(z.object({ hitId: z.string(), path: z.string() }));

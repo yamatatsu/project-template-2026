@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { getLogger, runInRequestScope } from '@icasu/logger';
-import type { LambdaContext } from 'hono/aws-lambda';
 import { createMiddleware } from 'hono/factory';
 
 /**
@@ -34,7 +33,12 @@ export const requestLogger = () =>
  * `hono/aws-lambda` が `c.env` に載せるため、Node サーバ実行時（`index.ts`）は存在しない。
  */
 function lambdaRequestId(env: unknown): string | undefined {
-  return (env as { lambdaContext?: LambdaContext } | undefined)?.lambdaContext?.awsRequestId;
+  if (typeof env !== 'object' || env === null || !('lambdaContext' in env)) return undefined;
+  const context = env.lambdaContext;
+  if (typeof context !== 'object' || context === null || !('awsRequestId' in context)) {
+    return undefined;
+  }
+  return typeof context.awsRequestId === 'string' ? context.awsRequestId : undefined;
 }
 
 // Lambda の初期化を挟んだ最初の呼び出しか。レイテンシの外れ値を説明できるようアクセスログにだけ載せる。
