@@ -28,7 +28,7 @@
 - **`addContext()` / `injectLambdaContext()` を使わない**。`createChild()` と組み合わせると
   `cold_start` が毎リクエスト `true` になる（[`docs/specs/logs.md`](../../docs/specs/logs.md)）。
 - **`POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない**。Cookie と認可コードが CloudWatch に落ちる。
-- **`apps/iac` で `applicationLogLevelV2`（ALC）を設定しない**。監査ログが消える。
+- **`apps/iac` の Web Function で `applicationLogLevel` を設定しない**（既定 INFO。上げると監査ログが消える）。
 
 ## 環境変数
 

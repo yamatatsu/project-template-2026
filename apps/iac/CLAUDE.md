@@ -15,8 +15,8 @@ src/
       migration.ts  # Migration construct（デプロイ中に drizzle マイグレーションを DSQL へ適用）
     web/
       index.ts      # WebStack 本体。construct を組み合わせるだけ
-      api.ts        # Api construct（API Gateway HTTP API + Lambda）
-      cdn.ts        # Cdn construct（S3 + CloudFront、/api を API GW へ）
+      api.ts        # Api construct（Lambda Web Function。エンドポイントは IamAuth）
+      cdn.ts        # Cdn construct（S3 + CloudFront、/api・/auth を OAC 付きで API へ）
       cognito.ts    # Cognito construct（User Pool + hosted UI client）
 cloudfront/         # CloudFront Functions（strip-api-prefix / spa-fallback）の JS
 ```
@@ -44,11 +44,17 @@ CDK はネイティブ TS 実行（`node src/app.ts`、`cdk.json` 参照）。ts
   `private` にする。属性を消すときは参照箇所を grep で確認してから。
 - **CloudFront まわりなど凝集した一塊は construct に切り出す**（例: `Cdn`）。
   `WebStack` 本体は construct を組み立て依存を繋ぐだけの薄い層に保つ。
-- **API の認証は API Gateway ではなく Lambda（Hono）内で行う**。本構成は RFC 10017 の BFF パターンを採用する。ブラウザは
-  セッション Cookie のみを持ちトークンを受け取らないため、API Gateway に JWT authorizer は
-  付けない（ブラウザは JWT を持たない）。認証は Lambda 内の Hono セッション検証ミドルウェアが
-  担う。Cognito はトークン発行（Hosted UI + authorization code grant + PKCE）に用い、Lambda は
-  機密クライアントとして token endpoint と通信する。
+- **API の利用者認証はエッジではなく Hono 内で行う**。本構成は RFC 10017 の BFF パターンを採用する。
+  ブラウザはセッション Cookie のみを持ちトークンを受け取らないため、エッジに JWT 検証は置かない。
+  Web Function エンドポイントの `IamAuth` は CloudFront 以外からのアクセスを閉じるためのもので、
+  利用者の認証ではない（[ADR 0011](../../docs/adr/0011-lambda-web-functions.md)）。
+- **CloudFront / Cognito / ファイル用バケットに依存する値は `api.addEnvironment` ではなく
+  `api.addConfigSecret` に渡す**。revision の環境変数に入れると「revision → CloudFront →
+  エンドポイント → revision」と依存が循環し、デプロイが失敗する（synth は警告だけで通る。ADR 0011）。
+  シークレットに移せるキーの制約は [`backend-architecture.md`](../../docs/specs/backend-architecture.md)
+  「1. 合成点と設定注入」。
+- **設定シークレットにキーを足すときは、キーの追加とそれを必須にするコード変更を別のデプロイに分ける**。
+  シークレットは revision より後に更新されるので、同時に出すと新 revision が古いシークレットで起動して落ちる。
 
 ## ドキュメントとの整合
 

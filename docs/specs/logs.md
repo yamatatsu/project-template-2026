@@ -9,10 +9,11 @@
 ## 概要
 
 ログ基盤は [AWS Lambda Powertools Logger](https://docs.aws.amazon.com/powertools/typescript/latest/features/logger/)
-の薄いラッパ。構造化 JSON を stdout に出し、Lambda では CloudWatch Logs が拾う。
+の薄いラッパ。構造化 JSON を stdout に出し、本番（Lambda Web Functions）では CloudWatch Logs が拾う。
 
-- **同一コードが Lambda と Node サーバの両方で動く**（`apps/backend/src/lambda.ts` と `index.ts`）。
-  この二面性がリクエストスコープ設計の主要因になる（後述）。
+- **本番もローカルも同じ Node サーバ（`apps/backend/src/index.ts`）が動き、1 プロセスが並行に
+  リクエストを処理する**（[ADR 0011](../adr/0011-lambda-web-functions.md)）。これがリクエストスコープ
+  設計の主要因になる（後述）。
 - **監査ログは通常のアプリログと同じ log group** に、`logType: 'audit'` を目印にして出す。
 
 ### 中心不変条件 —— 監査証跡はログレベルで消えない
@@ -20,7 +21,7 @@
 > 監査ログは、運用がアプリのログレベルを上げても消えてはならない。
 
 証跡が消える経路を塞ぐのがログ設計の第一目的で、「5. Powertools の癖と、それに対する設計」の
-監査ログ専用インスタンスと ALC 非設定の方針は、どちらもこの一線を守るためにある。
+監査ログ専用インスタンスとプラットフォーム側のログレベルを上げない方針は、どちらもこの一線を守るためにある。
 
 ---
 
@@ -136,9 +137,12 @@
 
 **理由: Powertools の `appendKeys` は Logger インスタンスに残るため。**
 
-Lambda は 1 インスタンス 1 リクエストなので素の singleton でも壊れない。しかし**同じコードが
-Node サーバでも動く**（`apps/backend/src/index.ts`。ローカル開発の主経路）。そこでは並行リクエストが
-単一の Logger を共有するので、スコープを切らないと他リクエストの `userSub` が自分のログに混ざる。
+API は 1 プロセスで並行にリクエストを処理する（本番の Web Functions は 1 実行環境で既定 64 並列、
+ローカルの Node サーバも同じ）。並行リクエストが単一の Logger を共有するので、スコープを切らないと
+他リクエストの `userSub` が自分のログに混ざる。
+
+`requestId` はアクセスログのミドルウェアが UUID で採番する。Web Functions には Lambda の呼び出し
+context（`awsRequestId`）が無いため。
 
 `runInRequestScope` が `createChild()` した子 Logger を AsyncLocalStorage に載せ、`getLogger()` が
 それを引く。この不変条件は `packages/logger/src/logger.test.ts` の並行テストが守っている。
@@ -162,8 +166,9 @@ requestId 無しで構造化ログの外に出てしまう。なおこの場合�
 
 ## 5. Powertools の癖と、それに対する設計
 
-Powertools Logger は Lambda を主対象に作られており、上記の「Node サーバでも動く」前提と
-噛み合わない箇所がある。以下はすべて実測で確認した挙動。
+Powertools Logger は Lambda の Event Function（1 環境 1 リクエスト・呼び出し context あり）を主対象に
+作られており、上記の「1 プロセスで並行に処理する」前提と噛み合わない箇所がある。以下はすべて実測で
+確認した挙動。
 
 ### 監査ログ専用インスタンスにレベルを焼き込む
 
@@ -173,13 +178,15 @@ Powertools のログレベル優先順位は次のとおり。
 
 アプリログと同じインスタンスで監査ログを出すと、運用がノイズ削減のため `POWERTOOLS_LOG_LEVEL=WARN` に
 した瞬間に**証跡が黙って消える**。そこで監査ログだけ別インスタンス（コンストラクタで `logLevel: 'INFO'`）
-にし、env では下げられないようにしている。消せるのは ALC という明示的なプラットフォーム操作だけ。
+にし、env では下げられないようにしている。消せるのはプラットフォーム側のログレベル設定だけ。
 
-### ALC（`applicationLogLevelV2`）を設定しない
+### Web Function の `applicationLogLevel` を INFO より上げない
 
-`apps/iac` の Lambda に Advanced Logging Controls を設定すると、Lambda が `AWS_LAMBDA_LOG_LEVEL` を
-注入する。これは上記の優先順位で最強なので、**監査ログ専用インスタンスの防御を貫通する**。
-ログレベルの調整は `POWERTOOLS_LOG_LEVEL` だけで行う。
+`apps/iac` の Web Function の revision には `applicationLogLevel`（既定 `INFO`）があり、プラットフォームが
+各ログ行の `level` を見て落とす。監査ログは `INFO` なので、これを `WARN` 以上にすると**監査ログ専用
+インスタンスの防御と無関係に証跡が消える**。設定せず既定のままにし、ログレベルの調整は
+`POWERTOOLS_LOG_LEVEL` だけで行う。Event Function の Advanced Logging Controls（`AWS_LAMBDA_LOG_LEVEL` を
+注入し、上記の優先順位で最強になる）も同じ理由で使わない。
 
 ### `addContext()` / `injectLambdaContext()` を使わない
 
@@ -201,12 +208,12 @@ child cold_start: true   child cold_start: true    ← 常に true
 したがって `addContext` は採用せず、`coldStart` は `middleware/request-logger.ts` の
 モジュールスコープのフラグで自前管理する（こちらは正しく `true → false` になる）。
 失うのは `function_name` / `function_arn` / `function_memory_size`（log group とスタックから自明）と
-`function_request_id`（我々の `requestId` と同値）だけ。
+`function_request_id` だけ。そもそも Web Functions には Lambda の呼び出し context が無い。
 
-### `xray_trace_id` は自動で付く
+### `xray_trace_id` は付かない
 
-ドキュメントでは `addContext` の節に並記されているが、実際には `_X_AMZN_TRACE_ID` 環境変数から
-**毎ログに自動で**付く。`addContext` を使わなくても Lambda 上での X-Ray 相関は効いている。
+Powertools は `_X_AMZN_TRACE_ID` 環境変数から `xray_trace_id` を毎ログに付けるが、Web Functions の
+実行環境にはこの変数も X-Ray デーモンも無い。X-Ray による相関は効かず、相関は `requestId` で取る。
 
 ### `POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない
 
@@ -227,7 +234,7 @@ Lambda の event 全体をログに吐く機能。**この API では致命的**
 
 **性能は理由ではない。** リクエストあたりのログは 1〜2 行、スコープ確立は 47µs。pino の速度は効かない。
 
-我々が実際に使っているのは構造化 JSON・レベル・子ロガー・`xray_trace_id` の自動付与・キー名の規約
+我々が実際に使っているのは構造化 JSON・レベル・子ロガー・キー名の規約
 （`level: "INFO"` / `timestamp` / `service`）だけで、Powertools の主目的である `addContext` / middy /
 デコレータ / バッファリング / サンプリングは一つも使っていない。純粋なロガーとしての素直さでは
 pino の方が上で、上記「Powertools の癖」の 3 つ（レベル優先順位・`createChild` と cold start の干渉・
@@ -239,14 +246,15 @@ pino の方が上で、上記「Powertools の癖」の 3 つ（レベル優先�
 共有できるほうが、ログだけ別系統になるより整合が取れる。
 
 **Metrics / Tracer を使わないと決まったなら、pino に替える判断は合理的**。その場合は
-`xray_trace_id` の付与・`level` の文字列化・ISO timestamp・`messageKey: 'message'` を自前で持ち、
-Lambda では非同期書き込みと worker thread transport を使わないこと（ランタイム凍結でログが失われる）。
+`level` の文字列化・ISO timestamp・`messageKey: 'message'` を自前で持ち、非同期書き込みと
+worker thread transport を使わないこと（実行環境の停止は `SIGTERM` から 1 秒で、バッファが失われる）。
 
 ---
 
 ## 7. 出力先と保持期間
 
-`apps/iac` の `Api` construct が Lambda の LogGroup を明示的に作る。
+`apps/iac` の `Api` construct が Web Function の LogGroup を明示的に作る。runtime は指定した log group に
+加えて `<name>.local`（処理したリージョン分の写し）にも書くので、そちらも同じ保持期間で作る。
 
 - **監査ログはアプリログと同じ log group** に流れる。分離するなら subscription filter か Firehose が
   必要で、テンプレの複雑度に見合わない。`logType: 'audit'` で選り分けられれば当面は足りる。

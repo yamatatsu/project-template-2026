@@ -13,6 +13,7 @@
     "test:watch": "vp test watch"
   },
   "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.1151.0",
     "@hono/node-server": "^2.1.5",
     "@hono/zod-validator": "^0.9.1",
     "@icasu/backend-auth": "workspace:*",

@@ -19,7 +19,7 @@ new WebStack(app, `${config.stackPrefix}-Web`, {
   env,
   stage: config.stage,
   dsqlCluster: db.cluster,
-  description: 'Cognito + CloudFront/S3 + API Gateway/Lambda web stack',
+  description: 'Cognito + CloudFront/S3 + Lambda Web Functions web stack',
 });
 
 Tags.of(app).add('project', 'project-template-2026');

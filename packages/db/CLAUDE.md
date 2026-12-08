@@ -25,8 +25,7 @@ src/
 | `./migrations`   | `src/migration/folder.ts` | マイグレーションフォルダの絶対パス                            |
 
 `runner.ts` / `cli.ts` / `handler.ts` は package export しない。ハンドラは `apps/iac` が
-`NodejsFunction` の `entry` にファイルパス直指定で参照する（`apps/backend/src/lambda.ts` と
-同じ方式）。SQL フォルダを `migrations/` でなく `migration/ddl/` と呼ぶのは、仕組み側の
+`NodejsFunction` の `entry` にファイルパス直指定で参照する。SQL フォルダを `migrations/` でなく `migration/ddl/` と呼ぶのは、仕組み側の
 ファイル群と資産を兄弟に並べて紛らわしくしないため。
 
 **`folder.ts` と `ddl/` は同階層に置く**。`folder.ts` は `import.meta.url` でパスを解決し、

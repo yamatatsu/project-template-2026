@@ -126,7 +126,7 @@ architecture-beta
 ## クラウド構成（AWS）
 
 `vp run cdk:deploy`（AWS CDK / `apps/iac`）でデプロイする本番相当の構成。ローカルの
-エミュレータは、CloudFront + S3（SPA 配信）、API Gateway + Lambda（Hono API）、
+エミュレータは、CloudFront + S3（SPA 配信）、Lambda Web Functions（Hono API）、
 Aurora DSQL（アプリ DB）、DynamoDB（セッション）、Cognito（OIDC）に置き換わる。
 
 ```mermaid
@@ -135,8 +135,7 @@ architecture-beta
     service dsql(logos:aws-aurora)[Aurora DSQL] in aws
     service ddb(logos:aws-dynamodb)[DynamoDB Sessions] in aws
     junction jct1 in aws
-    service lambda(logos:aws-lambda)[Lambda Hono API] in aws
-    service apigw(logos:aws-api-gateway)[API Gateway HTTP API] in aws
+    service lambda(logos:aws-lambda)[Lambda Web Function Hono API] in aws
     service s3(logos:aws-s3)[S3 SPA assets] in aws
     service cf(logos:aws-cloudfront)[CloudFront] in aws
     service cognito(logos:aws-cognito)[Cognito Hosted UI] in aws
@@ -147,15 +146,15 @@ architecture-beta
     jct2:T --> B:cognito
     browser:T --> B:cf
     cf:R --> L:s3
-    cf:T --> B:apigw
-    apigw:T --> B:lambda
+    cf:T --> B:lambda
     lambda:T -- B:jct1
     jct1:L --> R:ddb
     jct1:R --> L:dsql
 ```
 
-CloudFront が全リクエスト（SPA・`/api`・`/auth`）の単一エントリになり、認証は Lambda 内の
-セッションミドルウェアが担う（API Gateway に authorizer は付けない）。`STAGE`（`dev` / `prod`）
+CloudFront が全リクエスト（SPA・`/api`・`/auth`）の単一エントリになる。API のエンドポイントは
+CloudFront の OAC で署名されたリクエストしか受け付けず、利用者の認証は API 内のセッション
+ミドルウェアが担う。`STAGE`（`dev` / `prod`）
 以外の設定は `apps/iac/src/config.ts` に定数で持つ。
 
 スタック構成・各リソースの詳細・デプロイ手順・DSQL のアプリ側 follow-up は

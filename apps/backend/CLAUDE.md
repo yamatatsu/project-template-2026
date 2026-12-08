@@ -1,6 +1,6 @@
 # CLAUDE.md — apps/backend
 
-API（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コマンドはルート
+API（Hono on Node.js。本番は Lambda Web Functions）の作業ルール。全体構成・共通コマンドはルート
 [`CLAUDE.md`](../../CLAUDE.md)。
 
 **設計の根拠（なぜこの層分けか・なぜ `AppType` 一本か・なぜ read に層を積まないか）は
@@ -149,7 +149,7 @@ API（Hono on Node.js / Lambda）の作業ルール。全体構成・共通コ�
 
 ## 公開面（exports）は `AppType` 一本
 
-- `package.json` の `exports` は `.`（`src/index.ts` が `AppType` を re-export）**だけ**。`./app`・`./lambda`・
+- `package.json` の `exports` は `.`（`src/index.ts` が `AppType` を re-export）**だけ**。`./app`・
   wire の zod スキーマ・serializer・`TaskResponse` は **export しない**。
 - **フロントが必要とする型は RPC から取り出す**（`InferRequestType`/`InferResponseType`）。型のためにスキーマを
   export しない。フォーム検証はフロントが自前スキーマで行い（[`apps/frontend/CLAUDE.md`](../frontend/CLAUDE.md)）、

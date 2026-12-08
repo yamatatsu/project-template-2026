@@ -25,8 +25,15 @@ API は 3 つの原則で組む。
 ## 1. 合成点と設定注入
 
 `createApp(config)`（`src/app.ts`）が唯一の合成点。`@icasu/backend-auth` を `/auth` にマウントし、
-機能ルート（`/me`・`/tasks`）を保護グループに束ねてルート直下に合成する。エントリは 2 つ:
-`src/index.ts`（Node 起動。`loadAuthConfigFromEnv()` を注入）と `src/lambda.ts`（Lambda ハンドラ）。
+機能ルート（`/me`・`/tasks`）を保護グループに束ねてルート直下に合成する。エントリは `src/index.ts`
+（Node サーバの起動。`loadAuthConfigFromEnv()` を注入）の 1 つで、本番の Lambda Web Functions も
+ローカルも同じエントリで動く（[ADR 0011](../adr/0011-lambda-web-functions.md)）。
+
+本番ではエントリが合成の前に**設定シークレット**（`API_CONFIG_SECRET_ID`）を読み、その値を
+`process.env` に足す。CloudFront / Cognito に依存する値をデプロイ時の循環を避けて渡すため。
+**シークレットに置けるのは、モジュール読み込みより後に読まれるキーだけ**（`loadAuthConfigFromEnv` の
+対象と `@icasu/object-storage` の `getBucket` の `S3_BUCKET`）。`@icasu/db/client` の `DSQL_*` や
+`s3Client` の設定はモジュールスコープで読まれるので、revision の環境変数に残す。
 
 **env をアプリ内で直読みしない**のは、設定の欠落を「その env を最初に読んだリクエスト」ではなく
 **起動時に一括で**落とすため。テストも env を汚さずに config を差し替えられる。
@@ -173,9 +180,8 @@ serializer 内で明示する**（入力境界の `.transform` による ISO→D
 
 ## 6. フロントへの公開面が `AppType` 一本である理由
 
-`package.json` の `exports` は `.`（`src/index.ts` が `AppType` を re-export）だけ。`./app`・`./lambda` は
-export しない（`app.ts` はテストが相対 import で使い、`lambda.ts` は iac が `NodejsFunction` の `entry` に
-パス直指定で参照するため、export は不要）。
+`package.json` の `exports` は `.`（`src/index.ts` が `AppType` を re-export）だけ。`./app` は export しない
+（`app.ts` はテストが相対 import で使い、iac は `index.ts` をパス直指定でバンドルするため、export は不要）。
 
 **wire の zod スキーマ・serializer・`TaskResponse` を package export しない**。これらは「信頼できない
 入力の門番」「出力整形」という**サーバ内部実装**であって契約ではない。公開すると:

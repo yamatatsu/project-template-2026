@@ -45,7 +45,7 @@ export function getAuditLogger(): Logger {
 /**
  * 監査ログ専用インスタンス。コンストラクタ引数は `POWERTOOLS_LOG_LEVEL` より優先されるので、
  * ここでレベルを焼き込むと運用がアプリのログレベルを上げても監査証跡が消えない。
- * レベルの優先順位と、それでも消せる唯一の経路（ALC）は `docs/specs/logs.md`。
+ * レベルの優先順位と、それでも消せる経路（プラットフォーム側のログレベル）は `docs/specs/logs.md`。
  */
 const auditLogger = new Logger({ logLevel: 'INFO' });
 

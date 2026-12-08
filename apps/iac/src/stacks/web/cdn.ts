@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RemovalPolicy } from 'aws-cdk-lib';
+import { RemovalPolicy, Stack } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
@@ -17,13 +17,13 @@ const SPA_FALLBACK_FN = join(here, '../../../cloudfront/spa-fallback.js');
 export interface CdnProps {
   /** 論理環境名（例: `dev`、`prod`）。 */
   readonly stage: string;
-  /** `/api/*`・`/auth/*` の転送先となる API Gateway ホスト（`<id>.execute-api.<region>.amazonaws.com`）。 */
+  /** `/api/*`・`/auth/*` の転送先となる Web Function エンドポイントのホスト（`IamAuth`）。 */
   readonly apiHost: string;
 }
 
 /**
- * 静的 SPA を配信し、バックエンドの2系統（`/api/*`・`/auth/*`）を同一 API Gateway へ
- * 転送する CloudFront distribution:
+ * 静的 SPA を配信し、バックエンドの2系統（`/api/*`・`/auth/*`）を同一の Web Function
+ * エンドポイントへ転送する CloudFront distribution:
  *
  *  - 静的 SPA は S3（private、OAC）から配信。クライアントサイドルートが
  *    `index.html` に解決されるよう CloudFront Function でフォールバックする。
@@ -32,12 +32,15 @@ export interface CdnProps {
  *  - `/auth/*` は OAuth のブラウザ遷移（login/callback/logout）。**プレフィックスは
  *    除去せず**そのまま転送し、Hono のマウント位置（`/auth`）と一致させる。こうすると
  *    Cognito に登録する redirect_uri が素直な `/auth/callback` になる。
- *  - API と静的コンテンツは単一オリジン（CloudFront）を共有する。
+ *  - API と静的コンテンツは単一オリジン（CloudFront）を共有する。API への origin リクエストは
+ *    OAC で署名し、エンドポイントは署名の無い直接アクセスを拒む（ADR 0011）。
  *  - ビルド済みフロントエンド（`apps/frontend/dist`）があればアップロードする。
  */
 export class Cdn extends Construct {
   /** アプリの公開 URL（`https://<distribution-domain>`）。 */
   readonly appUrl: string;
+  /** distribution の ARN（API エンドポイントの呼び出し許可を、この distribution に絞るのに使う）。 */
+  readonly distributionArn: string;
 
   constructor(scope: Construct, id: string, props: CdnProps) {
     super(scope, id);
@@ -63,19 +66,37 @@ export class Cdn extends Construct {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
     });
 
-    // `/api/*`（strip あり）と `/auth/*`（strip なし）は同一 API Gateway origin を共有し、
+    // Web Function オリジンの OAC は `always-amz-auth`（ビューワの Authorization を残して別ヘッダで
+    // 署名する）しか受け付けないが、L2 の SigningBehavior にこの値が無いため L1 で作る。
+    const apiOac = new cloudfront.CfnOriginAccessControl(this, 'ApiOac', {
+      originAccessControlConfig: {
+        name: `${Stack.of(this).stackName}-ApiOac`,
+        originAccessControlOriginType: 'lambda',
+        signingBehavior: 'always-amz-auth',
+        signingProtocol: 'sigv4',
+      },
+    });
+
+    // `/api/*`（strip あり）と `/auth/*`（strip なし）は同一の API origin を共有し、
     // キャッシュ無効・Host 以外のビューワ要素を転送する点も共通。差分は strip 関数の有無だけ。
     const apiOrigin = new origins.HttpOrigin(props.apiHost, {
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+      originAccessControlId: apiOac.attrId,
+    });
+    // Web Functions の runtime は全レスポンスに関数名・revision・ログストリーム名を載せたヘッダを付ける。
+    // 内部構成のヒントをブラウザに晒さないため、エッジで落とす。
+    const apiResponseHeaders = new cloudfront.ResponseHeadersPolicy(this, 'ApiResponseHeaders', {
+      removeHeaders: ['lambda-web-logstream', 'lambda-web-request-id'],
     });
     const proxyBehaviorBase = {
       origin: apiOrigin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
       cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-      // Authorization などは API へ転送しつつ、Host ヘッダは CloudFront に
-      // 設定させる（API Gateway が正しくルーティングできるようにするため）。
+      // Cookie などのビューワ要素は API へ転送しつつ、Host ヘッダは CloudFront に設定させる
+      // （Web Function のエンドポイントは Host が自身のドメインでないと 404 を返す）。
       originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+      responseHeadersPolicy: apiResponseHeaders,
     };
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
@@ -110,6 +131,7 @@ export class Cdn extends Construct {
     });
 
     this.appUrl = `https://${distribution.distributionDomainName}`;
+    this.distributionArn = distribution.distributionArn;
 
     // --- 任意: ビルド済みフロントエンドのアップロード ----------------------
     if (existsSync(FRONTEND_DIST)) {

@@ -42,7 +42,11 @@ function buildPoolConfig(): PoolConfig {
         ? signer.getDbConnectAdminAuthToken()
         : signer.getDbConnectAuthToken();
     },
-    max: 1,
+    // 1 プロセスが並行にクエリを投げると、接続 1 本では DB 待ちで直列化する。DSQL 側の接続数は
+    // 「プロセス数 × max」になる。
+    max: 10,
+    // DSQL は接続を最長 60 分で切断する。長寿命のプロセスで切断済みの接続を掴まないよう、先に捨てる。
+    maxLifetimeSeconds: 50 * 60,
   };
 }
 

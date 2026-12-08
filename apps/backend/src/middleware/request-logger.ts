@@ -13,7 +13,7 @@ export const requestLogger = () =>
     const isColdStart = coldStart;
     coldStart = false;
 
-    const requestId = lambdaRequestId(c.env) ?? randomUUID();
+    const requestId = randomUUID();
     const startedAt = performance.now();
 
     await runInRequestScope({ requestId }, async () => {
@@ -28,19 +28,6 @@ export const requestLogger = () =>
     });
   });
 
-/**
- * Lambda の呼び出し ID。CloudWatch の他のログや X-Ray と突き合わせられるので相関キーに使う。
- * `hono/aws-lambda` が `c.env` に載せるため、Node サーバ実行時（`index.ts`）は存在しない。
- */
-function lambdaRequestId(env: unknown): string | undefined {
-  if (typeof env !== 'object' || env === null || !('lambdaContext' in env)) return undefined;
-  const context = env.lambdaContext;
-  if (typeof context !== 'object' || context === null || !('awsRequestId' in context)) {
-    return undefined;
-  }
-  return typeof context.awsRequestId === 'string' ? context.awsRequestId : undefined;
-}
-
-// Lambda の初期化を挟んだ最初の呼び出しか。レイテンシの外れ値を説明できるようアクセスログにだけ載せる。
+// 実行環境の初期化を挟んだ最初のリクエストか。レイテンシの外れ値を説明できるようアクセスログにだけ載せる。
 // Powertools の `addContext` に任せない（`createChild` と干渉して常に true になる。`docs/specs/logs.md`）。
 let coldStart = true;

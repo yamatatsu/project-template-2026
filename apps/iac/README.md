@@ -5,27 +5,35 @@
 | スタック            | リソース                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Icasu-<Stage>-Db`  | Aurora **DSQL** クラスタ（サーバーレスな分散 Postgres）+ マイグレーション **Trigger**                                                              |
-| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**API Gateway + Lambda**（API）、**DynamoDB**（セッション）、**S3**（ファイル管理の実体。CORS 付き） |
+| `Icasu-<Stage>-Web` | **Cognito**、**S3 + CloudFront**（静的 SPA）、**Lambda Web Functions**（API）、**DynamoDB**（セッション）、**S3**（ファイル管理の実体。CORS 付き） |
 
 ## アーキテクチャ
 
 ```
-                         ┌──────────────────────── CloudFront ───────────────────────┐
-   Browser ── HTTPS ──▶  │  default behavior  ─────────────────▶  S3 (private, OAC)   │
-                         │    └─ CF Function: SPA fallback → index.html               │
-                         │  /api/*            ─────────────────▶  API Gateway (HTTP)  │
-                         │    └─ CF Function: strip /api prefix      └─ Lambda (Hono)  │
-                         └────────────────────────────────────────────────┬──────────┘
-                                                                           │ IAM token
-                                                                           ▼
-                                                                    Aurora DSQL
+                         ┌──────────────────────── CloudFront ─────────────────────────┐
+   Browser ── HTTPS ──▶  │  default behavior  ─────────────────▶  S3 (private, OAC)     │
+                         │    └─ CF Function: SPA fallback → index.html                 │
+                         │  /api/*, /auth/*   ── OAC (SigV4) ──▶  Lambda Web Function   │
+                         │    └─ CF Function: strip /api prefix   (IamAuth, Hono)       │
+                         └──────────────────────────────────────────────────┬──────────┘
+                                                                             │ IAM token
+                                                                             ▼
+                                                                      Aurora DSQL
 ```
 
-API と静的コンテンツは**単一オリジン**を共有する: CloudFront は `/api/*` を API Gateway へ
-転送し（`/api` プレフィックスは CloudFront Function で除去）、それ以外はすべて S3 へ向ける。
-これはフロントエンドの構成と一致しており、RPC クライアントは本番で既に `/api` を向いている
-（`apps/frontend/src/shared/api/index.ts`）。Lambda はローカル開発（`apps/backend`）と
-_同じ_ Hono `app` を実行するため、バックエンドのコードは無変更で済む。
+API と静的コンテンツは**単一オリジン**を共有する: CloudFront は `/api/*`・`/auth/*` を Web Function の
+エンドポイントへ転送し（`/api` プレフィックスは CloudFront Function で除去）、それ以外はすべて S3 へ
+向ける。これはフロントエンドの構成と一致しており、RPC クライアントは本番で既に `/api` を向いている
+（`apps/frontend/src/shared/api/index.ts`）。Web Function はローカル開発と _同じ_ Node サーバ
+（`apps/backend/src/index.ts`）を実行する。
+
+エンドポイントは `IamAuth` で、CloudFront が OAC で署名したリクエストだけを受け付ける（リソースベース
+ポリシーでこの distribution に限定）。エンドポイントのドメインを直接叩いても拒否されるので、CloudFront が
+唯一の入口になる（[ADR 0011](../../docs/adr/0011-lambda-web-functions.md)）。
+
+CloudFront / Cognito / ファイル用バケットに依存する設定（OIDC 設定・`APP_BASE_URL`・`S3_BUCKET`）は
+revision の環境変数ではなく Secrets Manager の設定シークレットに置き、API が起動時に読む。revision の
+環境変数に入れるとデプロイ時の依存が循環するため（理由は ADR 0011）。
 
 **ファイル管理機能だけは例外**（[`docs/specs/file-storage.md`](../../docs/specs/file-storage.md)）:
 アップロード / ダウンロードはブラウザと専用の S3 バケット（`Files` construct）を presigned URL で
@@ -59,7 +67,7 @@ vp run @icasu/frontend#build && vp run cdk:deploy
 
 認証は **RFC 10017 の BFF パターン**を採用する: Lambda（Hono）が confidential な OAuth クライアントとして
 Cognito の認可コード + PKCE フローを実行し、トークンは DynamoDB に保存、ブラウザには HttpOnly
-なセッション Cookie だけを渡す。API Gateway の JWT authorizer は使わない — 認証は Hono の
+なセッション Cookie だけを渡す。エッジでの JWT 検証は使わない — 認証は Hono の
 セッションミドルウェアが担う。
 
 ```sh
@@ -72,10 +80,11 @@ STAGE=prod cdk deploy --all
 
 1. **リージョンは `ap-northeast-1`（東京）、単一環境。** マルチリージョン DSQL は
    構成していない。基本的な環境分割は `src/config.ts` の stage ごとの定数でカバーする。
-2. REST API ではなく **HTTP API（API Gateway v2）** — 安価で低レイテンシ。
+2. **API は Lambda Web Functions（`HomeRegion` エンドポイント 1 つ）** — 根拠は
+   [ADR 0011](../../docs/adr/0011-lambda-web-functions.md)。
 3. **`/api` プレフィックスは CloudFront で除去**（CloudFront Function）。これにより
    バックエンドはルートパス（`/tasks`）のまま提供でき、Hono に `basePath` は不要。
-4. **認証は RFC 10017 の BFF パターン（API Gateway の authorizer なし）。** Lambda（Hono）は
+4. **認証は RFC 10017 の BFF パターン（エッジでの JWT 検証なし）。** API（Hono）は
    confidential な OAuth クライアントで、Cognito の認可コード + PKCE フローを実行し、
    トークンは DynamoDB に保持、ブラウザには HttpOnly なセッション Cookie のみを渡す —
    ブラウザは JWT を一切持たない。

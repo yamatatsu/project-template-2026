@@ -47,7 +47,7 @@
 実装の対応:
 
 - 本番: `apps/iac/src/stacks/web/cdn.ts` の `additionalBehaviors` — `/api/*` に strip 関数を付け、
-  `/auth/*` は strip なしで同じ API Gateway origin へ。
+  `/auth/*` は strip なしで同じ API origin（Lambda Web Function のエンドポイント）へ。
 - ローカル: `apps/frontend/vite.config.ts` の proxy — `/api` は `rewrite` で先頭を除去、`/auth` は
   そのまま転送。両者は同じ挙動になるよう意図的に揃えている。
 - フロント: `features/auth/lib/urls.ts` の `authUrls` は `/auth/*` を**素の URL**として持ち、
@@ -106,7 +106,9 @@ login / callback / me（API 保護）/ refresh / logout の**手順とシーケ�
 
 `libs/config.ts`。パッケージは `process.env` を読まず `AuthConfig` を受け取るだけ。
 
-- ホスト（`apps/backend/src/index.ts` / `lambda.ts`）が `loadAuthConfigFromEnv()` を**起動時に**呼ぶ。
+- ホスト（`apps/backend/src/index.ts`）が `loadAuthConfigFromEnv()` を**起動時に**呼ぶ。本番では
+  CloudFront / Cognito に依存する値を設定シークレットから `process.env` に足してから呼ぶ
+  （[ADR 0011](../../../../docs/adr/0011-lambda-web-functions.md)）。
 - 不足必須変数は**全件まとめて**エラーにする（初回リクエストで1つずつ落ちるのを防ぐ）。
 - 2層で配線忘れを防ぐ: (1) `createAuth(config)` が `AuthConfig` を要求 → コンパイルエラー、
   (2) 起動時一括検証 → ブート時 fail fast。

@@ -47,3 +47,4 @@ ADR へリンクする。
 | [0008](0008-file-audit-log-exceptions.md)       | ファイル操作の監査ログは logs.md の 2 つの方針に例外を作る                        | 採用               |
 | [0009](0009-files-bucket-outside-cloudfront.md) | ファイル用 S3 バケットは CloudFront の背後に置かない                              | 採用               |
 | [0010](0010-vite-plus-toolchain.md)             | 開発ツールチェーンを Vite+（`vp`）に集約する                                      | 採用               |
+| [0011](0011-lambda-web-functions.md)            | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる          | 採用               |

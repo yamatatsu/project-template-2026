@@ -8,8 +8,8 @@ minimumReleaseAge: 30240
 # 待てないパッケージは minimumReleaseAgeExclude に足し、「いつ除外不要になるか」（publish 日 + 21 日）を
 # コメントで残す。期日を過ぎたらエントリを消す。
 
-# esbuild は postinstall スクリプトでプラットフォーム別バイナリを配置する。CDK の
-# NodejsFunction が API Lambda をローカルでバンドルできるよう（Docker 不要）許可する。
+# esbuild は postinstall スクリプトでプラットフォーム別バイナリを配置する。CDK が API（Web Function）と
+# マイグレーション Lambda をローカルでバンドルできるよう（Docker 不要）許可する。
 # pnpm 11 で onlyBuiltDependencies（配列）から allowBuilds（マップ）へ移行。
 allowBuilds:
   esbuild: true
