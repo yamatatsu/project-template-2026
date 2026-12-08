@@ -99,8 +99,8 @@ export class Api extends Construct {
       DSQL_REGION: stack.region,
       // NODE_OPTIONS を指定すると runtime 既定のヒープ上限（1024MB）が消えるため、明示し直す。
       NODE_OPTIONS: '--enable-source-maps --max-old-space-size=1024',
-      POWERTOOLS_SERVICE_NAME: 'backend',
-      POWERTOOLS_LOG_LEVEL: 'INFO',
+      LOG_SERVICE_NAME: 'backend',
+      LOG_LEVEL: 'info',
     };
 
     // Web Function・Revision・Endpoint は互いを名前（文字列）で参照するので CloudFormation が依存を

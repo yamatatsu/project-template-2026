@@ -8,8 +8,7 @@
 
 ## 概要
 
-ログ基盤は [AWS Lambda Powertools Logger](https://docs.aws.amazon.com/powertools/typescript/latest/features/logger/)
-の薄いラッパ。構造化 JSON を stdout に出し、本番（Lambda Web Functions）では CloudWatch Logs が拾う。
+ログ基盤は [pino](https://getpino.io/) の薄いラッパ。構造化 JSON を stdout に出し、本番（Lambda Web Functions）では CloudWatch Logs が拾う。
 
 - **本番もローカルも同じ Node サーバ（`apps/backend/src/index.ts`）が動き、1 プロセスが並行に
   リクエストを処理する**（[ADR 0011](../adr/0011-lambda-web-functions.md)）。これがリクエストスコープ
@@ -20,7 +19,7 @@
 
 > 監査ログは、運用がアプリのログレベルを上げても消えてはならない。
 
-証跡が消える経路を塞ぐのがログ設計の第一目的で、「5. Powertools の癖と、それに対する設計」の
+証跡が消える経路を塞ぐのがログ設計の第一目的で、「5. 出力の形と運用上の約束」の
 監査ログ専用インスタンスとプラットフォーム側のログレベルを上げない方針は、どちらもこの一線を守るためにある。
 
 ---
@@ -29,11 +28,11 @@
 
 目的が違えば量も保持期間も変更の圧力も違うので、混ぜない。
 
-| 種類         | 目的                     | 出す場所                                | 実体                             |
-| ------------ | ------------------------ | --------------------------------------- | -------------------------------- |
-| アクセスログ | 障害調査・レイテンシ     | 最外周ミドルウェアが全リクエストに 1 行 | `getLogger().info('request', …)` |
-| **監査ログ** | 「誰が何をしたか」の証跡 | 状態が変わる地点で明示的に emit         | `auditLog(event)`                |
-| 診断ログ     | デバッグ                 | 任意                                    | `getLogger().debug/info/warn/…`  |
+| 種類         | 目的                     | 出す場所                                | 実体                          |
+| ------------ | ------------------------ | --------------------------------------- | ----------------------------- |
+| アクセスログ | 障害調査・レイテンシ     | 最外周ミドルウェアが全リクエストに 1 行 | `logger.info({…}, 'request')` |
+| **監査ログ** | 「誰が何をしたか」の証跡 | 状態が変わる地点で明示的に emit         | `auditLog(event)`             |
+| 診断ログ     | デバッグ                 | 任意                                    | `logger.debug/info/warn/…`    |
 
 両者は `requestId` で突き合わせる。1 リクエストは必ず 1 本のアクセスログを持ち、監査ログは 0 本以上。
 
@@ -102,7 +101,7 @@
 | Cookie が無い 401    | ログイン前の正常な状態で、全訪問者が踏む。Cookie があるのにセッションが無い／リフレッシュ失敗だけを `auth.session.invalidated` に残す |
 | 本文（`title` など） | ユーザーが書いた内容。`task.updated` は版と status の**遷移だけ**を `detail` に残す                                                   |
 | email                | identity の真実源は IdP で `users` にも持たせていない。監査の主体も `userSub` に統一する                                              |
-| Lambda の event 全体 | `POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない（Cookie・認可コード・ボディが丸ごと落ちる。5 節）                                        |
+| リクエスト全体       | ヘッダ・本文をまとめて吐かない（Cookie・認可コード・ボディが丸ごと落ちる）。アクセスログは method / path / status に限る              |
 
 「試行して失敗した」ものを全部残すのではなく、**不正の兆候になるものだけ残す**という切り分け。
 
@@ -135,121 +134,82 @@
 
 ## 4. リクエストスコープを AsyncLocalStorage で切る
 
-**理由: Powertools の `appendKeys` は Logger インスタンスに残るため。**
+**理由: API は 1 プロセスで並行にリクエストを処理するため。**
 
-API は 1 プロセスで並行にリクエストを処理する（本番の Web Functions は 1 実行環境で既定 64 並列、
-ローカルの Node サーバも同じ）。並行リクエストが単一の Logger を共有するので、スコープを切らないと
-他リクエストの `userSub` が自分のログに混ざる。
+本番の Web Functions は 1 実行環境で既定 64 並列、ローカルの Node サーバも同じ。認証後に判明する
+`userSub` を Logger インスタンスに足すと、並行する他リクエストのログに混ざる。
 
 `requestId` はアクセスログのミドルウェアが UUID で採番する。Web Functions には Lambda の呼び出し
 context（`awsRequestId`）が無いため。
 
-`runInRequestScope` が `createChild()` した子 Logger を AsyncLocalStorage に載せ、`getLogger()` が
-それを引く。この不変条件は `packages/logger/src/logger.test.ts` の並行テストが守っている。
+`runInRequestScope` がキーの入れ物を AsyncLocalStorage に載せ、pino の `mixin` が毎行それを読んで
+足す。Logger は 1 つ（＋監査用 1 つ）で、リクエストごとに子 Logger を作らない。この不変条件は
+`packages/logger/src/logger.test.ts` の並行テストが守っている。
 
 Hono の Context ではなく ALS を使うのは、ドメインやリポジトリなど Context を持たない層からも
-`getLogger()` を引けるようにするため。
-
-> `createChild()` のコストは実測 21µs、スコープ確立（子 2 つ + `appendKeys`）で 47µs/req。
-> DSQL への往復に比べれば誤差なので、性能上の懸念はない。
+同じ `logger` でスコープ付きのログを出せるようにするため。
 
 ### 未処理エラーも requestId 付きで残る
 
 Hono はハンドラの throw を最内周の dispatch で捕まえて `onError` を呼ぶため、`onError` は
 `runInRequestScope` の**内側**で実行される（実測で確認）。合成点（`apps/backend/src/app.ts`）の
-`onError` が `getLogger().error('unhandled error', err)` で構造化ログに残し、レスポンスは内訳を
+`onError` が `logger.error({ error: err }, 'unhandled error')` で構造化ログに残し、レスポンスは内訳を
 漏らさない 500 JSON に固定する。Hono 既定の `onError`（`console.error`）に任せると、スタックが
 requestId 無しで構造化ログの外に出てしまう。なおこの場合もアクセスログは status=500 で 1 行出る
 （`onError` がレスポンス化するので、requestLogger の `next()` は reject しない）。
 
 ---
 
-## 5. Powertools の癖と、それに対する設計
+## 5. 出力の形と運用上の約束
 
-Powertools Logger は Lambda の Event Function（1 環境 1 リクエスト・呼び出し context あり）を主対象に
-作られており、上記の「1 プロセスで並行に処理する」前提と噛み合わない箇所がある。以下はすべて実測で
-確認した挙動。
+### 1 行 JSON の形
+
+`{"level":"INFO","timestamp":"<ISO 8601>","service":"backend","message":"…", …}`。pino の既定から
+次を変えている。
+
+- **`level` は大文字の文字列**（pino 既定は数値 `30`）。Web Functions のプラットフォームは `level` の
+  文字列を見て `applicationLogLevel` でログを落とすため、数値のままだとレベルとして解釈されない。
+- `message` / `timestamp`（ISO）/ `error` のキー名。CloudWatch Logs Insights でそのまま引ける名前にそろえる。
+- `pid` / `hostname` は載せない（実行環境ごとに変わるだけで相関に使えない）。
 
 ### 監査ログ専用インスタンスにレベルを焼き込む
 
-Powertools のログレベル優先順位は次のとおり。
-
-> `AWS_LAMBDA_LOG_LEVEL`（Lambda Advanced Logging Controls）＞ コンストラクタ引数 ＞ `POWERTOOLS_LOG_LEVEL`
-
-アプリログと同じインスタンスで監査ログを出すと、運用がノイズ削減のため `POWERTOOLS_LOG_LEVEL=WARN` に
-した瞬間に**証跡が黙って消える**。そこで監査ログだけ別インスタンス（コンストラクタで `logLevel: 'INFO'`）
-にし、env では下げられないようにしている。消せるのはプラットフォーム側のログレベル設定だけ。
+アプリログと同じインスタンスで監査ログを出すと、運用がノイズ削減のため `LOG_LEVEL=warn` にした瞬間に
+**証跡が黙って消える**。そこで監査ログだけ別インスタンス（レベル `info` 固定）にし、env では下げられない
+ようにしている。消せるのはプラットフォーム側のログレベル設定だけ（次節）。
 
 ### Web Function の `applicationLogLevel` を INFO より上げない
 
 `apps/iac` の Web Function の revision には `applicationLogLevel`（既定 `INFO`）があり、プラットフォームが
 各ログ行の `level` を見て落とす。監査ログは `INFO` なので、これを `WARN` 以上にすると**監査ログ専用
-インスタンスの防御と無関係に証跡が消える**。設定せず既定のままにし、ログレベルの調整は
-`POWERTOOLS_LOG_LEVEL` だけで行う。Event Function の Advanced Logging Controls（`AWS_LAMBDA_LOG_LEVEL` を
-注入し、上記の優先順位で最強になる）も同じ理由で使わない。
+インスタンスの防御と無関係に証跡が消える**。設定せず既定のままにし、ログレベルの調整は `LOG_LEVEL`
+だけで行う。
 
-### `addContext()` / `injectLambdaContext()` を使わない
+### 同期で stdout に書く
 
-Powertools の主機能だが、**このリポジトリの設計とは組み合わせられない**。
+`pino.destination()`（sonic-boom）や worker thread transport を使わず `process.stdout` に書く。実行環境の
+停止は `SIGTERM` から 1 秒で、非同期バッファに残ったログ（特に監査ログ）が失われるため。整形
+（pino-pretty）も transport なので本番では使わない。
 
-`createChild()` した子 Logger は親とは別の cold start フラグを持つ（`Utility.coldStart` はインスタンス
-フィールドで、`getColdStart()` が初回呼び出しで反転する）。`createChild()` は内部で
-`childLogger.addContext(...)` を呼び直すが、`addContext` は渡された context の `coldStart` を無視して
-`this.getColdStart()` を読む。結果、リクエストごとに子を作る我々の設計では**毎回「初回」判定**になる。
+### X-Ray のトレース ID は付かない
 
-`AWS_LAMBDA_INITIALIZATION_TYPE=on-demand` を模擬した実測:
-
-```
---- invocation 1 ---     --- invocation 2 ---
-root  cold_start: true   root  cold_start: false   ← 正しい
-child cold_start: true   child cold_start: true    ← 常に true
-```
-
-したがって `addContext` は採用せず、`coldStart` は `middleware/request-logger.ts` の
-モジュールスコープのフラグで自前管理する（こちらは正しく `true → false` になる）。
-失うのは `function_name` / `function_arn` / `function_memory_size`（log group とスタックから自明）と
-`function_request_id` だけ。そもそも Web Functions には Lambda の呼び出し context が無い。
-
-### `xray_trace_id` は付かない
-
-Powertools は `_X_AMZN_TRACE_ID` 環境変数から `xray_trace_id` を毎ログに付けるが、Web Functions の
-実行環境にはこの変数も X-Ray デーモンも無い。X-Ray による相関は効かず、相関は `requestId` で取る。
-
-### `POWERTOOLS_LOGGER_LOG_EVENT` を有効にしない
-
-Lambda の event 全体をログに吐く機能。**この API では致命的**で、event には認証 Cookie、
-`/auth/callback` の認可コード、リクエストボディが丸ごと入る。有効にすると生の秘密が CloudWatch に落ちる。
+Web Functions の実行環境には `_X_AMZN_TRACE_ID` も X-Ray デーモンも無い。相関は `requestId` で取る。
 
 ### テストでログを黙らせる
 
-- **他パッケージ**は `AWS_LAMBDA_LOG_LEVEL: 'SILENT'`。監査ログ専用インスタンスはレベルを焼き込んで
-  あるので `POWERTOOLS_LOG_LEVEL` では黙らず、全ロガーを短絡できる ALC 相当のこの変数だけが効く。
-- **`packages/logger` 自身**は出力を検証するので黙らせず、`POWERTOOLS_DEV: 'true'` を使う。
-  Powertools は既定で `new Console({ stdout })` を自前生成するため、これが無いと `console.info` の
-  spy で出力を捕まえられない（ログレベルには影響せず、整形が indent 付きになるだけ）。
+- **他パッケージ**は `LOG_SILENT: 'true'`。監査ログ専用インスタンスはレベルを焼き込んであるので
+  `LOG_LEVEL` では黙らず、両インスタンスを `silent` にできるこの変数だけが効く。本番では設定しない。
+- **`packages/logger` 自身**は出力を検証するので黙らせず、`process.stdout.write` を spy して JSON 行を読む。
 
 ---
 
-## 6. なぜ Powertools か（pino ではなく）
+## 6. なぜ pino か
 
-**性能は理由ではない。** リクエストあたりのログは 1〜2 行、スコープ確立は 47µs。pino の速度は効かない。
+**性能は理由ではない。** リクエストあたりのログは 1〜2 行で、pino の速度は効かない。
 
-我々が実際に使っているのは構造化 JSON・レベル・子ロガー・キー名の規約
-（`level: "INFO"` / `timestamp` / `service`）だけで、Powertools の主目的である `addContext` / middy /
-デコレータ / バッファリング / サンプリングは一つも使っていない。純粋なロガーとしての素直さでは
-pino の方が上で、上記「Powertools の癖」の 3 つ（レベル優先順位・`createChild` と cold start の干渉・
-インスタンスごとの `Console`）はいずれも pino には存在しない。pino の `redact` もこの API には魅力がある。
-
-それでも Powertools を選ぶのは、**ロガー単体の優劣ではなく AWS 可観測性スイートの入口として**。
-このリポは AWS CDK + Lambda + DSQL のテンプレで、Powertools Metrics / Tracer / Idempotency を
-後から足す可能性が高い。そのとき cold start 判定・`service` 名・`POWERTOOLS_*` 環境変数の規約を
-共有できるほうが、ログだけ別系統になるより整合が取れる。
-
-**Metrics / Tracer を使わないと決まったなら、pino に替える判断は合理的**。その場合は
-`level` の文字列化・ISO timestamp・`messageKey: 'message'` を自前で持ち、非同期書き込みと
-worker thread transport を使わないこと（実行環境の停止は `SIGTERM` から 1 秒で、バッファが失われる）。
-
----
+Lambda Powertools Logger は AWS 可観測性スイートの入口として規約を共有できるのが利点だが、Web Functions
+には Lambda の呼び出し context も X-Ray も無く、その利点が効かない。純粋なロガーとしては pino の方が素直
+（Event Function 前提の挙動を持たない）。代案と判断の経緯は [ADR 0012](../adr/0012-pino-logger.md)。
 
 ## 7. 出力先と保持期間
 
@@ -272,4 +232,4 @@ worker thread transport を使わないこと（実行環境の停止は `SIGTER
 | [`packages/backend-auth/src/audit.ts`](../../packages/backend-auth/src/audit.ts)                       | 認証イベントの値集合                       |
 | [`apps/backend/src/audit.ts`](../../apps/backend/src/audit.ts)                                         | 認可・ドメインイベントの値集合と `audit`   |
 | [`apps/backend/src/middleware/request-logger.ts`](../../apps/backend/src/middleware/request-logger.ts) | スコープ確立とアクセスログ                 |
-| [`apps/iac/src/stacks/web/api.ts`](../../apps/iac/src/stacks/web/api.ts)                               | LogGroup・保持期間・`POWERTOOLS_*` の注入  |
+| [`apps/iac/src/stacks/web/api.ts`](../../apps/iac/src/stacks/web/api.ts)                               | LogGroup・保持期間・`LOG_*` の注入         |

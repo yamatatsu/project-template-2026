@@ -21,7 +21,7 @@ async function main(): Promise<void> {
 
   serve({ fetch: app.fetch, ...listenAddress() }, (info) => {
     // リクエスト外なのでルートの logger を直接使う（リクエストスコープはまだ無い）。
-    logger.info('server started', { address: info.address, port: info.port });
+    logger.info({ address: info.address, port: info.port }, 'server started');
   });
 }
 
@@ -35,7 +35,7 @@ async function applyConfigSecret(): Promise<boolean> {
 
   const secret = await readConfigSecret(secretId);
   if (!secret.ok) {
-    logger.error('failed to read config secret', { secretId, error: secret.error });
+    logger.error({ secretId, error: secret.error }, 'failed to read config secret');
     return false;
   }
   Object.assign(process.env, secret.value);

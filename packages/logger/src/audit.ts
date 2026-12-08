@@ -1,4 +1,4 @@
-import { getAuditLogger } from './logger.ts';
+import { auditLogger } from './logger.ts';
 
 /** 監査レコードの詳細に載せてよい値。構造体を丸ごと吐かせない（PII 混入と肥大の予防）。 */
 export type AuditDetailValue = string | number | boolean | null | readonly string[];
@@ -33,7 +33,7 @@ export interface AuditEvent {
  * （このパッケージは形だけを決め、語彙は持たない）。
  */
 export function auditLog(event: AuditEvent): void {
-  getAuditLogger().info(event.action, { logType: AUDIT_LOG_TYPE, ...event });
+  auditLogger.info({ logType: AUDIT_LOG_TYPE, ...event }, event.action);
 }
 
 /** 監査レコードを他のログから選り分ける目印（CloudWatch Logs Insights の `filter logType = "audit"`）。 */

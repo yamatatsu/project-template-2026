@@ -48,3 +48,4 @@ ADR へリンクする。
 | [0009](0009-files-bucket-outside-cloudfront.md) | ファイル用 S3 バケットは CloudFront の背後に置かない                              | 採用               |
 | [0010](0010-vite-plus-toolchain.md)             | 開発ツールチェーンを Vite+（`vp`）に集約する                                      | 採用               |
 | [0011](0011-lambda-web-functions.md)            | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる          | 採用               |
+| [0012](0012-pino-logger.md)                     | ロガーを Powertools Logger から pino に替える                                     | 採用               |

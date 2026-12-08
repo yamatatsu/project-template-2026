@@ -1,5 +1,5 @@
 import { type AuthConfig, createAuth } from '@icasu/backend-auth';
-import { getLogger } from '@icasu/logger';
+import { logger } from '@icasu/logger';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
@@ -73,9 +73,9 @@ export function createApp(config: AppConfig) {
       }
       // Hono 既定の onError は console.error に生のスタックを吐き、requestId 付きの構造化ログから
       // 外れる。onError はリクエストスコープの内側で呼ばれる（Hono が最内周の dispatch で捕まえる）
-      // ため、getLogger() で相関キー付きのエラーログを残せる（docs/specs/logs.md）。
+      // ため、logger のエラーログにも相関キーが載る（docs/specs/logs.md）。
       // レスポンス本文にはエラーの内訳を漏らさない。
-      getLogger().error('unhandled error', err);
+      logger.error({ error: err }, 'unhandled error');
       return c.json({ error: 'internal server error' }, 500);
     });
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { getLogger, runInRequestScope } from '@icasu/logger';
+import { logger, runInRequestScope } from '@icasu/logger';
 import { createMiddleware } from 'hono/factory';
 
 /**
@@ -18,16 +18,19 @@ export const requestLogger = () =>
 
     await runInRequestScope({ requestId }, async () => {
       await next();
-      getLogger().info('request', {
-        method: c.req.method,
-        path: c.req.path,
-        status: c.res.status,
-        durationMs: Math.round(performance.now() - startedAt),
-        coldStart: isColdStart,
-      });
+      logger.info(
+        {
+          method: c.req.method,
+          path: c.req.path,
+          status: c.res.status,
+          durationMs: Math.round(performance.now() - startedAt),
+          coldStart: isColdStart,
+        },
+        'request',
+      );
     });
   });
 
 // 実行環境の初期化を挟んだ最初のリクエストか。レイテンシの外れ値を説明できるようアクセスログにだけ載せる。
-// Powertools の `addContext` に任せない（`createChild` と干渉して常に true になる。`docs/specs/logs.md`）。
+// 並行リクエストでは「最初に到着した 1 件」だけが true になる（初期化を待った他の同時到着分は false）。
 let coldStart = true;
