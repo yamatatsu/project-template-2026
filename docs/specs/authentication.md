@@ -248,7 +248,7 @@ sequenceDiagram
 
 差分はすべて `AuthConfig` に寄せてあり、パッケージのコードは環境を意識しない。
 ホスト（`apps/backend`）が起動時に `loadAuthConfigFromEnv()` を一度呼び、不足 env を全件まとめて
-報告して fail fast する。必要な環境変数は `apps/backend/.env.example` を参照。
+報告して fail fast する。必要な環境変数はルートの `.env.example` を参照。
 
 | 観点                       | ローカル                           | 本番                                |
 | -------------------------- | ---------------------------------- | ----------------------------------- |

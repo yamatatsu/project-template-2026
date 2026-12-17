@@ -113,7 +113,7 @@ login / callback / me（API 保護）/ refresh / logout の**手順とシーケ�
 - 2層で配線忘れを防ぐ: (1) `createAuth(config)` が `AuthConfig` を要求 → コンパイルエラー、
   (2) 起動時一括検証 → ブート時 fail fast。
 
-env 一覧（必須/任意・既定値は `apps/backend/.env.example` が単一の情報源）:
+env 一覧（必須/任意・ローカル既定値はルートの `.env.example` が単一の情報源）:
 
 | 変数 | 必須 | 用途 |
 | --- | --- | --- |

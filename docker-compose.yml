@@ -1,6 +1,6 @@
 # Garage(S3 互換ストレージ)の開発専用の固定値。本番はこの構成自体を使わない。
 # garage 本体とブートストラップ(garage-init)の両方が同じ値を要るので、ここを唯一の出所にする。
-# アプリ側の値は apps/backend/.env.example / packages/object-storage/.env.example。
+# アプリ側の値はルートの .env.example。
 x-garage-access-key: &garage-access-key AKIAIOSFODNN7GARAGEDEV
 x-garage-secret-key: &garage-secret-key dev-only-change-me-0123456789abcdef0123
 x-garage-bucket: &garage-bucket app-files-dev
@@ -14,7 +14,7 @@ services:
       POSTGRES_PASSWORD: postgres
     ports:
       # ホスト側のポートは開発者ごとにルートの .env の DB_PORT で変えられる（他プロジェクトの Postgres と
-      # 5432 が衝突する環境向け）。変えたら各パッケージの .env の DATABASE_URL も合わせる。
+      # 5432 が衝突する環境向け）。変えたら同じ .env の DATABASE_URL も合わせる。
       - '${DB_PORT:-5432}:5432'
     volumes:
       - db_data:/var/lib/postgresql/data

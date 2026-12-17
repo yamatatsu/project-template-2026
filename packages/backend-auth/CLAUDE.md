@@ -47,7 +47,7 @@ src/
      の `index.ts`）に呼ぶ。不足 env は**全件まとめて**報告し、初回リクエストでは
      なくブート時に落とす。同じコードが本番（実 Cognito）とローカル（oidc-server-mock +
      DynamoDB Local）で動くのは、差分をすべて `AuthConfig` に寄せているため。必要な変数は
-     `apps/backend/.env.example` を参照。
+     ルートの `.env.example` を参照。
 - **ルート定義はメソッドチェーンで書く**。`createAuthRoute` の戻り値型が `AppType` 経由で
   フロントの Hono RPC クライアントに流れるため、途中変数に分解しない（`tasks` ルートと同じ規約）。
 - **ステートフルな部品は `createAuth` で1度だけ構築する**。DynamoDB クライアント（`session.ts`）

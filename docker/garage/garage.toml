@@ -19,7 +19,7 @@ rpc_secret = "11ce3ad272ebe1ee0a73a0f142fc01c248623d2f6c1cf801ee9ceebe172552db"
 
 [s3_api]
 # @icasu/object-storage の AWS_REGION（ローカルも本番と同じ ap-northeast-1 を使う。
-# packages/object-storage/.env.example）と一致させる。SigV4 の署名検証はクライアントが署名に
+# ルートの .env.example）と一致させる。SigV4 の署名検証はクライアントが署名に
 # 使ったリージョンと Garage 側の s3_region の一致を要求するため、ここがずれると全リクエストが
 # 署名不一致で失敗する。
 s3_region = "ap-northeast-1"

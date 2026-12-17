@@ -73,7 +73,7 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
 2. `vp run db:generate` — SQL とスナップショットを `src/migration/ddl/` に生成。
 3. 生成された SQL が上記の DSQL 互換ルールに収まっているか確認してコミット。
 4. 適用:
-   - **ローカル**: `vp run db:migrate`（`.env` の `DATABASE_URL` に対して実行）。
+   - **ローカル**: `vp run db:migrate`（ルートの `.env` の `DATABASE_URL` に対して実行）。
    - **AWS**: `cdk deploy` 中に DbStack の Trigger が自動適用する
      （`apps/iac/src/stacks/db/migration.ts`）。手動適用は不要。
 

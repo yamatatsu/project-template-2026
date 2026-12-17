@@ -6,12 +6,18 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, lazyPlugins, loadEnv } from 'vite-plus';
 
+// ローカル開発の .env はリポジトリルートの 1 ファイルを docker-compose・backend と共有する。
+const envDir = fileURLToPath(new URL('../..', import.meta.url));
+
 export default defineConfig(({ mode }) => {
   // 接頭辞 '' で読むのは、VITE_ 無しの変数をクライアントバンドルへ露出させずに config だけで使うため。
   // シェルの環境変数も含まれ、.env より優先される。
-  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '');
+  const env = loadEnv(mode, envDir, '');
+  // backend と同じ PORT を読むので、API のポートを変えても proxy の転送先がずれない。
+  const apiOrigin = `http://localhost:${parsePort(env.PORT, 3001)}`;
 
   return {
+    envDir,
     plugins: lazyPlugins(() => [
       // ルーティングは FSD の app レイヤーの責務。routes と生成物 routeTree.gen.ts を
       // app/ 配下に閉じ込め、トップレベルに FSD 非レイヤーの src/routes/ を作らない。
@@ -31,19 +37,21 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       // 他の開発者・worktree とポートが衝突する環境向けに .env で上書きできる。
+      // 使用中なら黙って別ポートに逃げない（AUTH_REDIRECT_URI / APP_BASE_URL とずれてログインが壊れる）。
+      strictPort: true,
       port: parsePort(env.DEV_PORT, 5001),
       proxy: {
         // 開発時は JSON API 呼び出しをバックエンドへ転送する。先頭 `/api` は除去して
         // Hono に `/me`・`/tasks` を見せる（本番の CloudFront Function と同じ挙動）。
         '/api': {
-          target: 'http://localhost:3001',
+          target: apiOrigin,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
         // OAuth のブラウザ遷移（login/callback/logout）。Hono のマウント位置に合わせ、
         // プレフィックスは除去せずそのまま転送する。
         '/auth': {
-          target: 'http://localhost:3001',
+          target: apiOrigin,
           changeOrigin: true,
         },
       },

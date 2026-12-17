@@ -49,3 +49,4 @@ ADR へリンクする。
 | [0010](0010-vite-plus-toolchain.md)             | 開発ツールチェーンを Vite+（`vp`）に集約する                                      | 採用               |
 | [0011](0011-lambda-web-functions.md)            | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる          | 採用               |
 | [0012](0012-pino-logger.md)                     | ロガーを Powertools Logger から pino に替える                                     | 採用               |
+| [0013](0013-single-root-dotenv.md)              | ローカル開発の `.env` をリポジトリルートの 1 ファイルにまとめる                   | 採用               |

@@ -57,8 +57,7 @@ packages/
 ```bash
 vp install                                         # Node / pnpm の取得 + 依存インストール + Git フック設定
 
-cp apps/backend/.env.example apps/backend/.env     # OIDC / Cookie / DynamoDB のローカル既定値
-cp packages/db/.env.example packages/db/.env       # db:migrate が読む DATABASE_URL
+cp .env.example .env                               # ローカル開発の設定（全パッケージ共通の 1 ファイル）
 
 vp run local:up                                    # Postgres + DynamoDB Local + OIDC mock + Garage
 vp run db:migrate                                  # ローカル Postgres にスキーマを適用
@@ -66,14 +65,16 @@ vp run db:seed                                     # （任意）動作確認用
 vp run dev                                         # backend (:3001) + frontend (:5001)
 ```
 
-5432 が他の Postgres と衝突する場合は、ルートに `.env` を置いて Postgres のホスト側ポートを変える
-（`cp .env.example .env` して `DB_PORT` を書き換える。gitignore 済み）。そのときは `apps/backend/.env`・
-`packages/db/.env` の `DATABASE_URL` のポートも同じ値にする。
+`.env` はリポジトリルートの 1 ファイルだけで、docker-compose・backend・db スクリプト・drizzle-kit・Vite が
+共通で読む（gitignore 済み。パッケージごとの `.env` は置かない）。
 
-Vite のポート（既定 :5001）は `apps/frontend/.env`（gitignore 済み）の `DEV_PORT` で変えられる
-（`DEV_PORT=5002 vp run dev` のようにシェルからも渡せる）。変えたときは `apps/backend/.env` の
-`AUTH_REDIRECT_URI` / `APP_BASE_URL`、`docker/oidc-server-mock/clients.json` のリダイレクト URI も
-同じポートに合わせないとログインできない。
+ポートが他のプロジェクトや worktree と衝突する場合は、`.env` の次の値を変える。
+
+- **Postgres**（既定 :5432）: `DB_PORT`。同じファイルの `DATABASE_URL` のポートも合わせる。
+- **API**（既定 :3001）: `PORT`。Vite の proxy の転送先も同じ値を読むので、ほかに合わせる所は無い。
+- **Vite**（既定 :5001）: `DEV_PORT`（`DEV_PORT=5002 vp run dev` のようにシェルからも渡せる）。
+  `AUTH_REDIRECT_URI` / `APP_BASE_URL` と `docker/oidc-server-mock/clients.json` のリダイレクト URI も
+  同じポートに合わせないとログインできない。ポートが使用中なら別ポートに逃げずに起動を失敗させる。
 
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても
