@@ -147,8 +147,8 @@ sequenceDiagram
   セッション情報を注入する。以降のハンドラは `c.get('session')` から `userSub` / `email` を
   取れる（保護 API を足すときは `auth.requireSession` を挟み、`tasks/route.ts` と同型にする）。
 - **フロント側の扱い**: `401` を受けると `entities/session` の `sessionQuery` が
-  `UnauthorizedError` を投げ、`AuthGuard` がログインへ全画面遷移する。それ以外の一時的な
-  エラーでは画面を落とさない（API 自体はサーバで保護されているため、確認中に機微情報は漏れない）。
+  `UnauthorizedError` を投げ、`AuthGuard` がログインへ全画面遷移する。それ以外の失敗（API に
+  届かない・5xx）はログインへ飛ばしても遷移先が同じく失敗するので、再試行できる全画面エラーを出す。
 
 ---
 

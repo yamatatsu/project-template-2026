@@ -3,6 +3,7 @@ import { Loader2Icon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 
 import { sessionQuery, UnauthorizedError } from '@/entities/session';
+import { Button } from '@/shared/ui/button';
 
 import { redirectToLogin } from '../lib/urls';
 
@@ -14,11 +15,13 @@ import { redirectToLogin } from '../lib/urls';
  * 画面が一瞬でも見えてしまうのを防ぐため。応答が返って認証済みなら children を描画し、
  * `UnauthorizedError` のときだけ API のログインルートへリダイレクトする。
  *
- * 認証以外の一時的なエラーでは children を描画する（API 自体はサーバ側で保護されており、
- * ローディング表示に閉じ込めてアプリ全体を止めるほどの状態ではない）。
+ * 認証以外のエラー（API に届かない・5xx）では children を描画せず、再試行できる
+ * エラー画面を出す。children の中にも `sessionQuery` の observer がいるため、描画すると
+ * マウント時の再取得で session が pending に戻り、ローディング表示 → children 再マウント →
+ * 再取得…と無限に回ってしまう。
  */
 export function AuthGuard({ children }: { children: ReactNode }) {
-  const { isPending, isError, error } = useQuery(sessionQuery());
+  const { isPending, isError, error, refetch } = useQuery(sessionQuery());
 
   const isUnauthorized = isError && error instanceof UnauthorizedError;
 
@@ -30,6 +33,10 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (isPending || isUnauthorized) {
     return <AuthLoadingScreen />;
+  }
+
+  if (isError) {
+    return <AuthErrorScreen onRetry={() => void refetch()} />;
   }
 
   return <>{children}</>;
@@ -44,6 +51,21 @@ function AuthLoadingScreen() {
       className="fixed inset-0 flex items-center justify-center bg-white"
     >
       <Loader2Icon className="size-12 animate-spin text-gray-400" />
+    </div>
+  );
+}
+
+/** セッションを確認できなかったときの全画面エラー。 */
+function AuthErrorScreen({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-white"
+    >
+      <p className="text-sm text-gray-600">サーバに接続できませんでした。</p>
+      <Button variant="outline" onClick={onRetry}>
+        再試行
+      </Button>
     </div>
   );
 }

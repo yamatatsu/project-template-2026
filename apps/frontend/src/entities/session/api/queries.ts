@@ -12,17 +12,21 @@ export const sessionKeys = {
 /**
  * 現在のユーザー（API の `GET /api/me`）の query options。
  *
- * non-OK レスポンスはすべて「セッションが使えない」ことを意味するので、
- * `UnauthorizedError` として表面化させ、auth guard がログインへリダイレクトできる
- * ようにする。認証失敗はリトライしても無意味なので `retry: false`。
+ * 401 だけを `UnauthorizedError` にし、auth guard がログインへリダイレクトできるようにする。
+ * それ以外の non-OK（dev proxy の 502 や 5xx）は API に届いていないだけなので、ログインへ
+ * 飛ばしても遷移先が同じく失敗する。別のエラーとして auth guard にエラー画面を出させる。
+ * どちらもリトライで直る見込みが薄く、全画面を待たせるだけなので `retry: false`。
  */
 export function sessionQuery() {
   return queryOptions({
     queryKey: sessionKeys.current,
     queryFn: async () => {
       const res = await client.me.$get();
-      if (!res.ok) {
+      if (res.status === 401) {
         throw new UnauthorizedError();
+      }
+      if (!res.ok) {
+        throw new Error(`セッションの取得に失敗しました（HTTP ${res.status}）`);
       }
       return res.json();
     },

@@ -156,12 +156,13 @@ FSD レイヤーに沿って配置（`apps/frontend/CLAUDE.md` 参照）。
 - `shared/api`（`index.ts`）: `hc<AppType>(baseUrl, { init: { credentials: 'include' } })`。
   `credentials: 'include'` が **セッション Cookie を全 API 呼び出しに同送**する鍵。
   `baseUrl` は `VITE_API_URL ?? '/api'`。
-- `entities/session`: `sessionQuery()`（`client.me.$get()`、non-OK は `UnauthorizedError` を throw、
+- `entities/session`: `sessionQuery()`（`client.me.$get()`、401 は `UnauthorizedError`・それ以外の non-OK は通常の `Error` を throw、
   `retry: false`、`staleTime: 5 分`）。`UnauthorizedError` は「未ログイン」を一時障害と区別する専用型。
 - `features/auth`:
   - `AuthGuard`（`ui/auth-guard.tsx`）: `sessionQuery` を購読し、`UnauthorizedError` のときだけ
-    `redirectToLogin()`。それ以外（loading/success/一時エラー）は children をそのまま描画
-    —— API 自体がサーバ側で保護されているので、確認中に機微情報は漏れない。
+    `redirectToLogin()`。loading 中はローディング、それ以外のエラー（API に届かない・5xx）は
+    再試行ボタン付きのエラー画面を出し、children は success のときだけ描画する（children 側の
+    `sessionQuery` observer がマウント時に再取得すると無限ループになるため）。
   - `lib/urls.ts`: `authUrls.login(returnTo)` / `logout()`。`redirectToLogin()` は現在の
     `pathname + search` を `returnTo` に載せて全画面遷移。
   - `logout-button`: `/auth/logout` へ全画面遷移。
