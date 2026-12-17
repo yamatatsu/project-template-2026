@@ -14,7 +14,7 @@
     "@aws-sdk/client-dynamodb": "^3.1151.0",
     "@aws-sdk/lib-dynamodb": "^3.1151.0",
     "@icasu/logger": "workspace:*",
-    "hono": "^4.13.13",
+    "hono": "^4.13.22",
     "jose": "^6.2.12"
   },
   "devDependencies": {
