@@ -7,8 +7,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "vp node --watch --env-file-if-exists=.env src/index.ts",
-    "start": "vp node --env-file-if-exists=.env src/index.ts",
+    "dev": "node --watch --env-file-if-exists=.env src/index.ts",
+    "start": "node --env-file-if-exists=.env src/index.ts",
     "test": "vp test",
     "test:watch": "vp test watch"
   },
