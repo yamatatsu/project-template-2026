@@ -5,6 +5,7 @@ import type { ICluster } from '@aws-cdk/aws-dsql-alpha';
 import {
   AssetHashType,
   DockerImage,
+  Duration,
   Fn,
   Lazy,
   RemovalPolicy,
@@ -12,18 +13,12 @@ import {
   Stack,
 } from 'aws-cdk-lib';
 import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
+import { ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import {
-  ManagedPolicy,
-  PolicyDocument,
-  PolicyStatement,
-  Role,
-  ServicePrincipal,
-} from 'aws-cdk-lib/aws-iam';
-import {
-  CfnResourcePolicy,
-  CfnWebFunction,
-  CfnWebFunctionEndpoint,
-  CfnWebFunctionRevision,
+  WebFunction,
+  WebFunctionAuthType,
+  WebFunctionCode,
+  WebFunctionRuntime,
 } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption, type IBucket } from 'aws-cdk-lib/aws-s3';
@@ -56,9 +51,7 @@ export class Api extends Construct {
   readonly apiHost: string;
 
   private readonly functionName: string;
-  private readonly role: Role;
-  private readonly webFunction: CfnWebFunction;
-  private readonly endpoint: CfnWebFunctionEndpoint;
+  private readonly webFunction: WebFunction;
   private readonly environment: Record<string, string>;
 
   constructor(scope: Construct, id: string, props: ApiProps) {
@@ -68,7 +61,7 @@ export class Api extends Construct {
     const isProd = props.stage === 'prod';
     // Web Function の名前はアカウント内の全リージョンで一意でなければならない。stage を含む
     // スタック名から派生させて dev / prod の衝突を避ける。
-    const functionName = `${stack.stackName}-Api`;
+    const functionName = `${stack.stackName}-ApiFunction`;
     this.functionName = functionName;
 
     // 監査ログ（logType=audit）がここに流れるため、保持期間はデバッグの都合ではなく証跡の
@@ -76,23 +69,14 @@ export class Api extends Construct {
     // そろえて stage で明示する。runtime は指定した log group に加えて `<name>.local`（処理した
     // リージョン分の写し）にも書くので、そちらも同じ保持期間で先に作っておく（runtime 任せだと無期限）。
     const logGroupName = `/aws/lambda/web/${functionName}`;
-    const logGroups = [logGroupName, `${logGroupName}.local`].map(
-      (name, i) =>
-        new LogGroup(this, i === 0 ? 'ApiFnLogs' : 'ApiFnLocalLogs', {
-          logGroupName: name,
-          retention: isProd ? RetentionDays.ONE_YEAR : RetentionDays.ONE_WEEK,
-          removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
-        }),
-    );
-
-    this.role = new Role(this, 'ApiFnRole', {
-      assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      managedPolicies: [
-        ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
-      ],
-    });
-
-    const code = this.deployCode(functionName, isProd);
+    const newLogGroup = (logicalId: string, name: string) =>
+      new LogGroup(this, logicalId, {
+        logGroupName: name,
+        retention: isProd ? RetentionDays.ONE_YEAR : RetentionDays.ONE_WEEK,
+        removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+      });
+    const logGroup = newLogGroup('ApiFnLogs', logGroupName);
+    const localLogGroup = newLogGroup('ApiFnLocalLogs', `${logGroupName}.local`);
 
     this.environment = {
       DSQL_ENDPOINT: props.dsqlCluster.clusterEndpoint,
@@ -103,48 +87,35 @@ export class Api extends Construct {
       LOG_LEVEL: 'info',
     };
 
-    // Web Function・Revision・Endpoint は互いを名前（文字列）で参照するので CloudFormation が依存を
-    // 推論できない。明示しないと Revision が Function より先に作られて失敗する。
-    this.webFunction = new CfnWebFunction(this, 'ApiFn', { functionName });
-
-    const revision = new CfnWebFunctionRevision(this, 'ApiFnRevision', {
-      functionName,
-      buildConfig: {
-        codeConfig: { s3Object: code },
-        runtimeConfig: { runtime: 'nodejs24.x' },
-      },
-      serviceConfig: {
-        executionRoleArn: this.role.roleArn,
-        timeoutSeconds: 30,
-        environmentVariables: Lazy.any({ produce: () => this.environment }),
-        telemetryConfig: {
-          // applicationLogLevel は既定（INFO）のまま触らない。プラットフォームがログの `level` を見て
-          // 落とすので、INFO より上げると監査ログ（INFO）が黙って消える（docs/specs/logs.md）。
-          loggingConfig: { logGroup: logGroupName },
-        },
-      },
-    });
-    revision.node.addDependency(this.webFunction);
-    // runtime が先に log group を作ると保持期間なしになり、CDK 側の作成も名前の衝突で失敗する。
-    revision.node.addDependency(...logGroups);
-
-    this.endpoint = new CfnWebFunctionEndpoint(this, 'ApiEndpoint', {
-      functionName,
-      endpointName: 'cloudfront',
-      endpointType: 'HomeRegion',
+    this.webFunction = new WebFunction(this, 'ApiFn', {
+      webFunctionName: functionName,
+      code: this.deployCode(isProd),
+      runtime: WebFunctionRuntime.NODEJS_24_X,
+      timeout: Duration.seconds(30),
+      // applicationLogLevel は既定（INFO）のまま触らない。プラットフォームがログの `level` を見て
+      // 落とすので、INFO より上げると監査ログ（INFO）が黙って消える（docs/specs/logs.md）。
+      logGroup,
       // OAC で署名された CloudFront からのリクエストだけを通す（ADR 0011）。
-      authType: 'IamAuth',
-      revisionWeights: [{ revisionId: revision.attrRevisionId, weight: 100 }],
+      defaultEndpointAuth: WebFunctionAuthType.IAM_AUTH,
+      defaultEndpoint: { endpointName: 'cloudfront' },
     });
-    this.endpoint.node.addDependency(this.webFunction);
-    this.apiHost = this.endpoint.attrDomainName;
+    // L2 の `environment` は生成時に複写されるため、構築後に足す値（addEnvironment /
+    // addConfigSecret）が反映されない。revision の環境変数を合成時に解決させて差し込む。
+    this.webFunction.resourceRevision.addPropertyOverride(
+      'ServiceConfig.EnvironmentVariables',
+      Lazy.any({ produce: () => this.environment }),
+    );
+    // runtime が先に log group を作ると保持期間なしになり、CDK 側の作成も名前の衝突で失敗する。
+    // `.local` は revision から参照されないので、依存を明示する。
+    this.webFunction.resourceRevision.node.addDependency(localLogGroup);
+    this.apiHost = this.webFunction.endpoint.domainName;
 
     // API は admin ロールで接続するため admin の connect 権限を付与する
     // （packages/db/src/client.ts は DSQL_USER 未設定時に admin + admin トークンを使う。
     // grant と接続ロールは必ず揃えること）。
     // TODO: AWS は admin を日常運用に使わずカスタム DB ロール + dsql:DbConnect を推奨。
     // 将来 app 用ロールを作成し DSQL_USER を渡したうえで grantConnect に切り替える。
-    props.dsqlCluster.grantConnectAdmin(this.role);
+    props.dsqlCluster.grantConnectAdmin(this.webFunction);
   }
 
   /** ランタイム環境変数を注入する（Cognito / DynamoDB が揃った後に呼ぶ）。 */
@@ -164,18 +135,18 @@ export class Api extends Construct {
     const stackUuid = Fn.select(2, Fn.split('/', Stack.of(this).stackId));
     const secretName = `${this.functionName}/config/${stackUuid}`;
     const secret = new Secret(this, 'ConfigSecret', { secretName, secretObjectValue: vars });
-    secret.grantRead(this.role);
+    secret.grantRead(this.webFunction);
     this.environment.API_CONFIG_SECRET_ID = secretName;
   }
 
   /** API にセッションストアへの読み書き権限を付与する。 */
   grantSessionStore(table: ITable): void {
-    table.grantReadWriteData(this.role);
+    table.grantReadWriteData(this.webFunction);
   }
 
   /** API にファイル用バケットへの読み書き権限を付与する。 */
   grantFileStorage(bucket: IBucket): void {
-    bucket.grantReadWrite(this.role);
+    bucket.grantReadWrite(this.webFunction);
   }
 
   /**
@@ -183,33 +154,22 @@ export class Api extends Construct {
    * `IamAuth` のエンドポイントは、この許可が無い限り OAC の署名付きリクエストも 403 で拒む。
    */
   grantInvokeToDistribution(distributionArn: string): void {
-    new CfnResourcePolicy(this, 'CloudFrontInvokePolicy', {
-      resourceArn: this.webFunction.attrFunctionArn,
-      policyDocument: new PolicyDocument({
-        statements: [
-          new PolicyStatement({
-            principals: [new ServicePrincipal('cloudfront.amazonaws.com')],
-            actions: ['lambda:InvokeWebFunctionEndpoint'],
-            resources: [this.endpoint.attrEndpointArn],
-            conditions: { StringEquals: { 'aws:SourceArn': distributionArn } },
-          }),
-        ],
+    this.webFunction.endpoint.grants.invoke(
+      new ServicePrincipal('cloudfront.amazonaws.com', {
+        conditions: { StringEquals: { 'aws:SourceArn': distributionArn } },
       }),
-    });
+    );
   }
 
   /**
-   * バンドル済みのコードを専用バケットへ置き、revision が参照する S3 オブジェクトを返す。
+   * バンドル済みのコードを専用バケットへ置き、revision が参照する版を指したコードを返す。
    *
-   * CDK の bootstrap バケットを使わないのは、Lambda サービスプリンシパルに読み取りを許す
-   * バケットポリシーが必要で、bootstrap のバケットにはそれを足せないため。
+   * `WebFunctionCode.fromAsset*` を使わないのは、それらが revision の設定を複写するカスタムリソースに、
+   * 別スタック参照（DSQL のエンドポイント）を `Fn::ImportValue` に変換しないまま埋め込み、
+   * テンプレートが壊れるため。CDK の bootstrap バケットは版管理が無く、Lambda サービスプリンシパルへの
+   * 読み取り許可も足せないので使えない（読み取り許可は `fromBucket` が足す）。
    */
-  private deployCode(
-    functionName: string,
-    isProd: boolean,
-  ): CfnWebFunctionRevision.S3ObjectProperty {
-    const { account, region, partition } = Stack.of(this);
-
+  private deployCode(isProd: boolean): WebFunctionCode {
     // revision は S3 オブジェクトの版を指すため、バージョニングが必須。
     const codeBucket = new Bucket(this, 'CodeBucket', {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
@@ -219,37 +179,21 @@ export class Api extends Construct {
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
       autoDeleteObjects: !isProd,
     });
-    codeBucket.addToResourcePolicy(
-      new PolicyStatement({
-        principals: [new ServicePrincipal('lambda.amazonaws.com')],
-        actions: ['s3:GetObject', 's3:GetObjectVersion'],
-        resources: [codeBucket.arnForObjects('*')],
-        conditions: {
-          StringEquals: { 'aws:SourceAccount': account },
-          // 読み取り元の ARN は関数ではなく revision 配下になるため、`/*` で受ける。
-          ArnLike: {
-            'aws:SourceArn': `arn:${partition}:lambda:${region}:${account}:web-function/${functionName}/*`,
-          },
-        },
-      }),
-    );
 
     const deployment = new BucketDeployment(this, 'DeployCode', {
       sources: [backendBundle()],
       destinationBucket: codeBucket,
       // revision は zip をそのまま受け取る。
       extract: false,
-      // 切り戻し先の旧 revision が参照するバンドルを消さない。
+      // デプロイ中の失敗で切り戻す先の旧 revision が参照するバンドルを消さない。
       prune: false,
     });
-    // revision の作成時に Lambda サービスがコードを読むので、上のバケットポリシーを先に付ける。
-    deployment.node.addDependency(codeBucket);
 
-    return {
-      bucket: codeBucket.bucketName,
-      key: Fn.select(0, deployment.objectKeys),
-      versionId: Fn.select(0, deployment.objectVersionIds),
-    };
+    return WebFunctionCode.fromBucket(
+      codeBucket,
+      Fn.select(0, deployment.objectKeys),
+      Fn.select(0, deployment.objectVersionIds),
+    );
   }
 }
 

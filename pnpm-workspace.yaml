@@ -7,6 +7,13 @@ packages:
 minimumReleaseAge: 30240
 # 待てないパッケージは minimumReleaseAgeExclude に足し、「いつ除外不要になるか」（publish 日 + 21 日）を
 # コメントで残す。期日を過ぎたらエントリを消す。
+minimumReleaseAgeExclude:
+  # Lambda Web Function の L2 と OAC の always-amz-auth 署名を使うため。2027-01-01 以降は不要。
+  - aws-cdk-lib@2.279.0
+  # aws-cdk-lib と版を揃える。2027-01-01 以降は不要。
+  - '@aws-cdk/aws-dsql-alpha@2.279.0-alpha.0'
+  # aws-cdk-lib@2.279.0 が版を固定して依存する。2026-12-29 以降は不要。
+  - '@aws-cdk/asset-awscli-v1@2.2.298'
 
 # esbuild は postinstall スクリプトでプラットフォーム別バイナリを配置する。CDK が API（Web Function）と
 # マイグレーション Lambda をローカルでバンドルできるよう（Docker 不要）許可する。

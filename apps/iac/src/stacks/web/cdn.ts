@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RemovalPolicy, Stack } from 'aws-cdk-lib';
+import { RemovalPolicy } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
@@ -67,21 +67,16 @@ export class Cdn extends Construct {
     });
 
     // Web Function オリジンの OAC は `always-amz-auth`（ビューワの Authorization を残して別ヘッダで
-    // 署名する）しか受け付けないが、L2 の SigningBehavior にこの値が無いため L1 で作る。
-    const apiOac = new cloudfront.CfnOriginAccessControl(this, 'ApiOac', {
-      originAccessControlConfig: {
-        name: `${Stack.of(this).stackName}-ApiOac`,
-        originAccessControlOriginType: 'lambda',
-        signingBehavior: 'always-amz-auth',
-        signingProtocol: 'sigv4',
-      },
+    // 署名する）しか受け付けない。Web Function 専用の OAC は無いが、Function URL 用と同じ `lambda` 型で足りる。
+    const apiOac = new cloudfront.FunctionUrlOriginAccessControl(this, 'ApiOac', {
+      signing: cloudfront.Signing.SIGV4_ALWAYS_AMZ_AUTH,
     });
 
     // `/api/*`（strip あり）と `/auth/*`（strip なし）は同一の API origin を共有し、
     // キャッシュ無効・Host 以外のビューワ要素を転送する点も共通。差分は strip 関数の有無だけ。
     const apiOrigin = new origins.HttpOrigin(props.apiHost, {
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
-      originAccessControlId: apiOac.attrId,
+      originAccessControlId: apiOac.originAccessControlId,
     });
     // Web Functions の runtime は全レスポンスに関数名・revision・ログストリーム名を載せたヘッダを付ける。
     // 内部構成のヒントをブラウザに晒さないため、エッジで落とす。
