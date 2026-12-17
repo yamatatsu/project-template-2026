@@ -66,6 +66,15 @@ vp run db:seed                                     # （任意）動作確認用
 vp run dev                                         # backend (:3001) + frontend (:5001)
 ```
 
+5432 が他の Postgres と衝突する場合は、ルートに `.env` を置いて Postgres のホスト側ポートを変える
+（`cp .env.example .env` して `DB_PORT` を書き換える。gitignore 済み）。そのときは `apps/backend/.env`・
+`packages/db/.env` の `DATABASE_URL` のポートも同じ値にする。
+
+Vite のポート（既定 :5001）は `apps/frontend/.env`（gitignore 済み）の `DEV_PORT` で変えられる
+（`DEV_PORT=5002 vp run dev` のようにシェルからも渡せる）。変えたときは `apps/backend/.env` の
+`AUTH_REDIRECT_URI` / `APP_BASE_URL`、`docker/oidc-server-mock/clients.json` のリダイレクト URI も
+同じポートに合わせないとログインできない。
+
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても
 同じ状態に収束する（tasks は入れ直し、users は upsert）。

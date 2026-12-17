@@ -13,7 +13,9 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - '5432:5432'
+      # ホスト側のポートは開発者ごとにルートの .env の DB_PORT で変えられる（他プロジェクトの Postgres と
+      # 5432 が衝突する環境向け）。変えたら各パッケージの .env の DATABASE_URL も合わせる。
+      - '${DB_PORT:-5432}:5432'
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
