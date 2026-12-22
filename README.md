@@ -68,13 +68,11 @@ vp run dev                                         # backend (:3001) + frontend 
 `.env` はリポジトリルートの 1 ファイルだけで、docker-compose・backend・db スクリプト・drizzle-kit・Vite が
 共通で読む（gitignore 済み。パッケージごとの `.env` は置かない）。
 
-ポートが他のプロジェクトや worktree と衝突する場合は、`.env` の次の値を変える。
-
-- **Postgres**（既定 :5432）: `DB_PORT`。同じファイルの `DATABASE_URL` のポートも合わせる。
-- **API**（既定 :3001）: `PORT`。Vite の proxy の転送先も同じ値を読むので、ほかに合わせる所は無い。
-- **Vite**（既定 :5001）: `DEV_PORT`（`DEV_PORT=5002 vp run dev` のようにシェルからも渡せる）。
-  `AUTH_REDIRECT_URI` / `APP_BASE_URL` と `docker/oidc-server-mock/clients.json` のリダイレクト URI も
-  同じポートに合わせないとログインできない。ポートが使用中なら別ポートに逃げずに起動を失敗させる。
+ポートが他のプロジェクトや worktree と衝突する場合は、`.env` だけを書き換えれば変えられる。ポートの
+変数（`DB_PORT`・`PORT`・`DEV_PORT`・`DYNAMODB_PORT`・`OIDC_PORT`・`S3_PORT`）を変え、同じファイルの
+接続先 URL のポートも合わせる（どの URL を合わせるかは `.env.example` の各変数のコメント）。
+docker-compose を作り直す（`vp run local:up`）と、コンテナのポートと OIDC mock のリダイレクト URI が追随する。
+Vite はポートが使用中なら別ポートに逃げずに起動を失敗させる。
 
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても

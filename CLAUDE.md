@@ -143,5 +143,5 @@ Vite・Vitest・oxlint・oxfmt を同梱するので、これらは個別に足�
 ## docker-compose のコンテナ設定ファイル
 
 `docker-compose.yml`（ルート）から volume マウントする設定ファイルは、ルート直下の `docker/<service>/` に
-サービス名でディレクトリを分けて置く（例: `docker/oidc-server-mock/clients.json` / `users.json`）。アプリの
+サービス名でディレクトリを分けて置く（例: `docker/oidc-server-mock/users.json`）。アプリの
 ソース（`apps/*`）には置かない。

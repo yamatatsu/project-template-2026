@@ -136,7 +136,7 @@ env 一覧（必須/任意・ローカル既定値はルートの `.env.example`
 
 | | ローカル | 本番 |
 | --- | --- | --- |
-| OIDC プロバイダ | oidc-server-mock（`docker/oidc-server-mock/{clients,users}.json`、`:8080`） | Cognito hosted UI |
+| OIDC プロバイダ | oidc-server-mock（client は `docker-compose.yml` の `CLIENTS_CONFIGURATION_INLINE`、ユーザーは `docker/oidc-server-mock/users.json`、`:8080`） | Cognito hosted UI |
 | セッション DB | DynamoDB Local（`:8000`、`DYNAMODB_ENDPOINT` 設定） | AWS DynamoDB（endpoint 未設定） |
 | Cookie Secure | `false`（http） | `true` + `__Host-` |
 | `/api`・`/auth` 振り分け | Vite proxy（`vite.config.ts`） | CloudFront Function（`cdn.ts`） |
