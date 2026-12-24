@@ -22,7 +22,7 @@ export default defineConfig({
     ],
   },
   lint: {
-    plugins: ['typescript', 'react', 'react-hooks', 'import'],
+    plugins: ['typescript', 'react', 'react-hooks', 'import', 'vitest'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
     categories: {
       correctness: 'error',
@@ -55,6 +55,11 @@ export default defineConfig({
       // 戻り値の欠落は TypeScript（明示した戻り値型と switch の網羅性）が検査する。Hono の middleware は
       // 「Response を返して打ち切る／next() して何も返さない」が I/F なので、このルールとは両立しない。
       'typescript/consistent-return': 'off',
+      // テストを止めて CI を通すことを機械的に防ぐ。外すには lint の抑止コメントが要り、PR の差分に残る。
+      'vitest/no-disabled-tests': 'error',
+      'vitest/no-focused-tests': 'error',
+      // vitest プラグインは上の 2 つのために入れている。mock の型引数を必須にするかは別に決める。
+      'vitest/require-mock-type-parameters': 'off',
     },
     ignorePatterns: [
       'dist',
