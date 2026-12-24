@@ -9,9 +9,6 @@ disable-model-invocation: true
 方針はすべてエージェントが決める。人は PR で判断を確かめるので、**取った方針と理由、取らなかった方針と
 その理由を、PR から辿れるように残す**ことが一番大事な成果物になる。
 
-CLAUDE.md は「`main` に直接コミットし、PR は使わない」だが、この skill だけは PR を作る。依存を緩める
-判断（exclude・overrides）を人の確認なしに `main` に入れないためである。
-
 依存の扱いの前提（Takumi Guard プロキシ・`minimumReleaseAge`・cold cache での検証・`tarball:` の扱い・
 exclude を足す基準）は README の「依存の追加・更新」節にある。**最初に必ず読む**。ここには書き写さない。
 

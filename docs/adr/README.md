@@ -50,3 +50,4 @@ ADR へリンクする。
 | [0011](0011-lambda-web-functions.md)            | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる          | 採用               |
 | [0012](0012-pino-logger.md)                     | ロガーを Powertools Logger から pino に替える                                     | 採用               |
 | [0013](0013-single-root-dotenv.md)              | ローカル開発の `.env` をリポジトリルートの 1 ファイルにまとめる                   | 採用               |
+| [0014](0014-pr-based-flow-and-quality-gates.md) | main への変更を PR 経由にし、品質ゲートは人が操作して評価する形から始める         | 採用               |

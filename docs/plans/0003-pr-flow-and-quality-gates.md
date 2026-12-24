@@ -46,6 +46,9 @@
   始める」。代案（main 直コミットの継続、モード B から始める）と、見直す条件を書く。
 - ルート `CLAUDE.md` の「コミットの方針」を PR 前提に書き換える（`claude-md-memory` skill を先に読む）。
   エージェントは PR を作るまでを担当し、**マージしない**ことを明記する。
+- エージェントが PR をマージしないことを `.claude/settings.json` の `permissions.deny`
+  （`gh pr merge`）でも止める。
+- 直コミットを前提にしていた記述（`fix-pnpm-audit` skill の例外の説明など）を直す。
 - `docs/adr/README.md` の一覧に追記する。
 
 受け入れ条件: ADR とルート `CLAUDE.md` が更新され、`vp check` が通る。
