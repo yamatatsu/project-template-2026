@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { makeTaskList, rpcResponse } from '@/__tests__/fixtures';
@@ -56,28 +56,37 @@ function renderAt(path: string) {
     history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 /** サイドメニューに出ている項目のラベル一覧。 */
 function navLabels() {
-  return screen
+  // 画面本体のリンク（「新規作成」など）を拾わないよう、サイドメニューのリストに絞る。
+  return within(screen.getByRole('list'))
     .getAllByRole('link')
     .map((link) => link.textContent)
     .filter((label): label is string => label !== null);
 }
+
+it('redirects / to /tasks', async () => {
+  const router = renderAt('/');
+
+  await screen.findByRole('heading', { name: 'タスク' });
+  expect(router.state.location.pathname).toBe('/tasks');
+});
 
 describe('admin', () => {
   it('shows every nav item', async () => {
     renderAt('/');
 
     await screen.findByRole('link', { name: 'ユーザー' });
-    expect(navLabels()).toEqual(['タスク', 'タスク管理', 'ファイル', 'ユーザー']);
+    expect(navLabels()).toEqual(['タスク', 'ファイル', 'ユーザー']);
   });
 
-  it('highlights the タスク管理 nav item on /tasks', async () => {
+  it('highlights the タスク nav item on /tasks', async () => {
     renderAt('/tasks');
 
-    const tasksLink = await screen.findByRole('link', { name: 'タスク管理' });
+    const tasksLink = await screen.findByRole('link', { name: 'タスク' });
     const usersLink = screen.getByRole('link', { name: 'ユーザー' });
 
     await waitFor(() => expect(tasksLink).toHaveAttribute('data-active'));
@@ -88,7 +97,7 @@ describe('admin', () => {
     renderAt('/users');
 
     const usersLink = await screen.findByRole('link', { name: 'ユーザー' });
-    const tasksLink = screen.getByRole('link', { name: 'タスク管理' });
+    const tasksLink = screen.getByRole('link', { name: 'タスク' });
 
     await waitFor(() => expect(usersLink).toHaveAttribute('data-active'));
     expect(tasksLink).not.toHaveAttribute('data-active');
@@ -119,18 +128,13 @@ describe('member', () => {
     expect(await screen.findByTestId('file-manager')).toBeInTheDocument();
   });
 
-  it('is sent back to the top page from /tasks', async () => {
-    renderAt('/tasks');
+  it.each(['/tasks/new', '/tasks/a/edit', '/users'])(
+    'is sent back to the task list from %s',
+    async (path) => {
+      const router = renderAt(path);
 
-    // AdminGuard がトップへ送り返すので、管理側のタスク一覧は描画されない。
-    await screen.findByRole('heading', { name: 'タスク一覧' });
-    expect(screen.queryByTestId('tasks-table')).not.toBeInTheDocument();
-  });
-
-  it('is sent back to the top page from /users', async () => {
-    renderAt('/users');
-
-    await screen.findByRole('heading', { name: 'タスク一覧' });
-    expect(screen.queryByRole('heading', { name: 'ユーザー' })).not.toBeInTheDocument();
-  });
+      await screen.findByRole('heading', { name: 'タスク' });
+      expect(router.state.location.pathname).toBe('/tasks');
+    },
+  );
 });

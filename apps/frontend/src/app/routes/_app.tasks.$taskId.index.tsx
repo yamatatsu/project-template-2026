@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { TaskDetailPage } from '@/pages/task-detail';
 
-export const Route = createFileRoute('/_app/_admin/tasks/$taskId/')({
+export const Route = createFileRoute('/_app/tasks/$taskId/')({
   component: RouteComponent,
 });
 
