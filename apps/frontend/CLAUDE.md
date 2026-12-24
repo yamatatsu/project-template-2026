@@ -43,7 +43,9 @@ pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` �
 | `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`           | `/_app/_admin/tasks/new`          |
 | `/tasks/$taskId`      | `routes/_app._admin.tasks.$taskId.index.tsx` | `/_app/_admin/tasks/$taskId/`     |
 | `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx`  | `/_app/_admin/tasks/$taskId/edit` |
-| `/users`              | `routes/_app._admin.users.tsx`               | `/_app/_admin/users`              |
+| `/users`              | `routes/_app._admin.users.index.tsx`         | `/_app/_admin/users/`             |
+| `/users/$userId`      | `routes/_app._admin.users.$userId.index.tsx` | `/_app/_admin/users/$userId/`     |
+| `/users/$userId/edit` | `routes/_app._admin.users.$userId.edit.tsx`  | `/_app/_admin/users/$userId/edit` |
 
 **admin と member の機能差は画面の作り分けではなくサイドメニューの項目の有無で表す**（`widgets/app-sidebar` が各項目の表示条件を permission で宣言する）。到達性の制御は上記 `_app._admin`、実際の門番はサーバ側 RBAC の 403。
 

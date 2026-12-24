@@ -87,6 +87,7 @@
 | 認証（authN） | `packages/backend-auth`                              | `auth.login.succeeded` / `auth.login.failed` / `auth.logout` / `auth.session.invalidated` |
 | 認可（authZ） | `apps/backend/src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                          |
 | データ変更    | `apps/backend/src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                          |
+| 権限変更      | `apps/backend/src/routes/users.$userId.put.ts`       | `user.role_changed`（role が実際に変わったときだけ）                                      |
 | ファイル変更  | `apps/backend/src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted`         |
 
 認証イベントが監査ログの中核で、不正アクセス検知の材料はほぼここに出る。次点が `authz.denied`

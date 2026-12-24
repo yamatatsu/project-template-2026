@@ -247,8 +247,8 @@ email は IdP（Cognito → session）が単一の真実源。DB に置くと二
 identity の結合キー（`user_sub` unique）と app 所有の `role` だけ持つ。
 
 JIT provisioning は `findUserBySub` →（無ければ）`addUser` → 読み直しで、初回アクセス時に 1 行確保する。
-追加は競合を無視する upsert とし、**並行初回は `unique(user_sub)` で「勝った行」に収束**する。role 付与
-（admin 昇格）は当面シード／手動運用。
+追加は競合を無視する upsert とし、**並行初回は `unique(user_sub)` で「勝った行」に収束**する。最初の
+admin はシード／手動で用意し、以降の role は admin が `PUT /users/:id` で変える（自分自身の降格は不可）。
 
 ## 既知の負債: enum の二重管理
 
@@ -267,5 +267,6 @@ JIT provisioning は `findUserBySub` →（無ければ）`addUser` → 読み�
 | `src/repositories/shared/index.ts`      | repo 共有の永続化キット（`Persisted<T>`・`toPersisted`・版ヘルパ） |
 | `src/repositories/types.ts`             | 他層向けに公開する型（`Persisted` の再 export）                    |
 | `src/wire/<feature>.ts`                 | ワイヤ境界（zod スキーマ・serializer）                             |
+| `src/wire/shared/*.ts`                  | feature 間で共有するワイヤ片（ページングのクエリ）                 |
 | `src/authorization.ts`                  | RBAC の単一定義源（action・role→perms）                            |
 | `src/middleware/auth.ts`                | authZ（`auth({ action })`）・JIT の合成                            |

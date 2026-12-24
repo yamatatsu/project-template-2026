@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Task, TaskPriority, TaskStatus } from '../entities/task.ts';
 import { taskPriorityValues, taskStatusValues } from '../entities/task.ts';
 import type { Persisted } from '../repositories/types.ts';
+import { paginationQuerySchema } from './shared/pagination.ts';
 
 // task がワイヤを越える形（入力＝request / 出力＝response）を 1 feature 1 ファイルにまとめる。設計方針は
 // apps/backend/CLAUDE.md「入力検証と値の所有」「読み取り系の方針」を参照。
@@ -39,21 +40,7 @@ export const taskIdParamSchema = z.object({
   id: z.uuid(),
 });
 
-// クエリ文字列は常に string で届くので、境界で number までパースする（dueDate の ISO→Date と同じ扱い）。
-// 上限は業務ルールではなく境界の防御: pageSize はレスポンス行数が際限なく膨らむのを、page は
-// 不正に巨大な OFFSET が SQL に流れるのを防ぐ。
-const boundedIntParam = (fallback: number, max: number) =>
-  z
-    .string()
-    .regex(/^\d+$/)
-    .default(String(fallback))
-    .transform(Number)
-    .pipe(z.number().min(1).max(max));
-
-export const taskListQuerySchema = z.object({
-  page: boundedIntParam(1, 100_000),
-  pageSize: boundedIntParam(20, 100),
-});
+export const taskListQuerySchema = paginationQuerySchema;
 
 // ── レスポンス（出力境界・encode）──────────────────────────────────────────────
 // ドメイン Task / drizzle 行を、全 endpoint 共通のワイヤ形へ serializer で整形する。
