@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review / labeled は、draft の間は止めている重いジョブを起動し直すために要る。
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
 
 # GITHUB_TOKEN はデフォルトで広い権限を持つ。CI は checkout して検査するだけなので読み取りに絞る。
 permissions:
@@ -44,3 +46,76 @@ jobs:
       # vite build / esbuild / Tailwind 固有の失敗は型チェックでは拾えないので build も回す。
       - name: Build
         run: vp run build
+
+  # 重いジョブ（E2E・スクリーンショット比較）は Actions の実行時間を食うので、draft の PR と、アプリの
+  # 挙動に関わらない変更だけの PR では走らせない。draft でも `ci:full` ラベルを付ければ走る。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.decide.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 差分の基点（PR の base / push 前の HEAD）まで辿れるようにする。
+          fetch-depth: 0
+
+      - id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          HAS_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$IS_DRAFT" = "true" ] && [ "$HAS_FULL_LABEL" != "true" ]; then
+            echo "draft の PR なので重いジョブは走らせない"
+            echo "heavy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ブランチの初回 push などで基点が無いときは、判定できないので走らせる側に倒す。
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "heavy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 除外するパスを列挙する（対象を列挙すると、新しいパッケージを足したときに漏れる）。
+          relevant=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" \
+            | grep -Ev '^(docs/|apps/iac/|\.claude/)|\.md$' || true)
+          if [ -n "$relevant" ]; then
+            echo "重いジョブの対象になる変更:"
+            echo "$relevant"
+            echo "heavy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "アプリの挙動に関わる変更が無いので重いジョブは走らせない"
+            echo "heavy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # E2E・スクリーンショット比較の置き場。
+  heavy:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "重いジョブは未設定"
+
+  # ブランチ保護の必須チェックはこのジョブだけにする。条件付きでスキップされるジョブを必須にすると、
+  # スキップされた PR が「未完了」のままマージできなくなるため、結果をここで集約する。
+  ci-gate:
+    needs: [check, changes, heavy]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHECK: ${{ needs.check.result }}
+          CHANGES: ${{ needs.changes.result }}
+          HEAVY: ${{ needs.heavy.result }}
+        run: |
+          echo "check=$CHECK changes=$CHANGES heavy=$HEAVY"
+          [ "$CHECK" = "success" ] || exit 1
+          [ "$CHANGES" = "success" ] || exit 1
+          # heavy は changes の判定でスキップされうる。スキップは合格として扱う。
+          [ "$HEAVY" = "success" ] || [ "$HEAVY" = "skipped" ] || exit 1
