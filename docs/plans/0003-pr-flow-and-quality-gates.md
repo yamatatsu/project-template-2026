@@ -158,9 +158,10 @@ CI が落ちた PR では、run のサマリーから変わった画面と差分
   PR テンプレートを埋めて PR を作る → CI を見届ける → 人に渡す。マージはしない。
 - **`/review-pr <番号>`（人が呼ぶ）。** PR を専用の worktree に取り出し、空いているポートでローカル基盤を起動して
   seed を入れ、変わったルート・受け入れ条件の表・注意して見る点を示す。
-- **AI レビューはローカルの `/review-pr` の中で `code-review` skill を回す。** 実装したセッションとは別の文脈になる。
-  PR 上で動く仕組み（GitHub App や Actions）は、追加の費用と `GITHUB_TOKEN` 以外の書き込み権限が要るので、
-  モード A では使わない。指摘の質が足りないと分かったら見直す（ステップ 10 で記録する）。
+- **AI レビューは GitHub Actions で回し、PR にコメントする**（[ADR 0016](../adr/0016-ai-review-on-actions.md)）。
+  ready_for_review か `ai-review` ラベルで動く。`/review-pr` はそのコメントを読んで示す。
+- **ユーザーに依頼する設定**: `claude setup-token` で作ったトークンを secret `CLAUDE_CODE_OAUTH_TOKEN` に登録する。
+  ラベル `ai-review` を作る。
 
 受け入れ条件: エージェントに機能追加を 1 件依頼し、PR 作成から人のレビュー・マージまでを
 skill の手順だけで通せる。
