@@ -252,6 +252,9 @@ importers:
       '@aws-sdk/dsql-signer':
         specifier: ^3.1151.0
         version: 3.1151.0
+      '@icasu/logger':
+        specifier: workspace:*
+        version: link:../logger
       '@icasu/simple-result':
         specifier: workspace:*
         version: link:../simple-result
