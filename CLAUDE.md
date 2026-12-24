@@ -129,7 +129,8 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 
 - 作業は `main` から切ったブランチで行う。ブランチ名は `<type>/<内容>`（type はコミットメッセージの
   type と同じ。例: `feat/task-search`）。
-- エージェントは PR を作るまでを担当する。**PR はマージせず**、マージは人に任せる。
+- エージェントは PR を作るまでを担当する（手順は `open-pr` skill）。**PR はマージせず**、マージは人に任せる。
+  人の確認は `/review-pr <番号>`。
 - pre-commit / commit-msg フックが落ちたら、**バイパスせず原因を直して再コミットする**。
 
 ## ツール導入の方針
