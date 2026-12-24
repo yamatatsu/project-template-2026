@@ -28,6 +28,7 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/backend`          | Hono の API（Node / Lambda）。合成点・`AppType` 一本の公開面・入力検証・認可 → [`CLAUDE.md`](apps/backend/CLAUDE.md)                                                          |
 | `apps/frontend`         | React SPA。Feature-Sliced Design (FSD v2.1)。backend の `AppType` を Hono RPC で型として取り込む → [`CLAUDE.md`](apps/frontend/CLAUDE.md)                                     |
+| `apps/e2e`              | Playwright の E2E。本物の backend に対して流し、実行の最初に DB を作り直す → [`CLAUDE.md`](apps/e2e/CLAUDE.md)                                                                |
 | `apps/iac`              | AWS CDK。設定は環境変数 `STAGE` のみ・CDK context 不使用・`CfnOutput` 不使用 → [`CLAUDE.md`](apps/iac/CLAUDE.md)                                                              |
 | `@icasu/db`             | Drizzle のスキーマ / DB クライアント。DSQL 互換のスキーマルール（`pgEnum`/FK/連番 PK 不可）・マイグレーション適用フロー → [`CLAUDE.md`](packages/db/CLAUDE.md)                |
 | `@icasu/backend-auth`   | 認証（RFC 10017 の BFF パターン。OIDC 認可コード + PKCE）の Hono app。`createAuth(config)` / `loadAuthConfigFromEnv` を公開 → [`CLAUDE.md`](packages/backend-auth/CLAUDE.md)  |
@@ -39,11 +40,12 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 
 コミット前に通す。どれもルートから全パッケージが対象になる（パッケージに `cd` して個別に回す必要はない）。
 
-| 目的                       | コマンド                                  |
-| -------------------------- | ----------------------------------------- |
-| format + lint + 型チェック | `vp check`（自動修正は `vp check --fix`） |
-| テスト（全パッケージ）     | `vp run test`                             |
-| FSD アーキテクチャ検査     | `vp run steiger`（frontend を触ったとき） |
+| 目的                       | コマンド                                                         |
+| -------------------------- | ---------------------------------------------------------------- |
+| format + lint + 型チェック | `vp check`（自動修正は `vp check --fix`）                        |
+| テスト（全パッケージ）     | `vp run test`                                                    |
+| FSD アーキテクチャ検査     | `vp run steiger`（frontend を触ったとき）                        |
+| E2E                        | `vp run e2e`（アプリの挙動を変えたとき。先に `vp run local:up`） |
 
 `vp test` / `vp dev` / `vp build` は**組み込みコマンド**で、package.json の script ではなくカレント
 パッケージに対して直接走る。ルートの script（全パッケージへの委譲）は `vp run <script>` で呼ぶ。
