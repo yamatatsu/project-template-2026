@@ -16,6 +16,10 @@ test.describe('member', () => {
     await page.goto('/tasks/new');
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'タスク一覧' })).toBeVisible();
+
+    await page.goto('/users');
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { name: 'タスク一覧' })).toBeVisible();
   });
 });
 

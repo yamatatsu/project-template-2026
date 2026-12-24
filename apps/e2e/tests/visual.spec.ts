@@ -45,6 +45,30 @@ for (const [device, viewport] of Object.entries(viewports)) {
       await expectScreen(page, `task-new-${device}`);
     });
 
+    test('ユーザー一覧', async ({ page }) => {
+      await page.goto('/users');
+      await expect(page.getByRole('link', { name: 'admin-user' })).toBeVisible();
+      await expectScreen(page, `users-${device}`);
+    });
+
+    // 詳細は更新日を映すので、users.spec.ts がロールを変える member-user ではなく admin-user を撮る。
+    test('ユーザー詳細', async ({ page }) => {
+      await page.goto('/users');
+      await page.getByRole('link', { name: 'admin-user' }).click();
+      await expect(page.getByRole('heading', { name: 'ユーザー詳細' })).toBeVisible();
+      await expectScreen(page, `user-detail-${device}`);
+    });
+
+    test('ロール変更フォーム', async ({ page }) => {
+      await page.goto('/users');
+      await page
+        .getByRole('row', { name: 'admin-user' })
+        .getByRole('link', { name: 'ロール変更' })
+        .click();
+      await expect(page.getByRole('heading', { name: 'ロールを変更' })).toBeVisible();
+      await expectScreen(page, `user-edit-${device}`);
+    });
+
     test('ファイル', async ({ page }) => {
       await page.goto('/files');
       await expect(page.getByRole('heading', { name: 'ファイル' })).toBeVisible();

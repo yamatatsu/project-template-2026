@@ -1,4 +1,4 @@
-import type { FileNodeRow, NewFileNodeRow, NewTask, Task } from '@icasu/db/schema';
+import type { FileNodeRow, NewFileNodeRow, NewTask, NewUser, Task, User } from '@icasu/db/schema';
 
 import { newRowColumns } from '../../__tests__/support.ts';
 
@@ -33,6 +33,25 @@ export async function seedTask(
     .returning();
   if (!row) {
     throw new Error('failed to seed task');
+  }
+  return row;
+}
+
+/**
+ * user を 1 行 seed して返す（users ルートのテスト専用）。session ユーザーを用意するだけなら
+ * `seedSessionUser` を使い、id や version を検証に使う行にはこちらを使う。
+ */
+export async function seedUser(
+  db: Db,
+  values: Partial<NewUser> & Pick<NewUser, 'userSub' | 'role'>,
+): Promise<User> {
+  const { usersTable } = await import('@icasu/db/schema');
+  const [row] = await db
+    .insert(usersTable)
+    .values({ ...newRowColumns(), ...values })
+    .returning();
+  if (!row) {
+    throw new Error('failed to seed user');
   }
   return row;
 }

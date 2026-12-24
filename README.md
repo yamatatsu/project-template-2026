@@ -95,7 +95,8 @@ oidc-server-mock に事前定義したユーザーでログインするとタス
 
 role は DB 側の責務で、どちらのユーザーも初回アクセス時に JIT で `role='member'` の行が作られる。
 `vp run db:seed` を流していれば admin 行は最初から `role='admin'` で入っている。seed を使わない場合は
-`update users set role='admin' where user_sub='admin-user';` で昇格する
+`update users set role='admin' where user_sub='admin-user';` で昇格する。
+2 人目以降は admin が `/users` の画面からロールを変えられる
 （認可の設計は [`apps/backend/CLAUDE.md`](apps/backend/CLAUDE.md)「認証・認可」節）。
 
 ## ローカル構成

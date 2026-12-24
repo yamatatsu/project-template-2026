@@ -35,6 +35,7 @@ routes が使う feature 固有ヘルパ（seed 等）は `src/routes/__tests__/
 | `seedSessionUser(db, role, session?)` | `__tests__/support.ts` | session の `userSub` に対応する `users` 行を指定 role で seed（write 系で admin を用意）。 |
 | `newRowColumns()` | `__tests__/support.ts` | 新規行の監査系カラム（id/version/timestamps）を一括生成。主に seed ヘルパが使う。 |
 | `seedTask(db, values)` | `routes/__tests__/seed.ts` | task を 1 行 seed して返す（存在を保証した `Task`）。 |
+| `seedUser(db, values)` | `routes/__tests__/seed.ts` | user を 1 行 seed して返す（id や version を検証に使う行。session ユーザーだけなら `seedSessionUser`）。 |
 
 ## セットアップ定型（ファイル冒頭）
 

@@ -1,4 +1,5 @@
 import { type Task } from '@/entities/task';
+import { type User } from '@/entities/user';
 
 /** 妥当な既定値入りの Task フィクスチャを作る。必要なフィールドだけ上書きする。 */
 export function makeTask(overrides: Partial<Task> = {}): Task {
@@ -21,6 +22,26 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
 
 /** GET /tasks のレスポンス形（items + total）のフィクスチャを作る。 */
 export function makeTaskList(items: Task[], total: number = items.length) {
+  return { items, total };
+}
+
+/** 妥当な既定値入りの User フィクスチャを作る。必要なフィールドだけ上書きする。 */
+export function makeUser(overrides: Partial<User> = {}): User {
+  return {
+    id: '22222222-2222-2222-2222-222222222222',
+    userSub: 'sample-user',
+    role: 'member',
+    meta: {
+      version: 1,
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-02T00:00:00.000Z',
+    },
+    ...overrides,
+  };
+}
+
+/** GET /users のレスポンス形（items + total）のフィクスチャを作る。 */
+export function makeUserList(items: User[], total: number = items.length) {
   return { items, total };
 }
 
