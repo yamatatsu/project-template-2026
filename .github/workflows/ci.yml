@@ -121,7 +121,7 @@ jobs:
           guarded=$(
             {
               echo "$changed" | grep -E '\.test\.(ts|tsx)$|^apps/e2e/tests/' || true
-              echo "$touched" | grep -E '^\.github/|^\.claude/settings\.json$|^\.claude/hooks/|^vite\.config\.ts$|^apps/frontend/steiger\.config\.mjs$' || true
+              echo "$touched" | grep -E '^\.github/|^\.claude/settings\.json$|^\.claude/hooks/|(^|/)vite\.config\.ts$|^apps/e2e/playwright\.config\.ts$|^apps/frontend/steiger\.config\.mjs$' || true
             } | sort -u
           )
 

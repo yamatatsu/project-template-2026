@@ -144,7 +144,10 @@ CI が落ちた PR では、run のサマリーから変わった画面と差分
   - 既存のテスト（`*.test.ts(x)`・`apps/e2e/tests/`）と基準画像の変更・削除。追加は対象外（機能追加のたびに
     警告が出ると読まれなくなるため）
   - `.github/`・`.claude/settings.json`・`.claude/hooks/`
-  - lint の設定（ルートの `vite.config.ts`・`apps/frontend/steiger.config.mjs`）
+  - lint とテストの設定（全パッケージの `vite.config.ts`・`apps/e2e/playwright.config.ts`・
+    `apps/frontend/steiger.config.mjs`）
+- テストの `.skip` / `.only` は lint（`vitest/no-disabled-tests`・`vitest/no-focused-tests`）で CI を落とす。
+  E2E の `test.only` は Playwright の `forbidOnly` が CI で落とす。
 - ラベルや PR コメントは使わない（`GITHUB_TOKEN` に書き込み権限を渡さないため）。
 - エージェント側は hook で止めない（正当な修正まで止まるため）。PR テンプレートの「テスト・基準画像・CI 設定の変更」で
   申告させる。
