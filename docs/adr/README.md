@@ -51,3 +51,5 @@ ADR へリンクする。
 | [0012](0012-pino-logger.md)                     | ロガーを Powertools Logger から pino に替える                                     | 採用               |
 | [0013](0013-single-root-dotenv.md)              | ローカル開発の `.env` をリポジトリルートの 1 ファイルにまとめる                   | 採用               |
 | [0014](0014-pr-based-flow-and-quality-gates.md) | main への変更を PR 経由にし、品質ゲートは人が操作して評価する形から始める         | 採用               |
+
+<!-- ci-gate の確認用。マージしない -->
