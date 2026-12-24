@@ -1,3 +1,4 @@
+import { logger } from '@icasu/logger';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 
@@ -45,11 +46,36 @@ function buildPoolConfig(): PoolConfig {
     // 1 プロセスが並行にクエリを投げると、接続 1 本では DB 待ちで直列化する。DSQL 側の接続数は
     // 「プロセス数 × max」になる。
     max: 10,
-    // DSQL は接続を最長 60 分で切断する。長寿命のプロセスで切断済みの接続を掴まないよう、先に捨てる。
-    maxLifetimeSeconds: 50 * 60,
+    maxLifetimeSeconds: dsqlMaxLifetimeSeconds(),
+    // DSQL のアイドル接続には費用がかからない。pg の既定（10 秒）で捨てると、少し間が空くたびに
+    // TLS ハンドシェイクと IAM 認証をやり直すことになる。
+    idleTimeoutMillis: 0,
+    // 新規接続の確立と、プールの空き待ちの両方に効く上限。既定は無制限に待つ。API の実行タイムアウト
+    // （30 秒。apps/iac）より短くして、打ち切られる前にエラーとしてログに残す。
+    connectionTimeoutMillis: 10_000,
   };
 }
 
+/**
+ * DSQL は接続を最長 60 分で切断する（トランザクションの途中でも）。切断済みの接続を掴まないよう、
+ * 50〜55 分で先に捨てる。
+ *
+ * 幅を持たせるのは、同時に起動したプロセス群の再接続が重なり、クラスタの新規接続レート上限
+ * （100 接続/秒）に達するのを避けるため。pg は寿命をプール単位でしか持てないので、ばらけるのは
+ * プロセス間だけで、同じプール内の接続（最大 `max` 本）には同じ値が効く。
+ */
+function dsqlMaxLifetimeSeconds(): number {
+  return Math.floor((50 + 5 * Math.random()) * 60);
+}
+
 const pool = new Pool(buildPoolConfig());
+
+// アイドル中の接続がサーバやネットワーク側から切られると、pg は pool の 'error' を発火する。リスナーが
+// 無いと未捕捉例外でプロセスごと落ち、処理中の他のリクエストも巻き込む。切れた接続は pg がプールから
+// 外し、次のクエリで接続し直すので、記録だけする。
+pool.on('error', ({ name, message, stack }) => {
+  // pg は err に Client（接続設定やソケットを含む）を付けて渡すので、err を丸ごとログに渡さない。
+  logger.warn({ error: { name, message, stack } }, 'idle db connection lost');
+});
 
 export const db = drizzle(pool, { schema });

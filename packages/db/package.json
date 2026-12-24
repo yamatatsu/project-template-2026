@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@aws-sdk/dsql-signer": "^3.1151.0",
+    "@icasu/logger": "workspace:*",
     "@icasu/simple-result": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
