@@ -14,7 +14,12 @@ description: このリポジトリ（project-template-2026）で、実装を終�
   例: `feat/task-search`）。
 - 新しい worktree なら、先に `vp install` → `vp run local:env` → `vp run local:up`。
 
-## 2. 検証（ルートから）
+## 2. テストを足したか
+
+ルート `CLAUDE.md`「テストの置き場所」の表に変更を当て、該当する層のテストを足す（書き方はそれぞれの
+skill / `CLAUDE.md`）。足さなかった層があれば、なぜ不要かを PR の「受け入れ条件の確認」に書く。
+
+## 3. 検証（ルートから）
 
 | 何を変えたか                         | 通すもの                                                     |
 | ------------------------------------ | ------------------------------------------------------------ |
@@ -29,12 +34,12 @@ description: このリポジトリ（project-template-2026）で、実装を終�
   `git status` で変わった画像を確かめ、**その画像を Read で開いて**意図どおりかを見る。意図していない画面の
   画像が変わっていたら、撮り直しをやめて原因を直す。
 
-## 3. コミット
+## 4. コミット
 
 - メッセージは日本語、`<type>: <内容>`。pre-commit / commit-msg フックが落ちたら、`--no-verify` で迂回せず
   原因を直して再コミットする。
 
-## 4. PR を作る
+## 5. PR を作る
 
 `git push -u origin <branch>` のあと `gh pr create --base main` で作る。本文は
 [`.github/pull_request_template.md`](../../../.github/pull_request_template.md) の見出しをすべて残して埋める。
@@ -50,7 +55,7 @@ description: このリポジトリ（project-template-2026）で、実装を終�
 
 完成した PR は draft にしない（E2E と AI レビューは draft では動かない）。途中で見せたいときだけ `--draft` で作る。
 
-## 5. CI を見届ける
+## 6. CI を見届ける
 
 `gh pr checks <番号> --watch` で待つ。
 
@@ -64,7 +69,7 @@ description: このリポジトリ（project-template-2026）で、実装を終�
 
 直したら同じブランチに追加コミットして push する（force push しない）。
 
-## 6. 人に渡す
+## 7. 人に渡す
 
 ユーザーに次を伝えて終える。**マージはしない**（`gh pr merge` は settings で拒否される）。
 

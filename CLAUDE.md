@@ -53,6 +53,15 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 
 その他のスクリプト（`dev` / `db:*` / `cdk:*` / `local:up`）は [`README.md`](README.md)「スクリプト」。
 
+## テストの置き場所（変更に応じて足す）
+
+| 変更                                     | 足すテスト                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| API のルート・ドメインのロジック         | backend のルート単体テスト（`backend-testing` skill）            |
+| 画面・部品の表示の分岐と、操作で呼ぶ API | frontend の Vitest + RTL（`frontend-testing` skill）             |
+| ユーザーの操作の流れ・権限による到達性   | E2E（[`apps/e2e/CLAUDE.md`](apps/e2e/CLAUDE.md)）                |
+| 画面を足した・見た目を意図して変えた     | `apps/e2e/tests/visual.spec.ts` に画面を足す／基準画像を撮り直す |
+
 ## 設計監査
 
 設計監査は `design-auditor` が担当する（設計が固まった時点か、コミット前）。

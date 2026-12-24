@@ -152,7 +152,7 @@ services:
   #
   # サーバ本体はコンテナ内で npm から取らず、lockfile で固定済みの playwright-core をマウントして動かす
   # （registry のプロキシと minimumReleaseAge を迂回しないため）。イメージのタグとマウント元の版は
-  # @playwright/test の版と揃える（上げるときは 3 箇所とも変える）。
+  # @playwright/test の版と揃える（上げるときは 3 箇所とも変え、.claude/skills/playwright-cli・playwright-trace も写し直す）。
   playwright:
     profiles: ['e2e']
     image: mcr.microsoft.com/playwright:v1.65.2-noble
