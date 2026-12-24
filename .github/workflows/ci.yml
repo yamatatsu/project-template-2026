@@ -92,6 +92,51 @@ jobs:
             echo "heavy=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # 品質ゲートそのものを弱めうる変更（既存テストの書き換え・基準画像の差し替え・CI や権限の設定・lint の設定）を
+  # PR 上で目立たせる。変えてよいかはマージする人が判断するので、このジョブは落とさない。
+  # テストや基準画像の追加は対象外にする（機能追加のたびに警告が出ると、警告が読まれなくなる）。
+  # ラベルや PR コメントにしないのは、GITHUB_TOKEN に書き込み権限を渡さないため。
+  guarded-paths:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # 追加（A）以外の変更。リネームは移動先のパスで判定する。
+          changed=$(git diff --name-status --find-renames "$BASE_SHA...$HEAD_SHA" \
+            | awk '$1 != "A" { print $NF }')
+          # どの変更でも対象になるもの（追加も含む）。
+          touched=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+
+          guarded=$(
+            {
+              echo "$changed" | grep -E '\.test\.(ts|tsx)$|^apps/e2e/tests/' || true
+              echo "$touched" | grep -E '^\.github/|^\.claude/settings\.json$|^\.claude/hooks/|^vite\.config\.ts$|^apps/frontend/steiger\.config\.mjs$' || true
+            } | sort -u
+          )
+
+          if [ -z "$guarded" ]; then
+            echo "保護対象の変更はない"
+            exit 0
+          fi
+
+          echo "$guarded" | while read -r path; do
+            echo "::warning file=${path},title=保護対象の変更::テスト・基準画像・CI / 権限 / lint の設定の変更。意図した変更か、PR 本文の申告と合わせて確認する。"
+          done
+          {
+            echo "## 保護対象の変更"
+            echo "テスト・基準画像・CI / 権限 / lint の設定を変えている。意図した変更かを、PR 本文の「テスト・基準画像・CI 設定の変更」と合わせて確認する。"
+            echo
+            echo "$guarded" | sed 's/^/- `/; s/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # 本物の backend・DB・OIDC mock に対する E2E とスクリーンショット比較（apps/e2e）。
   # ブラウザは docker-compose の playwright サービスで動くので、ランナーへのブラウザ取得は要らない。
   e2e:
