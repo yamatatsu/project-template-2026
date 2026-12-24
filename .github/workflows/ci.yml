@@ -99,7 +99,7 @@ jobs:
   # テストや基準画像の追加は対象外にする（機能追加のたびに警告が出ると、警告が読まれなくなる）。
   # ラベルや PR コメントにしないのは、GITHUB_TOKEN に書き込み権限を渡さないため。
   guarded-paths:
-    name: guarded-paths（失敗＝保護対象の変更あり。マージは可能）
+    name: 'guarded-paths: 保護対象の変更（失敗してもマージ可）'
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
