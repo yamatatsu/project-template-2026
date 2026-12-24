@@ -120,6 +120,7 @@ jobs:
         run: vp run e2e
 
       - name: Upload Playwright report
+        id: report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,6 +129,27 @@ jobs:
             apps/e2e/playwright-report/
             apps/e2e/test-results/
           retention-days: 7
+
+      # PR を開いた人が artifact を落とす前に、どの画面が変わったかを run のサマリーで分かるようにする。
+      # PR へのコメントにしないのは、GITHUB_TOKEN に書き込み権限を渡さずに済ませるため。
+      - name: Summarize E2E failure
+        if: failure()
+        env:
+          ARTIFACT_URL: ${{ steps.report.outputs.artifact-url }}
+        run: |
+          diffs=$(find apps/e2e/test-results -name '*-diff.png' 2>/dev/null \
+            | sed -E 's#.*/([^/]+)-diff\.png$#\1#' | sort -u)
+          {
+            echo "## E2E が失敗した"
+            if [ -n "$diffs" ]; then
+              echo "### スクリーンショットに差分が出た画面"
+              echo "$diffs" | sed 's/^/- /'
+              echo
+              echo "意図した変更なら \`vp run e2e:update-snapshots\` で基準画像を撮り直して PR に含める。意図しない変更なら原因を直す。"
+            fi
+            echo
+            echo "差分画像（expected / actual / diff）と Playwright のレポート: [playwright-report]($ARTIFACT_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ブランチ保護の必須チェックはこのジョブだけにする。条件付きでスキップされるジョブを必須にすると、
   # スキップされた PR が「未完了」のままマージできなくなるため、結果をここで集約する。
