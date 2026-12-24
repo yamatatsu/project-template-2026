@@ -31,6 +31,9 @@ export function DeleteTaskButton({ task, onDeleted }: DeleteTaskButtonProps) {
       return res.json();
     },
     onSuccess: async () => {
+      // 詳細画面から消したとき、詳細の query を残したまま invalidate すると消えた行を取り直して 404 になり、
+      // 既定の再試行が尽きるまで（数秒）この await が終わらず画面遷移が止まる。
+      queryClient.removeQueries({ queryKey: taskKeys.detail(task.id) });
       await queryClient.invalidateQueries({ queryKey: taskKeys.all });
       setOpen(false);
       onDeleted?.();
