@@ -8,7 +8,7 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 - 新しい worktree では `vp run local:env`（`.env` を作る）→ `vp run local:up` → `vp run e2e`。
   API と Vite が動いていなければ Playwright が起動する。
 - ブラウザは docker-compose の `playwright` サービス（profile `e2e`）の中で動く。`vp run e2e` が起動する。
-  ホストに Playwright のブラウザを入れても使わない（スクリーンショットが環境で変わるため）。
+  テストと基準画像はこのブラウザでだけ撮る（スクリーンショットが環境で変わるため）。
 - seed の日時は `global-setup.ts` が固定する。ブラウザのロケールとタイムゾーンは `playwright.config.ts` で固定している。
 - **実行の最初に `db:reset` と `db:seed` を流す**（`global-setup.ts`）。その worktree の DB は seed の状態に戻る。
 - ログイン状態は `tests/auth.setup.ts` が role ごとに作る。テストは `test.use({ storageState: storageStatePath(role) })`
@@ -27,3 +27,17 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
   （変更前後は PR の「Files changed」で画像として比べられる）。
 - package の script 名に `test` を使わない（ルートの `vp run test` は全パッケージの `test` を呼ぶので、Docker の要る
   E2E が単体テストに混ざる）。
+
+## 公式 skill（`playwright-cli` / `playwright-trace`）を使うとき
+
+`.claude/skills/` の 2 つは `playwright-core` 同梱の skill の写しで、書き換えない（版を上げるときは
+`node_modules/.pnpm/playwright-core@<版>/node_modules/playwright-core/lib/tools/skills/` から写し直す）。
+このリポジトリでは次のとおり読み替える。
+
+- コマンドは `apps/e2e` で `npx --no-install playwright cli …` / `npx --no-install playwright trace …` として呼ぶ。
+- **画面を探索して locator を拾う**には `playwright-cli` を使ってよい。ブラウザはホストの Chrome
+  （`open --browser chrome`）を使い、`.env` の `DEV_PORT` の URL を開く。ここで撮った画像を基準画像にしない。
+- **落ちたテストの調べ方**は、`test-results/` の trace（CI では artifact の `playwright-report`）を
+  `playwright-trace` で読む。`--debug=cli` での接続は、ブラウザがコンテナにあるため前提にしない。
+- 公式の「heal」（落ちたテストを実態に合わせて直す）は、**テストの誤りだと確かめられたときだけ**行う。
+  まず実装を疑い、テストを直したら PR の「テスト・基準画像・CI 設定の変更」に理由を書く。
