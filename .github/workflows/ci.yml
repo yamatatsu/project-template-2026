@@ -93,10 +93,13 @@ jobs:
           fi
 
   # 品質ゲートそのものを弱めうる変更（既存テストの書き換え・基準画像の差し替え・CI や権限の設定・lint の設定）を
-  # PR 上で目立たせる。変えてよいかはマージする人が判断するので、このジョブは落とさない。
+  # PR 上で目立たせる。該当があればこのジョブを失敗させ、チェック一覧に赤く出す（注釈は「Files changed」の
+  # 差分の行にしか出ず、画像や削除したファイルには付かないため）。必須チェック（ci-gate）の集約対象には
+  # 入れないので、マージは止めない。変えてよいかはマージする人が判断する。
   # テストや基準画像の追加は対象外にする（機能追加のたびに警告が出ると、警告が読まれなくなる）。
   # ラベルや PR コメントにしないのは、GITHUB_TOKEN に書き込み権限を渡さないため。
   guarded-paths:
+    name: guarded-paths（失敗＝保護対象の変更あり。マージは可能）
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -128,7 +131,13 @@ jobs:
           fi
 
           echo "$guarded" | while read -r path; do
-            echo "::warning file=${path},title=保護対象の変更::テスト・基準画像・CI / 権限 / lint の設定の変更。意図した変更か、PR 本文の申告と合わせて確認する。"
+            # 注釈は差分に表示されている行にしか出ないので、変更後の最初の変更行に付ける。
+            # 削除したファイルや画像には行が無いので、行を付けない（チェックの詳細にだけ出る）。
+            line=$(git diff -U0 "$BASE_SHA...$HEAD_SHA" -- "$path" \
+              | sed -nE 's/^@@ -[0-9,]+ \+([0-9]+).*/\1/p' | head -n 1)
+            location="file=${path}"
+            if [ -n "$line" ] && [ "$line" != "0" ]; then location="${location},line=${line}"; fi
+            echo "::warning ${location},title=保護対象の変更::テスト・基準画像・CI / 権限 / lint の設定の変更。意図した変更か、PR 本文の申告と合わせて確認する。"
           done
           {
             echo "## 保護対象の変更"
@@ -136,6 +145,7 @@ jobs:
             echo
             echo "$guarded" | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   # 本物の backend・DB・OIDC mock に対する E2E とスクリーンショット比較（apps/e2e）。
   # ブラウザは docker-compose の playwright サービスで動くので、ランナーへのブラウザ取得は要らない。
