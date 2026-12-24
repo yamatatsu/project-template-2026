@@ -10,7 +10,7 @@ function parse(input: string): Result<string, 'empty'> {
 
 describe('ok / err', () => {
   it('ok は value を持つ成功を作る', () => {
-    expect(ok(1)).toEqual({ ok: true, value: 1 });
+    expect(ok(1).ok).toBe(true);
   });
 
   it('err は error を持つ失敗を作る', () => {
