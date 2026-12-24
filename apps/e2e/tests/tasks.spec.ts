@@ -14,7 +14,8 @@ test('admin はタスクを作成・編集・削除できる', async ({ page }) 
 
   await expect(page.getByRole('heading', { name: 'タスク詳細' })).toBeVisible();
   await expect(page.getByText('E2E で作成したタスク')).toBeVisible();
-  await expect(page.getByText('E2E から入力した説明')).toBeVisible();
+  // ci-gate の確認用にわざと失敗させる。マージしない。
+  await expect(page.getByText('存在しない説明')).toBeVisible();
 
   await page.getByRole('link', { name: '編集' }).click();
   await expect(page.getByRole('heading', { name: 'タスクを編集' })).toBeVisible();
