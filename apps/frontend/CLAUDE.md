@@ -35,15 +35,17 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 
 pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。URL には `_app` / `_admin` は現れない。
 
-| URL                   | ファイル                                    | route id                          |
-| --------------------- | ------------------------------------------- | --------------------------------- |
-| `/`                   | `routes/_app.index.tsx`（`/tasks` へ転送）  | `/_app/`                          |
-| `/files`              | `routes/_app.files.tsx`（+ `.lazy.tsx`）    | `/_app/files`                     |
-| `/tasks`              | `routes/_app.tasks.index.tsx`               | `/_app/tasks/`                    |
-| `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`          | `/_app/_admin/tasks/new`          |
-| `/tasks/$taskId`      | `routes/_app.tasks.$taskId.index.tsx`       | `/_app/tasks/$taskId/`            |
-| `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx` | `/_app/_admin/tasks/$taskId/edit` |
-| `/users`              | `routes/_app._admin.users.tsx`              | `/_app/_admin/users`              |
+| URL                   | ファイル                                     | route id                          |
+| --------------------- | -------------------------------------------- | --------------------------------- |
+| `/`                   | `routes/_app.index.tsx`（`/tasks` へ転送）   | `/_app/`                          |
+| `/files`              | `routes/_app.files.tsx`（+ `.lazy.tsx`）     | `/_app/files`                     |
+| `/tasks`              | `routes/_app.tasks.index.tsx`                | `/_app/tasks/`                    |
+| `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`           | `/_app/_admin/tasks/new`          |
+| `/tasks/$taskId`      | `routes/_app.tasks.$taskId.index.tsx`        | `/_app/tasks/$taskId/`            |
+| `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx`  | `/_app/_admin/tasks/$taskId/edit` |
+| `/users`              | `routes/_app._admin.users.index.tsx`         | `/_app/_admin/users/`             |
+| `/users/$userId`      | `routes/_app._admin.users.$userId.index.tsx` | `/_app/_admin/users/$userId/`     |
+| `/users/$userId/edit` | `routes/_app._admin.users.$userId.edit.tsx`  | `/_app/_admin/users/$userId/edit` |
 
 **role ごとに別の画面を作らない。** 同じ対象は 1 つの画面にまとめ、書き込みの導線（作成・編集・削除）を `hasPermission(session, '<対象>:write')` で出し分ける（例: `/tasks`・`/files`）。画面ごと見せないものはサイドメニューの項目を落とし（`widgets/app-sidebar` が各項目の表示条件を宣言する）、到達性は上記 `_app._admin` で閉じる。実際の門番はサーバ側 RBAC の 403。
 

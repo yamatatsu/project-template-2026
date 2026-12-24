@@ -110,6 +110,8 @@ API（Hono on Node.js。本番は Lambda Web Functions）の作業ルール。�
   （`new Hono().get('/tasks', auth({ action: 'task:read' }), handler)`）。permissions に無ければ **403**
   （未認証 401 は合成点の `requireSession` の担当）。action を省略した `auth()` は role を解決するだけ
   （`/me` が使う）。
+- **ハンドラが業務ルールで 403 を返すときは body に `reason` を付ける**（権限不足の 403 と見分けるため。例:
+  自己降格の `self-demotion-forbidden`）。`authz.denied` は記録しない。
 - **action の追加・role の権限変更は `src/authorization.ts` の 2 定義だけを触る**（`actionValues` と
   role→permissions マップ。ここが単一定義源）。**RBAC をドメインに持ち込まない**。
 - **`new Hono<AppEnv>()` の型引数は書かない**（Env は推論に任せる）。明示すると auth 付け忘れでも
@@ -130,6 +132,7 @@ API（Hono on Node.js。本番は Lambda Web Functions）の作業ルール。�
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                                      |
 | `src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                                      |
+| `src/routes/users.$userId.put.ts`       | `user.role_changed`（role が実際に変わったときだけ）                                                  |
 | `src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted` / `file.url_issued` |
 
 **記録しないもの**（要求が変わるまで増やさない）: 読み取り（`GET`）・404 / 409・Cookie が無い 401・

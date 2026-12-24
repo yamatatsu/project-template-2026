@@ -17,6 +17,10 @@ test.describe('member', () => {
     await page.goto('/tasks/new');
     await expect(page).toHaveURL(/\/tasks$/);
     await expect(page.getByRole('heading', { name: 'タスク', exact: true })).toBeVisible();
+
+    await page.goto('/users');
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(page.getByRole('heading', { name: 'タスク', exact: true })).toBeVisible();
   });
 
   test('タスクは一覧も詳細も閲覧だけできる', async ({ page }) => {

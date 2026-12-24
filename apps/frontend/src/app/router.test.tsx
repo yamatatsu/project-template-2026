@@ -2,7 +2,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { makeTaskList, rpcResponse } from '@/__tests__/fixtures';
+import { makeTaskList, makeUserList, rpcResponse } from '@/__tests__/fixtures';
 
 import { routeTree } from './router';
 
@@ -12,10 +12,17 @@ const { session } = vi.hoisted(() => ({
   session: { permissions: [] as string[] },
 }));
 
-const ADMIN_PERMISSIONS = ['task:read', 'task:write', 'file:read', 'file:write'];
+const ADMIN_PERMISSIONS = [
+  'task:read',
+  'task:write',
+  'file:read',
+  'file:write',
+  'user:read',
+  'user:write',
+];
 const MEMBER_PERMISSIONS = ['task:read', 'file:read'];
 
-// タスク一覧の中身は本テストの関心外なので空配列で十分。
+// 一覧の中身は本テストの関心外なので空配列で十分。
 vi.mock('@/shared/api', () => ({
   client: {
     me: {
@@ -32,6 +39,10 @@ vi.mock('@/shared/api', () => ({
     tasks: Object.assign(
       { $get: () => Promise.resolve(rpcResponse(makeTaskList([]))), $post: vi.fn() },
       { ':id': { $get: vi.fn(), $put: vi.fn(), $delete: vi.fn() } },
+    ),
+    users: Object.assign(
+      { $get: () => Promise.resolve(rpcResponse(makeUserList([]))) },
+      { ':id': { $get: vi.fn(), $put: vi.fn() } },
     ),
   },
 }));

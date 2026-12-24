@@ -63,8 +63,9 @@ async function upsertUsers(): Promise<[{ id: string }, { id: string }]> {
       userSub: ADMIN_SUB,
       role: 'admin',
       version: 1,
-      createdAt: now,
-      updatedAt: now,
+      // 一覧は作成日時の降順なので、同じ値だと並びが実行ごとに変わる。1 分ずらして順序を決める。
+      createdAt: new Date(now.getTime() - 60 * 1000),
+      updatedAt: new Date(now.getTime() - 60 * 1000),
     },
   ];
   await db.insert(usersTable).values(rows).onConflictDoNothing();
