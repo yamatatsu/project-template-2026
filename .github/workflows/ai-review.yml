@@ -17,27 +17,60 @@ on:
 
 permissions: {}
 
-# 同じ PR のレビューは新しい方だけ残す。`/review` 以外のコメント（ジョブは if で skip される）は run ごとに
-# 別のグループにして、実行中のレビューを取り消さないようにする。
-concurrency:
-  group: >-
-    ai-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{
-    (github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '/review')) && github.run_id || 'review' }}
-  cancel-in-progress: true
-
 jobs:
-  review:
+  # レビューするかを決める。コメントは PR 以外や `/review` 以外のものが大半なので、ここで安く落とす。
+  gate:
     if: >-
-      (
-        github.event_name == 'pull_request' &&
-        !github.event.pull_request.draft &&
-        github.event.pull_request.head.repo.full_name == github.repository
-      ) || (
-        github.event_name == 'issue_comment' &&
-        github.event.issue.pull_request &&
-        startsWith(github.event.comment.body, '/review') &&
-        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-      )
+      github.event_name == 'pull_request' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          run=true
+          if [ "$EVENT" = "issue_comment" ]; then
+            # `/review` の後ろは空白か改行だけを認める（`/reviewer` などを拾わない）。
+            # GitHub のコメントは改行が CRLF のことがあるので、CR を落としてから比べる。
+            first_line=$(printf '%s\n' "$COMMENT_BODY" | tr -d '\r' | head -n 1)
+            case "$first_line" in
+              "/review" | "/review "*) ;;
+              *) run=false ;;
+            esac
+            # 公開リポジトリでは誰でもコメントできるので、書き込み権限のある人の依頼だけを受ける。
+            case "$AUTHOR_ASSOCIATION" in
+              OWNER | MEMBER | COLLABORATOR) ;;
+              *) run=false ;;
+            esac
+          fi
+          # fork の PR には secret を持つジョブでコードを読ませない。draft は自動では回さない（コメントの依頼なら回す）。
+          pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER" -q '[.head.repo.full_name, .draft] | @tsv')
+          head_repo=$(printf '%s' "$pr" | cut -f1)
+          draft=$(printf '%s' "$pr" | cut -f2)
+          if [ "$head_repo" != "$REPO" ]; then run=false; fi
+          if [ "$EVENT" = "pull_request" ] && [ "$draft" = "true" ]; then run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "レビューする: $run"
+
+  review:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    # 同じ PR のレビューは新しい方だけ残す。gate を通った run だけがこのグループに入るので、関係のない
+    # コメントや権限のない人の依頼で、実行中のレビューが取り消されることはない。
+    concurrency:
+      group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # コメントを書くためだけに、このジョブにだけ書き込みを渡す。
