@@ -13,8 +13,12 @@ on:
 
 permissions: {}
 
+# 同じ PR のレビューは新しい方だけ残す。ただし `ai-review` 以外のラベルの付与（ジョブは if で skip される）は
+# run ごとに別のグループにして、実行中のレビューを取り消さないようにする。
 concurrency:
-  group: ai-review-${{ github.event.pull_request.number }}
+  group: >-
+    ai-review-${{ github.event.pull_request.number }}-${{
+    (github.event.action == 'labeled' && github.event.label.name != 'ai-review') && github.run_id || 'review' }}
   cancel-in-progress: true
 
 jobs:
