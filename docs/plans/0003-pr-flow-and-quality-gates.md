@@ -84,17 +84,21 @@
 
 ### ステップ 4: E2E の土台をローカルで動かす
 
-- Playwright を入れるワークスペースパッケージを決める（ツールはパッケージ内に閉じる方針。
-  置き場所と名前はこのステップで決め、必要なら ADR に残す）。
-- docker-compose の基盤（`vp run local:up`）と backend / frontend を起動した状態に対して、Playwright を
-  実行できるようにする。ルートからは `vp run e2e` のような委譲スクリプトで呼ぶ。
-- テスト用のデータを毎回同じ状態に用意する手段を決める（既存の `db:seed` を使えるか、E2E 専用が要るか）。
-- oidc-server-mock でログインする手順をテストのフィクスチャにする。
-- 主要な動線を少数だけ書く。候補: ログイン、タスクの作成〜編集〜削除、権限による画面の出し分け、
-  ファイルのアップロード、楽観ロックの競合。どこまで入れるかは実装しながら決める。
+方針は [ADR 0015](../adr/0015-worktree-local-env-and-e2e-db-reset.md)（ローカル環境は worktree ごとに
+1 組持ち、E2E はその DB を作り直してから流す）。
+
+- worktree ごとに空いているポートを選んで `.env` を作る `vp run local:env` を足す。
+- DB を作り直す `vp run db:reset` を `@icasu/db` に足す（ローカルの Postgres のときだけ動く）。
+- Playwright は `apps/e2e`（`@icasu/e2e`）に置き、ルートからは `vp run e2e` で呼ぶ。
+  - 実行の最初に `db:reset` と `db:seed` を流す。
+  - backend と Vite は、その worktree の `.env` のポートで起動する。動いていればそれを使う。
+  - oidc-server-mock の画面からログインし、role ごとのログイン状態を保存して使い回す。
+- 最初に書く動線: タスクの作成〜編集〜削除（admin）、権限によるメニューと画面の出し分け（admin / member）。
+  ファイルのアップロードと楽観ロックの競合は、続けて足す。
 - ロケーターは role / label を優先する（既存の RTL テストと同じ方針）。
 
-受け入れ条件: クリーンな状態から 1 コマンドの手順で E2E がローカルで通り、2 回続けて流しても結果が変わらない。
+受け入れ条件: 新しい worktree で `vp run local:env` → `vp run local:up` → `vp run e2e:install`（初回のみ）
+→ `vp run e2e` の手順で E2E が通り、2 回続けて流しても結果が変わらない。
 
 ### ステップ 5: E2E を CI で回す
 

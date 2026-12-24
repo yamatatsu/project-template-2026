@@ -120,8 +120,12 @@ drizzle 標準の `drizzle-orm/node-postgres/migrator` は (1) ファイル全�
 | マイグレーション生成             | `vp run db:generate` |
 | マイグレーション適用（ローカル） | `vp run db:migrate`  |
 | 動作確認用データ投入（ローカル） | `vp run db:seed`     |
+| DB の作り直し（ローカル）        | `vp run db:reset`    |
 | 型チェック                       | `vp check`           |
 
 `db:seed`（`src/seed.ts`）はローカル動作確認用のデータ投入。member / admin の 2 ユーザー
 （oidc-server-mock の `member-user` / `admin-user` に対応）とタスクを冪等に入れる。`DATABASE_URL`
 に対してのみ実行し、`DSQL_ENDPOINT` が設定されていれば本番誤投入を避けるため拒否する。
+
+`db:reset`（`src/reset.ts`）は `public` スキーマごと消してマイグレーションを当て直す（E2E の前処理）。
+`DATABASE_URL` がローカル（`localhost` / `127.0.0.1`）を指すときだけ実行する。
