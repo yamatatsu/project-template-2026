@@ -1,0 +1,59 @@
+import { expect, type Page, test } from '@playwright/test';
+
+import { storageStatePath } from './roles.ts';
+
+// 主要な画面の見た目の回帰を、基準画像（tests/__screenshots__/）との比較で検出する。
+// 画面は seed の状態（global-setup で日時を固定）を前提にする。
+
+const viewports = {
+  desktop: { width: 1280, height: 800 },
+  mobile: { width: 390, height: 844 },
+} as const;
+
+test.use({ storageState: storageStatePath('admin') });
+
+for (const [device, viewport] of Object.entries(viewports)) {
+  test.describe(device, () => {
+    test.use({ viewport });
+
+    test('トップ（タスク一覧）', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'タスク一覧' })).toBeVisible();
+      await expectScreen(page, `home-${device}`);
+    });
+
+    test('タスク管理', async ({ page }) => {
+      await page.goto('/tasks');
+      await expect(
+        page.getByRole('link', { name: 'サンプルタスク #1', exact: true }),
+      ).toBeVisible();
+      await expectScreen(page, `tasks-${device}`);
+    });
+
+    test('タスク詳細', async ({ page }) => {
+      await page.goto('/tasks');
+      await page.getByRole('link', { name: 'サンプルタスク #2', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'タスク詳細' })).toBeVisible();
+      await expectScreen(page, `task-detail-${device}`);
+    });
+
+    test('タスク作成フォーム', async ({ page }) => {
+      await page.goto('/tasks/new');
+      await expect(page.getByRole('heading', { name: 'タスクを作成' })).toBeVisible();
+      await expectScreen(page, `task-new-${device}`);
+    });
+
+    test('ファイル', async ({ page }) => {
+      await page.goto('/files');
+      await expect(page.getByRole('heading', { name: 'ファイル' })).toBeVisible();
+      await expectScreen(page, `files-${device}`);
+    });
+  });
+}
+
+async function expectScreen(page: Page, name: string): Promise<void> {
+  // 読み込み中の表示やフォントの差し替えが残った状態で撮らない。
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
+}

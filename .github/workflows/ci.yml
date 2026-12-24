@@ -92,7 +92,8 @@ jobs:
             echo "heavy=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # 本物の backend・DB・OIDC mock に対する E2E（apps/e2e）。
+  # 本物の backend・DB・OIDC mock に対する E2E とスクリーンショット比較（apps/e2e）。
+  # ブラウザは docker-compose の playwright サービスで動くので、ランナーへのブラウザ取得は要らない。
   e2e:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
@@ -114,9 +115,6 @@ jobs:
 
       - name: Start local stack
         run: vp run local:up
-
-      - name: Install browser
-        run: vp exec --filter @icasu/e2e playwright install --with-deps chromium
 
       - name: E2E
         run: vp run e2e

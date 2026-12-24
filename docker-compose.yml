@@ -145,6 +145,35 @@ services:
     volumes:
       - ./docker/oidc-server-mock/users.json:/config/users.json:ro
 
+  # playwright — E2E のブラウザだけをコンテナで動かす（テストランナーはホストで動く）。ローカル（macOS）と
+  # CI（Linux）で同じブラウザ・同じフォントで描画させ、スクリーンショットの比較を成り立たせるため。
+  # ブラウザからホストの localhost（Vite・API・OIDC mock・Garage）へは Playwright の exposeNetwork で届く。
+  # E2E のときだけ要るので profile で分ける（`vp run e2e` が起動する。`local:up` では起動しない）。
+  #
+  # サーバ本体はコンテナ内で npm から取らず、lockfile で固定済みの playwright-core をマウントして動かす
+  # （registry のプロキシと minimumReleaseAge を迂回しないため）。イメージのタグとマウント元の版は
+  # @playwright/test の版と揃える（上げるときは 3 箇所とも変える）。
+  playwright:
+    profiles: ['e2e']
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    init: true
+    command: ['node', '/pw/cli.js', 'run-server', '--port', '3000', '--host', '0.0.0.0']
+    ports:
+      - '${PLAYWRIGHT_PORT:-3333}:3000'
+    volumes:
+      - ./node_modules/.pnpm/playwright-core@1.65.2/node_modules/playwright-core:/pw:ro
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('net').connect(3000).on('connect', () => process.exit(0)).on('error', () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
 volumes:
   db_data:
   garage_meta:

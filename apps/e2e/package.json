@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "playwright test",
-    "e2e:ui": "playwright test --ui",
-    "e2e:install": "playwright install chromium"
+    "e2e": "vp run e2e:browser && playwright test",
+    "e2e:update-snapshots": "vp run e2e:browser && playwright test --update-snapshots",
+    "e2e:browser": "docker compose --profile e2e up -d --wait playwright"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2"
