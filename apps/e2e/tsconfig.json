@@ -1,6 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // page.evaluate に渡す関数はブラウザで動くので DOM の型も要る。
+    "lib": ["ESNext", "DOM"],
     "types": ["node"]
   },
   "include": ["*.ts", "tests/**/*.ts"]

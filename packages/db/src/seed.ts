@@ -19,6 +19,10 @@ import {
 
 const TASK_COUNT = 101;
 
+// 基準時刻。既定は実行時の現在時刻（期限が「今日」を起点に散らばるようにするため）。E2E のスクリーンショット
+// 比較のように毎回同じ画面が要るときは SEED_BASE_TIME（ISO 8601）で固定する。
+const baseTime = resolveBaseTime(process.env.SEED_BASE_TIME);
+
 // oidc-server-mock の user_sub（docker/oidc-server-mock/users.json）。ログイン時の突き合わせキー。
 const MEMBER_SUB = 'member-user';
 const ADMIN_SUB = 'admin-user';
@@ -44,7 +48,7 @@ async function seed(): Promise<void> {
  * onConflictDoNothing で吸収し、勝った行を読み直して収束させる（addUser と同じ考え方）。
  */
 async function upsertUsers(): Promise<[{ id: string }, { id: string }]> {
-  const now = new Date();
+  const now = baseTime;
   const rows: NewUser[] = [
     {
       id: randomUUID(),
@@ -96,8 +100,9 @@ function cycle<T>(values: readonly T[], index: number): T {
  * 乱数は使わず index から決定的に作る（再実行で内容が変わらないようにするため）。
  */
 function buildTasks(creatorIds: string[]): NewTask[] {
-  const now = new Date();
+  const now = baseTime;
   const dayMs = 24 * 60 * 60 * 1000;
+  const minuteMs = 60 * 1000;
 
   return Array.from({ length: TASK_COUNT }, (_unused, index): NewTask => {
     const number = index + 1;
@@ -114,10 +119,20 @@ function buildTasks(creatorIds: string[]): NewTask[] {
       dueDate: index % 4 === 0 ? null : new Date(now.getTime() + (index - 20) * dayMs),
       createdBy: cycle(creatorIds, index),
       version: 1,
-      createdAt: now,
-      updatedAt: now,
+      // 一覧は作成日時の降順なので、全件同じ値だと並びが実行ごとに変わる。1 分ずつずらして順序を決める。
+      createdAt: new Date(now.getTime() - index * minuteMs),
+      updatedAt: new Date(now.getTime() - index * minuteMs),
     };
   });
+}
+
+function resolveBaseTime(value: string | undefined): Date {
+  if (value === undefined || value === '') return new Date();
+  const time = new Date(value);
+  // seed は手で流す準備スクリプトなので、指定ミスは throw で止めてよい（黙って現在時刻にしない）。
+  if (Number.isNaN(time.getTime()))
+    throw new Error(`SEED_BASE_TIME が日時として読めません: ${value}`);
+  return time;
 }
 
 await seed();

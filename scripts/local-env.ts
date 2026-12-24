@@ -11,7 +11,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
-const PORT_KEYS = ['DB_PORT', 'PORT', 'DEV_PORT', 'DYNAMODB_PORT', 'OIDC_PORT', 'S3_PORT'] as const;
+const PORT_KEYS = [
+  'DB_PORT',
+  'PORT',
+  'DEV_PORT',
+  'DYNAMODB_PORT',
+  'OIDC_PORT',
+  'S3_PORT',
+  'PLAYWRIGHT_PORT',
+] as const;
 type PortKey = (typeof PORT_KEYS)[number];
 type Ports = Record<PortKey, number>;
 
@@ -123,6 +131,7 @@ function buildPorts(valueOf: (key: PortKey) => number): Ports {
     DYNAMODB_PORT: valueOf('DYNAMODB_PORT'),
     OIDC_PORT: valueOf('OIDC_PORT'),
     S3_PORT: valueOf('S3_PORT'),
+    PLAYWRIGHT_PORT: valueOf('PLAYWRIGHT_PORT'),
   };
 }
 

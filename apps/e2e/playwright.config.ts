@@ -13,11 +13,15 @@ try {
 
 const apiPort = process.env.PORT ?? '3001';
 const appPort = process.env.DEV_PORT ?? '5001';
+const browserPort = process.env.PLAYWRIGHT_PORT ?? '3333';
 const baseURL = `http://localhost:${appPort}`;
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: './tests',
+  // 既定のパスはテストランナーの OS 名を含み、macOS と CI（Linux）で別の基準画像になってしまう。
+  // 描画はどちらもコンテナ内の同じブラウザなので、OS 名を外して 1 枚にする。
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
   globalSetup: './global-setup.ts',
   // 全テストが 1 つの DB を共有し、DB の初期化は実行の最初の 1 回だけなので、並列にはしない。
   workers: 1,
@@ -27,6 +31,15 @@ export default defineConfig({
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
+    // ブラウザは docker-compose の playwright サービスで動かす（理由は docker-compose.yml）。
+    // <loopback> でホストの localhost をブラウザに見せ、アプリ・OIDC mock・Garage に届かせる。
+    connectOptions: {
+      wsEndpoint: `ws://127.0.0.1:${browserPort}/`,
+      exposeNetwork: '<loopback>',
+    },
+    // 日時の表示とフォントの選ばれ方をマシンによらず揃える。
+    locale: 'ja-JP',
+    timezoneId: 'Asia/Tokyo',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

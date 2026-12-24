@@ -175,31 +175,31 @@ CloudFront の OAC で署名されたリクエストしか受け付けず、利�
 
 ## スクリプト（リポジトリルートから実行）
 
-| コマンド              | 説明                                                               |
-| --------------------- | ------------------------------------------------------------------ |
-| `vp run dev`          | 両アプリを起動                                                     |
-| `vp run dev:backend`  | バックエンドのみ                                                   |
-| `vp run dev:frontend` | フロントエンドのみ                                                 |
-| `vp run build`        | 両アプリをビルド                                                   |
-| `vp run test`         | 全テストを実行（Docker 不要 — backend は PGlite で実行）           |
-| `vp check`            | format + lint + 型チェック（CI で使用）                            |
-| `vp check --fix`      | format + lint の自動修正                                           |
-| `vp run steiger`      | フロントの FSD アーキテクチャ検査                                  |
-| `vp run e2e`          | E2E（Playwright）。先に `local:up` が要る。DB を作り直してから流す |
-| `vp run e2e:install`  | E2E 用のブラウザ（Chromium）を取得（初回のみ）                     |
-| `vp run local:env`    | この worktree 用の `.env` を空いているポートで作る                 |
-| `vp run local:up`     | ローカル基盤の起動（DB + DynamoDB + OIDC mock）                    |
-| `vp run db:up`        | DB コンテナのみ起動                                                |
-| `vp run db:down`      | ローカル基盤の停止                                                 |
-| `vp run db:generate`  | スキーマ変更から drizzle マイグレーションを生成                    |
-| `vp run db:migrate`   | マイグレーションをローカル Postgres に適用                         |
-| `vp run db:seed`      | 動作確認用データを投入（member/admin + タスク 101 件）             |
-| `vp run db:reset`     | ローカル DB をスキーマごと作り直してマイグレーションを当て直す     |
-| `vp run db:push`      | スキーマを直接反映（マイグレーション無し。開発用）                 |
-| `vp run db:studio`    | drizzle studio を起動                                              |
-| `vp run cdk:synth`    | CDK スタックを synth                                               |
-| `vp run cdk:diff`     | CDK スタックの差分を表示                                           |
-| `vp run cdk:deploy`   | CDK スタックをデプロイ                                             |
+| コマンド                      | 説明                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `vp run dev`                  | 両アプリを起動                                                                              |
+| `vp run dev:backend`          | バックエンドのみ                                                                            |
+| `vp run dev:frontend`         | フロントエンドのみ                                                                          |
+| `vp run build`                | 両アプリをビルド                                                                            |
+| `vp run test`                 | 全テストを実行（Docker 不要 — backend は PGlite で実行）                                    |
+| `vp check`                    | format + lint + 型チェック（CI で使用）                                                     |
+| `vp check --fix`              | format + lint の自動修正                                                                    |
+| `vp run steiger`              | フロントの FSD アーキテクチャ検査                                                           |
+| `vp run e2e`                  | E2E とスクリーンショット比較（Playwright）。先に `local:up` が要る。DB を作り直してから流す |
+| `vp run e2e:update-snapshots` | 見た目を意図して変えたときに、スクリーンショットの基準画像を撮り直す                        |
+| `vp run local:env`            | この worktree 用の `.env` を空いているポートで作る                                          |
+| `vp run local:up`             | ローカル基盤の起動（DB + DynamoDB + OIDC mock）                                             |
+| `vp run db:up`                | DB コンテナのみ起動                                                                         |
+| `vp run db:down`              | ローカル基盤の停止                                                                          |
+| `vp run db:generate`          | スキーマ変更から drizzle マイグレーションを生成                                             |
+| `vp run db:migrate`           | マイグレーションをローカル Postgres に適用                                                  |
+| `vp run db:seed`              | 動作確認用データを投入（member/admin + タスク 101 件）                                      |
+| `vp run db:reset`             | ローカル DB をスキーマごと作り直してマイグレーションを当て直す                              |
+| `vp run db:push`              | スキーマを直接反映（マイグレーション無し。開発用）                                          |
+| `vp run db:studio`            | drizzle studio を起動                                                                       |
+| `vp run cdk:synth`            | CDK スタックを synth                                                                        |
+| `vp run cdk:diff`             | CDK スタックの差分を表示                                                                    |
+| `vp run cdk:deploy`           | CDK スタックをデプロイ                                                                      |
 
 `vp test` / `vp dev` / `vp build` は組み込みコマンドで、カレントパッケージに対して直接走る（ルートの
 script を呼ぶなら `vp run`）。
