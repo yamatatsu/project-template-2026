@@ -123,8 +123,12 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 
 ## コミットの方針
 
-作業は原則 `main` ブランチに直接コミットする（トピックブランチや PR は基本使わない）。
-pre-commit / commit-msg フックが落ちたら、**バイパスせず原因を直して再コミットする**。
+`main` への変更はすべて PR 経由で入れる（根拠は [ADR 0014](docs/adr/0014-pr-based-flow-and-quality-gates.md)）。
+
+- 作業は `main` から切ったブランチで行う。ブランチ名は `<type>/<内容>`（type はコミットメッセージの
+  type と同じ。例: `feat/task-search`）。
+- エージェントは PR を作るまでを担当する。**PR はマージせず**、マージは人に任せる。
+- pre-commit / commit-msg フックが落ちたら、**バイパスせず原因を直して再コミットする**。
 
 ## ツール導入の方針
 

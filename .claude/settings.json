@@ -3,6 +3,9 @@
     "skill-creator@claude-plugins-official": true
   },
   "enabledMcpjsonServers": ["aws-knowledge-mcp-server", "aws-iac-mcp-server"],
+  "permissions": {
+    "deny": ["Bash(gh pr merge:*)"]
+  },
   "hooks": {
     "PreToolUse": [
       {
