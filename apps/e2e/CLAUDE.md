@@ -23,6 +23,7 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
   考え直す。
 - 見た目は `tests/visual.spec.ts` が基準画像（`tests/__screenshots__/`）と比べる。画面を足すときはここに足す。
 - **基準画像は、見た目を意図して変えたときだけ `vp run e2e:update-snapshots` で更新する。** E2E が落ちたからと
-  いって基準画像を更新して通さない。更新したら PR で、どの画像をなぜ変えたかを書く。
+  いって基準画像を更新して通さない。更新したら PR テンプレートの「見た目の変更」に、どの画像をなぜ変えたかを書く
+  （変更前後は PR の「Files changed」で画像として比べられる）。
 - package の script 名に `test` を使わない（ルートの `vp run test` は全パッケージの `test` を呼ぶので、Docker の要る
   E2E が単体テストに混ざる）。

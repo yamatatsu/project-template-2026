@@ -11,6 +11,8 @@ const viewports = {
 } as const;
 
 test.use({ storageState: storageStatePath('admin') });
+// 描画は決定的なので、差分は再試行しても消えない。CI の再試行で実行時間を倍にしない。
+test.describe.configure({ retries: 0 });
 
 for (const [device, viewport] of Object.entries(viewports)) {
   test.describe(device, () => {
