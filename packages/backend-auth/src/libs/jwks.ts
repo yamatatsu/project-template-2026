@@ -10,6 +10,14 @@ export interface IdTokenVerifier {
   verifyIdToken(idToken: string, expectedNonce: string): Promise<JWTPayload>;
 }
 
+/**
+ * 時刻クレーム（nbf / iat / exp）の検証で許すプロバイダとの時計のずれ。プロバイダは発行時刻を
+ * nbf に入れるため、プロバイダの時計がわずかでも進んでいると、発行直後のトークンが「まだ有効でない」と
+ * 拒否される（ローカルではコンテナとホストの時計のずれで実際に起きる）。id_token はコールバックで
+ * 1 度だけ検証するので、数秒の幅で有効期間が延びても影響は無い。
+ */
+const CLOCK_TOLERANCE_SECONDS = 5;
+
 /** id_token の verifier を組み立てる。プロバイダのリモート JWKS はキャッシュする。 */
 export function createIdTokenVerifier(cfg: AuthConfig['oidc']): IdTokenVerifier {
   const jwks = createRemoteJWKSet(new URL(cfg.jwksUrl));
@@ -19,6 +27,7 @@ export function createIdTokenVerifier(cfg: AuthConfig['oidc']): IdTokenVerifier 
       const { payload } = await jwtVerify(idToken, jwks, {
         issuer: cfg.issuer,
         audience: cfg.clientId,
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
       });
       if (payload.nonce !== expectedNonce) {
         throw new Error('id_token nonce mismatch');
