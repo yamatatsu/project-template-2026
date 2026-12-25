@@ -94,7 +94,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
           mkdir -p .ai-review
-          gh pr diff "$PR_NUMBER" -R "$REPO" > "$RUNNER_TEMP/pr.diff"
+          base=$(gh pr view "$PR_NUMBER" -R "$REPO" --json baseRefName --jq .baseRefName)
+          # `gh pr diff` は 300 ファイルを超える PR で失敗するので、手元の git で作る。
+          git -c core.quotePath=false diff "origin/$base...HEAD" > "$RUNNER_TEMP/pr.diff"
           LC_ALL=C awk -v max=40000 '
             function flush_file() {
               if (path == "") return
