@@ -6,7 +6,7 @@ import { AppSidebar } from '@/widgets/app-sidebar';
 
 // 全認証ユーザー共通のレイアウトシェル（サイドナビ + ヘッダー）。pathless レイアウトなので URL には
 // `_app` が出ない。認証はルートルートの AuthGuard が済ませているので、ここに role のゲートは置かない
-// —— admin と member の機能差はサイドメニューの項目の有無と、内側の _app._admin だけに現れる。
+// （admin 限定の画面は内側の _app._admin が閉じる）。
 export const Route = createFileRoute('/_app')({
   component: AppShell,
 });

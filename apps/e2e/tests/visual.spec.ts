@@ -18,13 +18,7 @@ for (const [device, viewport] of Object.entries(viewports)) {
   test.describe(device, () => {
     test.use({ viewport });
 
-    test('トップ（タスク一覧）', async ({ page }) => {
-      await page.goto('/');
-      await expect(page.getByRole('heading', { name: 'タスク一覧' })).toBeVisible();
-      await expectScreen(page, `home-${device}`);
-    });
-
-    test('タスク管理', async ({ page }) => {
+    test('タスク一覧', async ({ page }) => {
       await page.goto('/tasks');
       await expect(
         page.getByRole('link', { name: 'サンプルタスク #1', exact: true }),
@@ -76,6 +70,24 @@ for (const [device, viewport] of Object.entries(viewports)) {
     });
   });
 }
+
+test.describe('member', () => {
+  test.use({ storageState: storageStatePath('member') });
+
+  for (const [device, viewport] of Object.entries(viewports)) {
+    test.describe(device, () => {
+      test.use({ viewport });
+
+      test('タスク一覧（閲覧のみ）', async ({ page }) => {
+        await page.goto('/tasks');
+        await expect(
+          page.getByRole('link', { name: 'サンプルタスク #1', exact: true }),
+        ).toBeVisible();
+        await expectScreen(page, `tasks-readonly-${device}`);
+      });
+    });
+  }
+});
 
 async function expectScreen(page: Page, name: string): Promise<void> {
   // 読み込み中の表示やフォントの差し替えが残った状態で撮らない。

@@ -37,17 +37,17 @@ pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` �
 
 | URL                   | ファイル                                     | route id                          |
 | --------------------- | -------------------------------------------- | --------------------------------- |
-| `/`                   | `routes/_app.index.tsx`                      | `/_app/`                          |
+| `/`                   | `routes/_app.index.tsx`（`/tasks` へ転送）   | `/_app/`                          |
 | `/files`              | `routes/_app.files.tsx`（+ `.lazy.tsx`）     | `/_app/files`                     |
-| `/tasks`              | `routes/_app._admin.tasks.index.tsx`         | `/_app/_admin/tasks/`             |
+| `/tasks`              | `routes/_app.tasks.index.tsx`                | `/_app/tasks/`                    |
 | `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`           | `/_app/_admin/tasks/new`          |
-| `/tasks/$taskId`      | `routes/_app._admin.tasks.$taskId.index.tsx` | `/_app/_admin/tasks/$taskId/`     |
+| `/tasks/$taskId`      | `routes/_app.tasks.$taskId.index.tsx`        | `/_app/tasks/$taskId/`            |
 | `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx`  | `/_app/_admin/tasks/$taskId/edit` |
 | `/users`              | `routes/_app._admin.users.index.tsx`         | `/_app/_admin/users/`             |
 | `/users/$userId`      | `routes/_app._admin.users.$userId.index.tsx` | `/_app/_admin/users/$userId/`     |
 | `/users/$userId/edit` | `routes/_app._admin.users.$userId.edit.tsx`  | `/_app/_admin/users/$userId/edit` |
 
-**admin と member の機能差は画面の作り分けではなくサイドメニューの項目の有無で表す**（`widgets/app-sidebar` が各項目の表示条件を permission で宣言する）。到達性の制御は上記 `_app._admin`、実際の門番はサーバ側 RBAC の 403。
+**role ごとに別の画面を作らない。** 同じ対象は 1 つの画面にまとめ、書き込みの導線（作成・編集・削除）を `hasPermission(session, '<対象>:write')` で出し分ける（例: `/tasks`・`/files`）。画面ごと見せないものはサイドメニューの項目を落とし（`widgets/app-sidebar` が各項目の表示条件を宣言する）、到達性は上記 `_app._admin` で閉じる。実際の門番はサーバ側 RBAC の 403。
 
 **ルート追加の手順**: ① `app/routes/` に薄いルートファイルを足す → ② 画面実体は `@/pages/*` に作り public API を import → ③ `vp run dev`（または `vp run build`）で `routeTree.gen.ts` が再生成される。
 
@@ -58,8 +58,8 @@ pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` �
 値を prop で注入する。
 
 ```tsx
-// app/routes/_app._admin.tasks.$taskId.index.tsx（app 層 — ここだけが path を知る）
-export const Route = createFileRoute('/_app/_admin/tasks/$taskId/')({ component: RouteComponent });
+// app/routes/_app.tasks.$taskId.index.tsx（app 層 — ここだけが path を知る）
+export const Route = createFileRoute('/_app/tasks/$taskId/')({ component: RouteComponent });
 
 function RouteComponent() {
   const { taskId } = Route.useParams();

@@ -1,7 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import { HomePage } from '@/pages/home';
-
+// トップは専用の画面を持たず、全ユーザーが見られるタスク一覧へ送る。ログイン後の既定の戻り先と
+// AdminGuard の送り返し先が `/` なので、入口の URL としては残す。
 export const Route = createFileRoute('/_app/')({
-  component: HomePage,
+  beforeLoad: () => redirect({ to: '/tasks', replace: true, throw: true }),
 });
