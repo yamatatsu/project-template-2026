@@ -19,7 +19,7 @@ session Cookie は `SameSite=Strict`。一見「IdP からの `/auth/callback` �
 同一オリジンの SPA→API（API 呼び出し・ログアウト遷移）だけ。だから Strict がログインフローを
 妨げない。「Lax に緩めないと動かない」という誤解で緩めないこと。`libs/cookie.ts` の doc コメント参照。
 
-逆に、ログイン中だけの Cookie（`<COOKIE_NAME>-login`）は `/auth/login` で発行して callback で読むので、
+逆に、ログイン中だけの Cookie（`<COOKIE_NAME>-login-<state>`）は `/auth/login` で発行して callback で読むので、
 **Strict にするとログインできなくなる**。こちらは `Lax` のまま保つ。
 
 ## 3. DynamoDB Local は TTL で失効させない → 読み取り時にも ttl チェック
@@ -78,8 +78,9 @@ returnTo の扱いを変えるときはこのテストを壊さない。
   再利用不可（リプレイ対策）。Get→Delete の 2 コマンドに分けると並行 callback が同じ
   state を両方通過できてしまう（削除できた側だけが中身を得る、でアトミックにする）。未知/消費済み
   state の callback は 400。
-- `loginBinding`: state をサーバに保存して引けるだけでは CSRF 対策にならない。`/auth/login` で
-  ブラウザに持たせた Cookie と一致しない callback は 400（ログイン CSRF 対策）。
+- ブラウザとの結び付け: state をサーバに保存して引けるだけでは CSRF 対策にならない。`/auth/login` で
+  ブラウザに持たせた、その state の Cookie が無い callback は 400（ログイン CSRF 対策）。Cookie の名前を
+  1 つにまとめると、同時にログインを始めたタブが上書きし合って失敗する。
 - `nonce`: `verifyIdToken(idToken, expectedNonce)` が JWKS/issuer/audience 検証に加え
   `payload.nonce !== expectedNonce` を弾く（id_token リプレイ対策）。`libs/jwks.ts`。
 

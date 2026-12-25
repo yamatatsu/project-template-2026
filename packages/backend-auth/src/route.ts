@@ -6,7 +6,6 @@ import type { IdTokenVerifier } from './libs/jwks.ts';
 import type { OidcClient } from './libs/oidc.ts';
 import {
   challengeFromVerifier,
-  generateLoginBinding,
   generateNonce,
   generateSessionId,
   generateState,
@@ -44,10 +43,8 @@ export function createAuthRoute(deps: AuthRouteDeps) {
       const state = generateState();
       const nonce = generateNonce();
       const returnTo = c.req.query('returnTo') ?? '/';
-      // 使い回すのは、複数のタブで同時にログインを始めても、先に始めた方を失敗させないため。
-      const loginBinding = cookies.readLoginBindingCookie(c) ?? generateLoginBinding();
-      await store.saveState(state, { codeVerifier, nonce, returnTo, loginBinding });
-      cookies.setLoginBindingCookie(c, loginBinding);
+      await store.saveState(state, { codeVerifier, nonce, returnTo });
+      cookies.setLoginCookie(c, state);
       return c.redirect(
         oidc.buildAuthorizeUrl({
           state,
@@ -70,11 +67,11 @@ export function createAuthRoute(deps: AuthRouteDeps) {
       }
       // state は URL に載るので、知っていることはログインを始めた本人の証明にならない。照合しないと、
       // 他人が始めたログインの続きを開かされ、その人のアカウントでログインしてしまう（ログイン CSRF）。
-      const loginBinding = cookies.readLoginBindingCookie(c);
-      if (!loginBinding || loginBinding !== pending.loginBinding) {
+      if (!cookies.hasLoginCookie(c, state)) {
         auditAuth('auth.login.failed', { outcome: 'failure', reason: 'browser-mismatch' });
         return c.json({ error: 'invalid_state' }, 400);
       }
+      cookies.clearLoginCookie(c, state);
 
       // 監査のために失敗を捉えるだけで、握り潰さず再 throw する（HTTP の結果は変えない）。
       const tokens = await oidc.exchangeCode(code, pending.codeVerifier).catch((err: unknown) => {

@@ -25,11 +25,6 @@ export interface PendingAuth {
   readonly codeVerifier: string;
   readonly nonce: string;
   readonly returnTo: string;
-  /**
-   * ログインを始めたブラウザの Cookie と同じ値。callback で突き合わせる。この項目を持たない行が
-   * 残っていることがあるので、読み取り側は無い場合を拒否する。
-   */
-  readonly loginBinding: string | undefined;
 }
 
 export interface SessionData {
@@ -101,7 +96,6 @@ export function createSessionStore(cfg: AuthConfig['dynamo']): SessionStore {
         codeVerifier: item.codeVerifier,
         nonce: item.nonce,
         returnTo: item.returnTo,
-        loginBinding: item.loginBinding,
       };
     },
     async saveSession(sessionId, data) {

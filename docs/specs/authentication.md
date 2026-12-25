@@ -62,14 +62,14 @@ sequenceDiagram
     API-->>B: 401 unauthenticated（Cookie 無し）
     B->>API: GET /auth/login?returnTo=/tasks（全画面遷移）
     Note over API: PKCE verifier・state・nonce を生成
-    API->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo, loginBinding}・TTL 10分）
-    API-->>B: Set-Cookie __Host-sid-login（loginBinding・10分） + 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
+    API->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo}・TTL 10分）
+    API-->>B: Set-Cookie __Host-sid-login-{state}（10分） + 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
     B->>IdP: GET /authorize（hosted UI へ直接遷移）
     Note over IdP: ユーザーがログイン
     IdP-->>B: 302 → /auth/callback?code&state
-    B->>API: GET /auth/callback?code&state<br/>Cookie: __Host-sid-login
+    B->>API: GET /auth/callback?code&state<br/>Cookie: __Host-sid-login-{state}
     API->>DB: consumeState(state)（読み取り＋削除・ワンタイム）
-    Note over API: Cookie と state#{state} の loginBinding が一致しなければ 400
+    Note over API: この state の Cookie が無ければ 400
     API->>IdP: POST /token（grant_type=authorization_code<br/>code_verifier・Basic(client_id:secret)）
     IdP-->>API: access + refresh + id token + expires_in
     Note over API: id_token を JWKS 検証（nonce 照合）→ sub, email を抽出
@@ -85,12 +85,12 @@ sequenceDiagram
 - **PKCE と state / nonce**: `/auth/login` で code verifier・state・nonce（各 32 バイト乱数）を
   生成し、`state#<state>` として DynamoDB に一時保存（TTL 10 分）。プロバイダには code verifier
   ではなく `code_challenge`（S256 ハッシュ）だけを渡す。
-- **ログインを始めたブラウザとの結び付け**: `/auth/login` は乱数 `loginBinding` を `state#<state>` と
-  Cookie（`<セッション Cookie 名>-login`、10 分）の両方に置き、`/auth/callback` で一致を確かめる。
-  `state` は URL に載るため、それだけでは別のブラウザが始めたログインの続きを区別できない
-  （ログイン CSRF）。プロバイダからのクロスサイト遷移で送られる必要があるので、この Cookie だけは
-  `SameSite=Lax`。値は乱数で、トークンではない。複数のタブで同時にログインできるよう、すでに
-  Cookie があれば同じ値を使い回す。
+- **ログインを始めたブラウザとの結び付け**: `/auth/login` は `state` ごとの Cookie
+  （`<セッション Cookie 名>-login-<state>`、10 分）を発行し、`/auth/callback` は受け取った `state` の
+  Cookie があることを確かめてから消す。`state` は URL に載るため、それだけでは別のブラウザが始めた
+  ログインの続きを区別できない（ログイン CSRF）。プロバイダからのクロスサイト遷移で送られる必要が
+  あるので、この Cookie だけは `SameSite=Lax`。名前を `state` ごとに分けるのは、複数のタブで同時に
+  ログインを始めても上書きし合わないようにするため。
 - **hosted UI へは “ブラウザが” 遷移する**: API は authorize URL へリダイレクトするだけで、
   hosted UI とやり取りするのはブラウザ本人。ユーザーの資格情報が API を通ることはない。
 - **コールバックとトークン交換**: プロバイダは `code` を付けて `/auth/callback` へ戻す。API は

@@ -64,7 +64,6 @@ function createInMemoryStore(): SessionStore {
 // nav（login/callback/logout）と、requireSession で保護した最小プローブは cookies/store/oidc を
 // 共有するので、nav の /callback が発行した Cookie をプローブがそのまま検証できる（`/me` 本体は
 // ホストの apps/backend が所有するため、ここでは requireSession の統合挙動だけを見る）。
-let store: SessionStore;
 let authRoute: ReturnType<typeof createAuthRoute>;
 let protectedRoute: Hono<AuthEnv>;
 let exchangeCode: Mock;
@@ -77,7 +76,7 @@ beforeEach(() => {
   verifyIdToken = vi.fn();
 
   const cookies = createCookies(config.cookie);
-  store = createInMemoryStore();
+  const store = createInMemoryStore();
   const oidc = { ...createOidcClient(config), exchangeCode, refreshTokens };
   const verifier = { verifyIdToken };
   const requireSession = createRequireSession({ cookies, store, oidc });
@@ -88,9 +87,9 @@ beforeEach(() => {
     .get('/probe', (c) => c.json(c.get('session')));
 });
 
-/** レスポンスの Set-Cookie ヘッダから `name=value` の組を取り出す。 */
+/** レスポンスが発行した Cookie（削除の指示は除く）の `name=value` の組を取り出す。 */
 function cookieFrom(res: Response): string {
-  const setCookie = res.headers.get('set-cookie');
+  const setCookie = res.headers.getSetCookie().find((value) => !value.includes('Max-Age=0'));
   if (!setCookie) throw new Error('expected a Set-Cookie header');
   const [pair] = setCookie.split(';');
   if (pair === undefined) throw new Error('expected a cookie name=value pair');
@@ -112,13 +111,8 @@ function stateFrom(res: Response): string {
 }
 
 /** /login を開始し、`state` と、開始したブラウザが持つ Cookie を返す。 */
-async function startLogin(
-  returnTo = '/',
-  browserCookie?: string,
-): Promise<{ state: string; cookie: string }> {
-  const res = await authRoute.request(`/login?returnTo=${encodeURIComponent(returnTo)}`, {
-    headers: browserCookie ? { cookie: browserCookie } : {},
-  });
+async function startLogin(returnTo = '/'): Promise<{ state: string; cookie: string }> {
+  const res = await authRoute.request(`/login?returnTo=${encodeURIComponent(returnTo)}`);
   return { state: stateFrom(res), cookie: cookieFrom(res) };
 }
 
@@ -172,7 +166,7 @@ describe('GET /login', () => {
     const res = await authRoute.request('/login');
 
     const setCookie = res.headers.get('set-cookie');
-    expect(setCookie).toMatch(/^sid-login=[\w-]{43};/);
+    expect(setCookie).toMatch(new RegExp(`^sid-login-${stateFrom(res)}=`));
     expect(setCookie).toContain('Max-Age=600');
     expect(setCookie).toContain('Path=/');
     expect(setCookie).toContain('HttpOnly');
@@ -198,6 +192,10 @@ describe('GET /callback', () => {
     expect(res.headers.get('location')).toBe('/dashboard');
     expect(exchangeCode).toHaveBeenCalledWith('auth-code', expect.any(String));
     expect(cookieFrom(res)).toMatch(/^sid=/);
+    // ログイン中だけの Cookie は、使い終えたら残さない。
+    expect(res.headers.getSetCookie()).toContainEqual(
+      expect.stringMatching(new RegExp(`^sid-login-${state}=;.*Max-Age=0`)),
+    );
   });
 
   it('rejects a callback that is missing the code or state', async () => {
@@ -246,21 +244,7 @@ describe('GET /callback', () => {
     });
   });
 
-  it('rejects a pending login that was saved without a browser binding', async () => {
-    await store.saveState('unbound-state', {
-      codeVerifier: 'verifier',
-      nonce: 'nonce',
-      returnTo: '/',
-      loginBinding: undefined,
-    });
-
-    const res = await returnFromProvider('unbound-state');
-
-    expect(res.status).toBe(400);
-    expect(exchangeCode).not.toHaveBeenCalled();
-  });
-
-  it('completes logins started in several tabs of the same browser', async () => {
+  it('completes logins started at the same time in several tabs of the same browser', async () => {
     exchangeCode.mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
@@ -269,11 +253,13 @@ describe('GET /callback', () => {
     });
     verifyIdToken.mockResolvedValue({ sub: 'user-1' });
     const first = await startLogin('/first');
-    const second = await startLogin('/second', first.cookie);
+    const second = await startLogin('/second');
+    // 名前が同じなら、ブラウザには後から発行された方だけが残る。
+    const jar = new Map([first.cookie, second.cookie].map((pair) => [pair.split('=')[0], pair]));
+    const cookie = [...jar.values()].join('; ');
 
-    // ブラウザが送るのは、後から発行された Cookie だけになる。
-    const firstRes = await returnFromProvider(first.state, second.cookie);
-    const secondRes = await returnFromProvider(second.state, second.cookie);
+    const firstRes = await returnFromProvider(first.state, cookie);
+    const secondRes = await returnFromProvider(second.state, cookie);
 
     expect(firstRes.headers.get('location')).toBe('/first');
     expect(secondRes.headers.get('location')).toBe('/second');
@@ -395,11 +381,11 @@ describe('GET /logout', () => {
   it('clears a __Host- prefixed cookie without throwing (secure attribute is required)', async () => {
     const hostConfig = loadAuthConfigFromEnv({ ...ENV, COOKIE_NAME: '__Host-sid' });
     const cookies = createCookies(hostConfig.cookie);
-    const hostStore = createInMemoryStore();
+    const store = createInMemoryStore();
     const oidc = { ...createOidcClient(hostConfig), exchangeCode, refreshTokens };
     const route = createAuthRoute({
       cookies,
-      store: hostStore,
+      store,
       oidc,
       verifier: { verifyIdToken },
     });
