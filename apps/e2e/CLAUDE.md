@@ -28,6 +28,11 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 - package の script 名に `test` を使わない（ルートの `vp run test` は全パッケージの `test` を呼ぶので、Docker の要る
   E2E が単体テストに混ざる）。
 
+## 受け入れテスト（`tests/acceptance/`）
+
+Issue の受け入れ条件を E2E にしたもの。足す・直す・消すときは `acceptance-tests` skill に従う。変えると PR に
+人の承認（`/approve-tests`）が要る。ほかの E2E は `tests/` 直下に置き、`acceptance/` に混ぜない。
+
 ## 公式 skill（`playwright-cli` / `playwright-trace`）を使うとき
 
 `.claude/skills/` の 2 つは `playwright-core` 同梱の skill の写しで、書き換えない（版を上げるときは

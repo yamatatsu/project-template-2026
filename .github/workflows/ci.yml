@@ -113,8 +113,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # 追加（A）以外の変更。リネームは移動先のパスで判定する。
+          # 受け入れテストは、追加も含めて Acceptance approval の workflow が人の承認を求めるので、ここでは扱わない。
           changed=$(git diff --name-status --find-renames "$BASE_SHA...$HEAD_SHA" \
-            | awk '$1 != "A" { print $NF }')
+            | awk '$1 != "A" { print $NF }' \
+            | { grep -v '^apps/e2e/tests/acceptance/' || true; })
           # どの変更でも対象になるもの（追加も含む）。
           touched=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
 
