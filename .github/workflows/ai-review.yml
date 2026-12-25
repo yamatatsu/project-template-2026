@@ -251,7 +251,12 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
         run: |
-          result=$(node .github/scripts/ai-review-verdict.mjs)
+          # 取り出してあるのは PR のコードなので、スクリプトはこのワークフローと同じ commit のものを使う
+          # （`/review` の run では main。PR 側で書き換えても効かない）。
+          script=$RUNNER_TEMP/ai-review-verdict.mjs
+          if ! { git show "$GITHUB_SHA:.github/scripts/ai-review-verdict.mjs" > "$script" && result=$(node "$script"); }; then
+            result='{"verdict":"needs-human","reasons":["判定のスクリプトが失敗した"]}'
+          fi
           printf '%s' "$result" | jq -r '"## 判定: \(.verdict)", "", (.reasons[] | "- \(.)")' | tee -a "$GITHUB_STEP_SUMMARY"
           # description は 140 文字までなので、全文は run の summary で見せる。
           printf '%s' "$result" | jq --arg url "$RUN_URL" '{
