@@ -16,12 +16,9 @@ const appPort = process.env.DEV_PORT ?? '5001';
 const browserPort = process.env.PLAYWRIGHT_PORT ?? '3333';
 const baseURL = `http://localhost:${appPort}`;
 const isCI = Boolean(process.env.CI);
-const runsPending = Boolean(process.env.E2E_PENDING);
 
 export default defineConfig({
   testDir: './tests',
-  // pending/ は承認済みだが未実装の受け入れテストで、落ちるのが正しい。通常の実行と CI には混ぜない。
-  testIgnore: runsPending ? [] : '**/pending/**',
   // 既定のパスはテストランナーの OS 名を含み、macOS と CI（Linux）で別の基準画像になってしまう。
   // 描画はどちらもコンテナ内の同じブラウザなので、OS 名を外して 1 枚にする。
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',

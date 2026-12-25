@@ -81,9 +81,8 @@ jobs:
           fi
 
           # 除外するパスを列挙する（対象を列挙すると、新しいパッケージを足したときに漏れる）。
-          # pending/ は通常の E2E で実行されないので、そこだけの変更なら E2E の結果は変わらない。
           relevant=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" \
-            | grep -Ev '^(docs/|apps/iac/|\.claude/|apps/e2e/tests/pending/)|\.md$' || true)
+            | grep -Ev '^(docs/|apps/iac/|\.claude/)|\.md$' || true)
           if [ -n "$relevant" ]; then
             echo "重いジョブの対象になる変更:"
             echo "$relevant"
@@ -114,15 +113,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # 追加（A）以外の変更。リネームは移動先のパスで判定する。
-          # 受け入れテスト（acceptance/）は追加も対象にする。人が承認した pending/ のテストを、同じ名前・同じ
-          # 内容のまま移す（R100）以外の入り方では、承認を経ていないため。
+          # 受け入れテストは、追加も含めて Acceptance approval の workflow が人の承認を求めるので、ここでは扱わない。
           changed=$(git diff --name-status --find-renames "$BASE_SHA...$HEAD_SHA" \
-            | awk -F '\t' '
-                {
-                  approved = $2; sub("^apps/e2e/tests/pending/", "apps/e2e/tests/acceptance/", approved)
-                  if ($1 == "R100" && approved != $2 && approved == $3) next
-                }
-                $1 != "A" || $2 ~ "^apps/e2e/tests/acceptance/" { print $NF }')
+            | awk '$1 != "A" { print $NF }' \
+            | { grep -v '^apps/e2e/tests/acceptance/' || true; })
           # どの変更でも対象になるもの（追加も含む）。
           touched=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
 

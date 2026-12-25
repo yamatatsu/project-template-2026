@@ -1,0 +1,58 @@
+name: Acceptance approval
+
+# PR が受け入れテスト（apps/e2e/tests/acceptance/）を変えたら、人の承認を求める。承認は `/approve-tests` の
+# コメントで行い、その時点のテストの中身に対して効く。後から中身が変わると、もう一度承認が要る。
+# 根拠は docs/adr/0018-approve-test-content-in-one-pr.md。
+on:
+  # pull_request だと PR 側で書き換えた判定が動くので、main の workflow が動く pull_request_target を使う。
+  # この event は書き込み権限を持つため、PR のコードを checkout・実行しない（判定は git の差分を読むだけ）。
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  # 承認の run が後続の run に取り消されると承認が失われるので、concurrency は付けない。
+  approval:
+    # 承認できるのは書き込み権限のある人だけ。`/approve-tests` の後ろは空白か改行だけを認める。
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+       (github.event.comment.body == '/approve-tests' ||
+        startsWith(github.event.comment.body, '/approve-tests ') ||
+        startsWith(github.event.comment.body, fromJSON('"/approve-tests\n"')) ||
+        startsWith(github.event.comment.body, fromJSON('"/approve-tests\r\n"'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 判定のスクリプトは main のものを使う。
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: 判定する
+        if: github.event_name == 'pull_request_target'
+        run: .github/scripts/acceptance-approval.sh check
+
+      - name: 承認を記録して判定する
+        if: github.event_name == 'issue_comment'
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          # 1 行目の 2 語目を、承認する commit として渡す。
+          sha=$(printf '%s\n' "$COMMENT_BODY" | tr -d '\r' | awk 'NR == 1 { print $2 }')
+          .github/scripts/acceptance-approval.sh approve "$sha"
+          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent

@@ -28,14 +28,10 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 - package の script 名に `test` を使わない（ルートの `vp run test` は全パッケージの `test` を呼ぶので、Docker の要る
   E2E が単体テストに混ざる）。
 
-## 受け入れテスト（`tests/pending/` と `tests/acceptance/`）
+## 受け入れテスト（`tests/acceptance/`）
 
-Issue の受け入れ条件を E2E にしたもの。書き方と PR の出し方は `acceptance-tests` skill。
-
-- `pending/` は人が承認した（＝テストだけの PR がマージされた）が未実装のテスト。`vp run e2e` と CI では走らず、
-  `vp run e2e:pending` で走らせる。
-- 実装の PR では、通るようになったファイルを**内容もファイル名も変えずに** `acceptance/` へ `git mv` する。
-  テストの方が誤っていたら実装の PR では直さず、テストだけの PR を出して承認を取り直す。
+Issue の受け入れ条件を E2E にしたもの。足す・直す・消すときは `acceptance-tests` skill に従う。変えると PR に
+人の承認（`/approve-tests`）が要る。ほかの E2E は `tests/` 直下に置き、`acceptance/` に混ぜない。
 
 ## 公式 skill（`playwright-cli` / `playwright-trace`）を使うとき
 
