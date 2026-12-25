@@ -1,6 +1,10 @@
 # 実装計画 0003 — PR 前提の開発フローと品質ゲート
 
-- ステータス: **未着手**
+- ステータス: **実装済み**（ステップ 10 は[実装計画 0004](0004-auto-merge.md) に置き換え）。現在の決定は
+  ADR [0014](../adr/0014-pr-based-flow-and-quality-gates.md)・
+  [0015](../adr/0015-worktree-local-env-and-e2e-db-reset.md)・[0016](../adr/0016-ai-review-on-actions.md)・
+  [0017](../adr/0017-auto-merge-first.md)、手順は `open-pr` / `review-pr` skill にある（本ドキュメントは
+  実装当時の計画として残す）。
 - 対象: リポジトリ全体（`.github/`・`.claude/`・ルート `CLAUDE.md`・E2E 用の新パッケージ）と、
   GitHub リポジトリの設定（オーナーに依頼する）
 - 前提: 開発者は 1〜2 人。実装の多くを AI エージェントが行い、PR を作る。CI は GitHub-hosted runner
@@ -94,7 +98,8 @@
   - backend と Vite は、その worktree の `.env` のポートで起動する。動いていればそれを使う。
   - oidc-server-mock の画面からログインし、role ごとのログイン状態を保存して使い回す。
 - 最初に書く動線: タスクの作成〜編集〜削除（admin）、権限によるメニューと画面の出し分け（admin / member）。
-  ファイルのアップロードと楽観ロックの競合は、続けて足す。
+  ファイルのアップロードと楽観ロックの競合は、
+  [#38](https://github.com/yamatatsu/project-template-2026/issues/38) で足す。
 - ロケーターは role / label を優先する（既存の RTL テストと同じ方針）。
 
 受け入れ条件: 新しい worktree で `vp run local:env` → `vp run local:up` → `vp run e2e` の手順で E2E が通り、
