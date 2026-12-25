@@ -15,7 +15,7 @@ description: このモノレポ（project-template-2026）の認証の唯一の�
 
 ## 破ってはいけない中心不変条件
 
-> **ブラウザが手にするトークンはゼロ。** ブラウザが持つのは不透明・署名付きの session id を
+> **ブラウザが手にするトークンはゼロ。** ブラウザがログイン後に使うのは不透明・署名付きの session id を
 > 載せた HttpOnly Cookie 1つだけ。access / refresh / id トークンはすべてサーバ側
 > （DynamoDB のセッション行）にだけ存在する。
 

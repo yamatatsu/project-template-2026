@@ -19,6 +19,9 @@ session Cookie は `SameSite=Strict`。一見「IdP からの `/auth/callback` �
 同一オリジンの SPA→API（API 呼び出し・ログアウト遷移）だけ。だから Strict がログインフローを
 妨げない。「Lax に緩めないと動かない」という誤解で緩めないこと。`libs/cookie.ts` の doc コメント参照。
 
+逆に、ログイン中だけの Cookie（`<COOKIE_NAME>-login`）は `/auth/login` で発行して callback で読むので、
+**Strict にするとログインできなくなる**。こちらは `Lax` のまま保つ。
+
 ## 3. DynamoDB Local は TTL で失効させない → 読み取り時にも ttl チェック
 
 `getSession`/`consumeState` は `ttl` を DynamoDB TTL 任せにせず**読み取り時に明示チェック**する
@@ -64,18 +67,19 @@ properties は避ける。
 ## 9. redirect（returnTo）は同一オリジンのパスのみ許可（open-redirect ガード）
 
 callback は `safeReturnPath`（`route.ts`）を通ったパスへだけ遷移し、さもなくば `/` へ落とす。
-**先頭が `/` かどうかだけでは守れない** —— `//evil.com` はスキーム相対の絶対 URL として、
-`/\evil.com` はブラウザが `\` を `/` に正規化して、どちらも外部サイトへ出てしまう。
-ガードは `/` 始まり **かつ** `//`・`/\` 始まりでないこと。`route.test.ts` の
-"refuses to redirect to an off-site returnTo" が絶対 URL・`//`・`/\` の 3 形を固定している。
+**文字列の先頭を見る判定では守れない** —— ブラウザは `\` を `/` に置き換え、タブと改行を取り除いて
+から解釈する。`new URL()` で解釈した結果のオリジンとパスで判定し、返す値も解釈後のものにする。
+`route.test.ts` の "refuses to redirect off-site" が、外部サイトになる形を固定している。
 returnTo の扱いを変えるときはこのテストを壊さない。
 
-## 10. state はワンタイム消費・nonce は id_token と突合
+## 10. state はワンタイム消費・ブラウザと結び付け、nonce は id_token と突合
 
 - `state`: `consumeState` が Delete（`ReturnValues: ALL_OLD`）1 コマンドで読み取りと削除を行い
-  再利用不可（CSRF & リプレイ対策）。Get→Delete の 2 コマンドに分けると並行 callback が同じ
+  再利用不可（リプレイ対策）。Get→Delete の 2 コマンドに分けると並行 callback が同じ
   state を両方通過できてしまう（削除できた側だけが中身を得る、でアトミックにする）。未知/消費済み
   state の callback は 400。
+- `loginBinding`: state をサーバに保存して引けるだけでは CSRF 対策にならない。`/auth/login` で
+  ブラウザに持たせた Cookie と一致しない callback は 400（ログイン CSRF 対策）。
 - `nonce`: `verifyIdToken(idToken, expectedNonce)` が JWKS/issuer/audience 検証に加え
   `payload.nonce !== expectedNonce` を弾く（id_token リプレイ対策）。`libs/jwks.ts`。
 

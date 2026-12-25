@@ -18,6 +18,8 @@ let cookies: {
   setSessionCookie: Mock;
   readSessionCookie: Mock;
   clearSessionCookie: Mock;
+  setLoginBindingCookie: Mock;
+  readLoginBindingCookie: Mock;
 };
 let store: {
   saveState: Mock;
@@ -34,6 +36,8 @@ beforeEach(() => {
     setSessionCookie: vi.fn(),
     readSessionCookie: vi.fn(),
     clearSessionCookie: vi.fn(),
+    setLoginBindingCookie: vi.fn(),
+    readLoginBindingCookie: vi.fn(),
   };
   store = {
     saveState: vi.fn(),

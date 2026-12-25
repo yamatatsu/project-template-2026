@@ -68,7 +68,8 @@ login / callback / me（API 保護）/ refresh / logout の**手順とシーケ�
   （セッション削除 + Cookie クリア）→ 401。**それ以外の一過性エラーは rethrow**（セッションは
   温存。ネットワーク瞬断で勝手にログアウトさせない）。
 - **入力バリデーション**: `/auth/callback` は `code`・`state` 必須（無ければ 400 `invalid_request`）、
-  `consumeState` 空は 400 `invalid_state`。`returnTo` は `/` 始まりの同一オリジンパスのみ許可
+  `consumeState` 空と、ログインを始めたブラウザの Cookie との不一致は 400 `invalid_state`。
+  `returnTo` は同一オリジンのパスのみ許可
   （**open-redirect ガード**）。
 - **各種検証の中身**は他節に集約: PKCE/state/nonce 生成（§9 と `pkce.ts`）、id_token の
   JWKS・issuer・audience・nonce 検証（`jwks.ts`）、セッションの TTL 明示チェック（§4）、
@@ -81,7 +82,7 @@ login / callback / me（API 保護）/ refresh / logout の**手順とシーケ�
 - 単一テーブルをパーティションキー `pk` で名前空間分け:
   - `sess#<sessionId>` … トークン一式（**サーバ側のみ**）。TTL はログイン起点の絶対 30 日
     （`expiresAt`。リフレッシュの再保存で延長しない。定数は `libs/session-lifetime.ts`）。
-  - `state#<state>` … ログイン往復中だけ生きる PKCE/nonce/returnTo。TTL 10 分。
+  - `state#<state>` … ログイン往復中だけ生きる PKCE/nonce/returnTo/loginBinding。TTL 10 分。
 - `ttl`（epoch 秒）で DynamoDB TTL が自動掃除。ただし **DynamoDB Local は実際には失効させない**
   ため、`getSession`/`consumeState` は**読み取り時にも `ttl` を明示チェック**する。
 - `consumeState` は Delete（`ReturnValues: ALL_OLD`）1 コマンドのワンタイム消費（state 再利用を
@@ -99,6 +100,8 @@ login / callback / me（API 保護）/ refresh / logout の**手順とシーケ�
   ブラウザ強制を満たす最も堅い Cookie。
 - 署名は `COOKIE_SECRET`（本番は `openssl rand -hex 32`）。改竄/未署名は `readSessionCookie` が
   `undefined` を返す。
+- ログイン中だけ、`<COOKIE_NAME>-login`（`SameSite=Lax`・10 分・乱数のみ）も発行する。callback で
+  state の行と突き合わせ、ログインを始めたブラウザかを確かめる。
 - SameSite=Strict でもログインが壊れない理由・`__Host-` 削除の Secure 必須は
   [gotchas.md](gotchas.md) 参照。
 
@@ -178,4 +181,4 @@ FSD レイヤーに沿って配置（`apps/frontend/CLAUDE.md` 参照）。
 - session Cookie の属性（HttpOnly / Secure / SameSite=Strict / `__Host-` / Domain なし / Path=/）は
   **§6.1.3.2** に対応（`libs/cookie.ts` の doc コメントに §6.1.3.2 が明記されている）。
 - API は confidential client として authorization code + PKCE を実行（`libs/oidc.ts`・`pkce.ts`）。
-- state（CSRF）・nonce（id_token リプレイ）・PKCE（code 横取り）を各フローで検証。
+- state とブラウザの結び付け（CSRF）・nonce（id_token リプレイ）・PKCE（code 横取り）を各フローで検証。

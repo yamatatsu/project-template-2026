@@ -30,7 +30,12 @@ export function generateNonce(): string {
   return randomToken();
 }
 
-/** Cookie に保存する不透明な session id。ブラウザが目にする唯一のトークン。 */
+/** ログインを始めたブラウザを見分ける値（ログイン CSRF 対策）。 */
+export function generateLoginBinding(): string {
+  return randomToken();
+}
+
+/** Cookie に保存する不透明な session id。 */
 export function generateSessionId(): string {
   return randomToken();
 }

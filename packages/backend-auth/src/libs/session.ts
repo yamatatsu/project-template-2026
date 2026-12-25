@@ -7,6 +7,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import type { AuthConfig } from './config.ts';
+import { LOGIN_LIFETIME_SECONDS } from './session-lifetime.ts';
 
 /**
  * DynamoDB を使ったセッション & 一時 state ストア。
@@ -19,12 +20,16 @@ import type { AuthConfig } from './config.ts';
  * `ttl`（epoch 秒）が DynamoDB TTL を駆動する。DynamoDB Local は実際にはアイテムを失効
  * させないため、読み取り時にも `ttl` を明示的にチェックする。
  */
-const STATE_TTL_SECONDS = 10 * 60;
 
 export interface PendingAuth {
   readonly codeVerifier: string;
   readonly nonce: string;
   readonly returnTo: string;
+  /**
+   * ログインを始めたブラウザの Cookie と同じ値。callback で突き合わせる。この項目を持たない行が
+   * 残っていることがあるので、読み取り側は無い場合を拒否する。
+   */
+  readonly loginBinding: string | undefined;
 }
 
 export interface SessionData {
@@ -74,7 +79,7 @@ export function createSessionStore(cfg: AuthConfig['dynamo']): SessionStore {
       await doc.send(
         new PutCommand({
           TableName: tableName,
-          Item: { pk: `state#${state}`, ...data, ttl: nowSeconds() + STATE_TTL_SECONDS },
+          Item: { pk: `state#${state}`, ...data, ttl: nowSeconds() + LOGIN_LIFETIME_SECONDS },
         }),
       );
     },
@@ -96,6 +101,7 @@ export function createSessionStore(cfg: AuthConfig['dynamo']): SessionStore {
         codeVerifier: item.codeVerifier,
         nonce: item.nonce,
         returnTo: item.returnTo,
+        loginBinding: item.loginBinding,
       };
     },
     async saveSession(sessionId, data) {

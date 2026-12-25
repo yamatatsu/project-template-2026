@@ -19,7 +19,7 @@ OAuth 2.0 authorization code + PKCE を **RFC 10017 の BFF パターン**で実
 
 ### 中心不変条件 —— ブラウザが手にするトークンはゼロ
 
-> ブラウザが持つのは、不透明・署名付きの session id を載せた **HttpOnly Cookie 1 つだけ**。
+> ブラウザがログイン後に使うのは、不透明・署名付きの session id を載せた **HttpOnly Cookie 1 つだけ**。
 > access / refresh / **id** トークンはすべてサーバ側（DynamoDB のセッション行）にだけ存在する。
 
 この一線を崩す変更（トークンを JSON で返す、`localStorage` に入れる、Cookie にアクセストークンを
@@ -62,13 +62,14 @@ sequenceDiagram
     API-->>B: 401 unauthenticated（Cookie 無し）
     B->>API: GET /auth/login?returnTo=/tasks（全画面遷移）
     Note over API: PKCE verifier・state・nonce を生成
-    API->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo}・TTL 10分）
-    API-->>B: 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
+    API->>DB: saveState  state#{state}（{codeVerifier, nonce, returnTo, loginBinding}・TTL 10分）
+    API-->>B: Set-Cookie __Host-sid-login（loginBinding・10分） + 302 → authorize URL（code_challenge(S256)・state・nonce・scope）
     B->>IdP: GET /authorize（hosted UI へ直接遷移）
     Note over IdP: ユーザーがログイン
     IdP-->>B: 302 → /auth/callback?code&state
-    B->>API: GET /auth/callback?code&state
+    B->>API: GET /auth/callback?code&state<br/>Cookie: __Host-sid-login
     API->>DB: consumeState(state)（読み取り＋削除・ワンタイム）
+    Note over API: Cookie と state#{state} の loginBinding が一致しなければ 400
     API->>IdP: POST /token（grant_type=authorization_code<br/>code_verifier・Basic(client_id:secret)）
     IdP-->>API: access + refresh + id token + expires_in
     Note over API: id_token を JWKS 検証（nonce 照合）→ sub, email を抽出
@@ -84,21 +85,27 @@ sequenceDiagram
 - **PKCE と state / nonce**: `/auth/login` で code verifier・state・nonce（各 32 バイト乱数）を
   生成し、`state#<state>` として DynamoDB に一時保存（TTL 10 分）。プロバイダには code verifier
   ではなく `code_challenge`（S256 ハッシュ）だけを渡す。
+- **ログインを始めたブラウザとの結び付け**: `/auth/login` は乱数 `loginBinding` を `state#<state>` と
+  Cookie（`<セッション Cookie 名>-login`、10 分）の両方に置き、`/auth/callback` で一致を確かめる。
+  `state` は URL に載るため、それだけでは別のブラウザが始めたログインの続きを区別できない
+  （ログイン CSRF）。プロバイダからのクロスサイト遷移で送られる必要があるので、この Cookie だけは
+  `SameSite=Lax`。値は乱数で、トークンではない。複数のタブで同時にログインできるよう、すでに
+  Cookie があれば同じ値を使い回す。
 - **hosted UI へは “ブラウザが” 遷移する**: API は authorize URL へリダイレクトするだけで、
   hosted UI とやり取りするのはブラウザ本人。ユーザーの資格情報が API を通ることはない。
 - **コールバックとトークン交換**: プロバイダは `code` を付けて `/auth/callback` へ戻す。API は
-  `consumeState` で state を**一度だけ**消費（読み取りと同時に削除）して CSRF を防ぎ、
+  `consumeState` で state を**一度だけ**消費（読み取りと同時に削除）して再利用を防ぎ、
   `code` + `code_verifier` を `/token` に送ってトークンに交換する。confidential client なので
   HTTP Basic（`client_id:client_secret`）で認証する。
 - **id_token の検証**: 受け取った id_token を JWKS で署名検証し、issuer・audience・`nonce` を
   照合したうえで `sub`・`email` を取り出す。ここが「本人確認」の要。
 - **セッション確立**: トークン一式（access / refresh / **id**）と `accessTokenExpiresAt`・`sub`・
   `email` を `sess#<sessionId>` に保存（TTL 30 日）し、署名付き session id を Cookie で発行する。
-- **発行される Cookie**: `HttpOnly` / `SameSite=Strict` / `Path=/` / `Domain` 属性なし。本番は
+- **発行されるセッション Cookie**: `HttpOnly` / `SameSite=Strict` / `Path=/` / `Domain` 属性なし。本番は
   `Secure` + `__Host-` プレフィックス付き。属性はすべて `AuthConfig['cookie']` 由来
   （`libs/cookie.ts`）。
-- **戻り先の制限**: `returnTo` は同一オリジンのパス（`/` 始まり）だけを許可し、オープン
-  リダイレクトを防ぐ。
+- **戻り先の制限**: `returnTo` はブラウザと同じ規則で URL として解釈し、同一オリジンのパスになる
+  ものだけを許可する（オープンリダイレクトを防ぐ）。
 
 ---
 
