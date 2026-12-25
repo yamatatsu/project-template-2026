@@ -162,6 +162,7 @@ services:
       - '${PLAYWRIGHT_PORT:-3333}:3000'
     volumes:
       - ./node_modules/.pnpm/playwright-core@1.65.2/node_modules/playwright-core:/pw:ro
+      - ./docker/playwright/fonts.conf:/etc/fonts/local.conf:ro
     healthcheck:
       test:
         [
