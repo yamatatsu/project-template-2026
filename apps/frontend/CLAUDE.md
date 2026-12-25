@@ -31,17 +31,17 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 
 **ルートファイルは薄く保つ**。`createFileRoute(...)` で `component` に `@/pages/*` の public API を渡すだけ。データ取得・画面ロジックは pages に置く。
 
-**flat routes 命名規約**（`.` 区切りでパスを表現。子を持つ葉は `*.index.tsx`、`tasks.tsx` のような中間レイアウトは作らない）
+**flat routes 命名規約**（`.` 区切りでパスを表現。子を持つ葉は `*.index.tsx`、`tasks.tsx` のような中間レイアウトは作らない。同じ画面を複数の URL で共有するときは、下記 `_app._tasks` のように pathless レイアウトにする）
 
-pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。URL には `_app` / `_admin` は現れない。
+pathless レイアウト（`_` 始まり）を重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。**`_app._tasks` は一覧と詳細を並べるタスク画面そのもの**で、選択を切り替えても一覧の状態（ページ・スクロール）を保つために親が描画し、子の葉は URL の宣言だけを持つ。URL には `_app` / `_admin` / `_tasks` は現れない。
 
 | URL                   | ファイル                                     | route id                          |
 | --------------------- | -------------------------------------------- | --------------------------------- |
 | `/`                   | `routes/_app.index.tsx`（`/tasks` へ転送）   | `/_app/`                          |
 | `/files`              | `routes/_app.files.tsx`（+ `.lazy.tsx`）     | `/_app/files`                     |
-| `/tasks`              | `routes/_app.tasks.index.tsx`                | `/_app/tasks/`                    |
+| `/tasks`              | `routes/_app._tasks.tasks.index.tsx`         | `/_app/_tasks/tasks/`             |
 | `/tasks/new`          | `routes/_app._admin.tasks.new.tsx`           | `/_app/_admin/tasks/new`          |
-| `/tasks/$taskId`      | `routes/_app.tasks.$taskId.index.tsx`        | `/_app/tasks/$taskId/`            |
+| `/tasks/$taskId`      | `routes/_app._tasks.tasks.$taskId.index.tsx` | `/_app/_tasks/tasks/$taskId/`     |
 | `/tasks/$taskId/edit` | `routes/_app._admin.tasks.$taskId.edit.tsx`  | `/_app/_admin/tasks/$taskId/edit` |
 | `/users`              | `routes/_app._admin.users.index.tsx`         | `/_app/_admin/users/`             |
 | `/users/$userId`      | `routes/_app._admin.users.$userId.index.tsx` | `/_app/_admin/users/$userId/`     |
@@ -58,18 +58,18 @@ pathless レイアウト（`_` 始まり）を 2 段重ねてある。**`_app` �
 値を prop で注入する。
 
 ```tsx
-// app/routes/_app.tasks.$taskId.index.tsx（app 層 — ここだけが path を知る）
-export const Route = createFileRoute('/_app/tasks/$taskId/')({ component: RouteComponent });
+// app/routes/_app._admin.users.$userId.index.tsx（app 層 — ここだけが path を知る）
+export const Route = createFileRoute('/_app/_admin/users/$userId/')({ component: RouteComponent });
 
 function RouteComponent() {
-  const { taskId } = Route.useParams();
-  return <TaskDetailPage taskId={taskId} />;
+  const { userId } = Route.useParams();
+  return <UserDetailPage userId={userId} />;
 }
 ```
 
 ```tsx
-// pages/task-detail/ui/task-detail-page.tsx（下位 — path を知らず、prop 駆動）
-export function TaskDetailPage({ taskId }: { taskId: string }) {
+// pages/user-detail/ui/user-detail-page.tsx（下位 — path を知らず、prop 駆動）
+export function UserDetailPage({ userId }: { userId: string }) {
   /* ... */
 }
 ```

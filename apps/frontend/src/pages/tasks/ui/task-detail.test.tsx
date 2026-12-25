@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { makeTask, rpcResponse } from '@/__tests__/fixtures';
+import { makeTask, makeTaskList, rpcResponse } from '@/__tests__/fixtures';
 import { renderAt } from '@/__tests__/render-route';
 
 const detailGet = vi.fn();
@@ -22,7 +22,8 @@ vi.mock('@/shared/api', () => ({
         ),
     },
     tasks: Object.assign(
-      { $get: vi.fn(), $post: vi.fn() },
+      // 並んで出る一覧の中身は本テストの関心外なので空配列で十分。
+      { $get: () => Promise.resolve(rpcResponse(makeTaskList([]))), $post: vi.fn() },
       {
         ':id': {
           $get: (...args: unknown[]) => detailGet(...args),
@@ -43,7 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TaskDetailPage', () => {
+describe('TaskDetail', () => {
   it('requests the task by id and renders its attributes', async () => {
     detailGet.mockResolvedValue(
       rpcResponse(

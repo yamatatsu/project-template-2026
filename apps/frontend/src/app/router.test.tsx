@@ -94,8 +94,8 @@ describe('admin', () => {
     expect(navLabels()).toEqual(['タスク', 'ファイル', 'ユーザー']);
   });
 
-  it('highlights the タスク nav item on /tasks', async () => {
-    renderAt('/tasks');
+  it.each(['/tasks', '/tasks/new'])('highlights the タスク nav item on %s', async (path) => {
+    renderAt(path);
 
     const tasksLink = await screen.findByRole('link', { name: 'タスク' });
     const usersLink = screen.getByRole('link', { name: 'ユーザー' });
