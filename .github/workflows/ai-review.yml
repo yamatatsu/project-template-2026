@@ -18,11 +18,19 @@ on:
 permissions: {}
 
 jobs:
-  # レビューするかを決める。コメントは PR 以外や `/review` 以外のものが大半なので、ここで安く落とす。
+  # レビューするかを決める。コメントの大半は `/review` の依頼ではないので、ジョブを起こす前に式で落とす
+  # （issue_comment には本文で絞る trigger の filter が無く、run 自体は作られる。ジョブはすべて skipped になる）。
+  # `/review` の後ろは空白か改行だけを認める（`/reviewer` などを拾わない）。改行は CRLF のことがある。
+  # 公開リポジトリでは誰でもコメントできるので、書き込み権限のある人の依頼だけを受ける。
   gate:
     if: >-
       github.event_name == 'pull_request' ||
-      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
+      (github.event.issue.pull_request &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+       (github.event.comment.body == '/review' ||
+        startsWith(github.event.comment.body, '/review ') ||
+        startsWith(github.event.comment.body, fromJSON('"/review\n"')) ||
+        startsWith(github.event.comment.body, fromJSON('"/review\r\n"'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,24 +44,8 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
         run: |
           run=true
-          if [ "$EVENT" = "issue_comment" ]; then
-            # `/review` の後ろは空白か改行だけを認める（`/reviewer` などを拾わない）。
-            # GitHub のコメントは改行が CRLF のことがあるので、CR を落としてから比べる。
-            first_line=$(printf '%s\n' "$COMMENT_BODY" | tr -d '\r' | head -n 1)
-            case "$first_line" in
-              "/review" | "/review "*) ;;
-              *) run=false ;;
-            esac
-            # 公開リポジトリでは誰でもコメントできるので、書き込み権限のある人の依頼だけを受ける。
-            case "$AUTHOR_ASSOCIATION" in
-              OWNER | MEMBER | COLLABORATOR) ;;
-              *) run=false ;;
-            esac
-          fi
           # fork の PR には secret を持つジョブでコードを読ませない。draft は自動では回さない（コメントの依頼なら回す）。
           pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER" -q '[.head.repo.full_name, .draft] | @tsv')
           head_repo=$(printf '%s' "$pr" | cut -f1)
@@ -78,6 +70,15 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # 依頼が受け付けられたことを、依頼した人がコメントの上で分かるようにする。
+      - name: 依頼のコメントに 👍 を付ける
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # コメントの run は main を指すので、PR の先頭を明示して取り出す。
