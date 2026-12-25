@@ -176,7 +176,10 @@ jobs:
               挙げる（省略された自動生成のファイルと画像を含む）。すべて読んだなら「なし」と書く。
             - コメントはすべて日本語で書く。
           # モデルを指定しないと action の既定に従い、版を上げたときに黙って変わる。唯一のコードレビューなので上位モデルにする。
+          # action の既定（auto モード）では、下の一覧に無いコマンドも安全性の審査を通れば動く。PR の内容を読ませる
+          # ジョブなので、一覧にあるものだけに限る。
           claude_args: |
             --model claude-opus-5-6
+            --permission-mode default
             --max-turns 100
             --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr view:*)"
