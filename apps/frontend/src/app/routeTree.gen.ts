@@ -13,10 +13,10 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppAdminRouteImport } from './routes/_app._admin'
 import { Route as AppFilesRouteImport } from './routes/_app.files'
-import { Route as AppAdminTasksIndexRouteImport } from './routes/_app._admin.tasks.index'
+import { Route as AppTasksIndexRouteImport } from './routes/_app.tasks.index'
 import { Route as AppAdminTasksNewRouteImport } from './routes/_app._admin.tasks.new'
 import { Route as AppAdminUsersIndexRouteImport } from './routes/_app._admin.users.index'
-import { Route as AppAdminTasksTaskIdIndexRouteImport } from './routes/_app._admin.tasks.$taskId.index'
+import { Route as AppTasksTaskIdIndexRouteImport } from './routes/_app.tasks.$taskId.index'
 import { Route as AppAdminTasksTaskIdEditRouteImport } from './routes/_app._admin.tasks.$taskId.edit'
 import { Route as AppAdminUsersUserIdIndexRouteImport } from './routes/_app._admin.users.$userId.index'
 import { Route as AppAdminUsersUserIdEditRouteImport } from './routes/_app._admin.users.$userId.edit'
@@ -39,10 +39,10 @@ const AppFilesRoute = AppFilesRouteImport.update({
   path: '/files',
   getParentRoute: () => AppRoute,
 } as any).lazy(() => import('./routes/_app.files.lazy').then((d) => d.Route))
-const AppAdminTasksIndexRoute = AppAdminTasksIndexRouteImport.update({
+const AppTasksIndexRoute = AppTasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
-  getParentRoute: () => AppAdminRoute,
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAdminTasksNewRoute = AppAdminTasksNewRouteImport.update({
   id: '/tasks/new',
@@ -54,12 +54,11 @@ const AppAdminUsersIndexRoute = AppAdminUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AppAdminRoute,
 } as any)
-const AppAdminTasksTaskIdIndexRoute =
-  AppAdminTasksTaskIdIndexRouteImport.update({
-    id: '/tasks/$taskId/',
-    path: '/tasks/$taskId/',
-    getParentRoute: () => AppAdminRoute,
-  } as any)
+const AppTasksTaskIdIndexRoute = AppTasksTaskIdIndexRouteImport.update({
+  id: '/tasks/$taskId/',
+  path: '/tasks/$taskId/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAdminTasksTaskIdEditRoute = AppAdminTasksTaskIdEditRouteImport.update({
   id: '/tasks/$taskId/edit',
   path: '/tasks/$taskId/edit',
@@ -80,23 +79,23 @@ const AppAdminUsersUserIdEditRoute = AppAdminUsersUserIdEditRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/files': typeof AppFilesRoute
+  '/tasks/': typeof AppTasksIndexRoute
   '/tasks/new': typeof AppAdminTasksNewRoute
-  '/tasks/': typeof AppAdminTasksIndexRoute
   '/users/': typeof AppAdminUsersIndexRoute
+  '/tasks/$taskId/': typeof AppTasksTaskIdIndexRoute
   '/tasks/$taskId/edit': typeof AppAdminTasksTaskIdEditRoute
   '/users/$userId/edit': typeof AppAdminUsersUserIdEditRoute
-  '/tasks/$taskId/': typeof AppAdminTasksTaskIdIndexRoute
   '/users/$userId/': typeof AppAdminUsersUserIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/files': typeof AppFilesRoute
+  '/tasks': typeof AppTasksIndexRoute
   '/tasks/new': typeof AppAdminTasksNewRoute
-  '/tasks': typeof AppAdminTasksIndexRoute
   '/users': typeof AppAdminUsersIndexRoute
+  '/tasks/$taskId': typeof AppTasksTaskIdIndexRoute
   '/tasks/$taskId/edit': typeof AppAdminTasksTaskIdEditRoute
   '/users/$userId/edit': typeof AppAdminUsersUserIdEditRoute
-  '/tasks/$taskId': typeof AppAdminTasksTaskIdIndexRoute
   '/users/$userId': typeof AppAdminUsersUserIdIndexRoute
 }
 export interface FileRoutesById {
@@ -105,12 +104,12 @@ export interface FileRoutesById {
   '/_app/_admin': typeof AppAdminRouteWithChildren
   '/_app/files': typeof AppFilesRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/_admin/tasks/new': typeof AppAdminTasksNewRoute
-  '/_app/_admin/tasks/': typeof AppAdminTasksIndexRoute
   '/_app/_admin/users/': typeof AppAdminUsersIndexRoute
+  '/_app/tasks/$taskId/': typeof AppTasksTaskIdIndexRoute
   '/_app/_admin/tasks/$taskId/edit': typeof AppAdminTasksTaskIdEditRoute
   '/_app/_admin/users/$userId/edit': typeof AppAdminUsersUserIdEditRoute
-  '/_app/_admin/tasks/$taskId/': typeof AppAdminTasksTaskIdIndexRoute
   '/_app/_admin/users/$userId/': typeof AppAdminUsersUserIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -118,23 +117,23 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/files'
-    | '/tasks/new'
     | '/tasks/'
+    | '/tasks/new'
     | '/users/'
+    | '/tasks/$taskId/'
     | '/tasks/$taskId/edit'
     | '/users/$userId/edit'
-    | '/tasks/$taskId/'
     | '/users/$userId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/files'
-    | '/tasks/new'
     | '/tasks'
+    | '/tasks/new'
     | '/users'
+    | '/tasks/$taskId'
     | '/tasks/$taskId/edit'
     | '/users/$userId/edit'
-    | '/tasks/$taskId'
     | '/users/$userId'
   id:
     | '__root__'
@@ -142,12 +141,12 @@ export interface FileRouteTypes {
     | '/_app/_admin'
     | '/_app/files'
     | '/_app/'
+    | '/_app/tasks/'
     | '/_app/_admin/tasks/new'
-    | '/_app/_admin/tasks/'
     | '/_app/_admin/users/'
+    | '/_app/tasks/$taskId/'
     | '/_app/_admin/tasks/$taskId/edit'
     | '/_app/_admin/users/$userId/edit'
-    | '/_app/_admin/tasks/$taskId/'
     | '/_app/_admin/users/$userId/'
   fileRoutesById: FileRoutesById
 }
@@ -185,12 +184,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFilesRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/_admin/tasks/': {
-      id: '/_app/_admin/tasks/'
+    '/_app/tasks/': {
+      id: '/_app/tasks/'
       path: '/tasks'
       fullPath: '/tasks/'
-      preLoaderRoute: typeof AppAdminTasksIndexRouteImport
-      parentRoute: typeof AppAdminRoute
+      preLoaderRoute: typeof AppTasksIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/_admin/tasks/new': {
       id: '/_app/_admin/tasks/new'
@@ -206,12 +205,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersIndexRouteImport
       parentRoute: typeof AppAdminRoute
     }
-    '/_app/_admin/tasks/$taskId/': {
-      id: '/_app/_admin/tasks/$taskId/'
+    '/_app/tasks/$taskId/': {
+      id: '/_app/tasks/$taskId/'
       path: '/tasks/$taskId'
       fullPath: '/tasks/$taskId/'
-      preLoaderRoute: typeof AppAdminTasksTaskIdIndexRouteImport
-      parentRoute: typeof AppAdminRoute
+      preLoaderRoute: typeof AppTasksTaskIdIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/_admin/tasks/$taskId/edit': {
       id: '/_app/_admin/tasks/$taskId/edit'
@@ -239,21 +238,17 @@ declare module '@tanstack/react-router' {
 
 interface AppAdminRouteChildren {
   AppAdminTasksNewRoute: typeof AppAdminTasksNewRoute
-  AppAdminTasksIndexRoute: typeof AppAdminTasksIndexRoute
   AppAdminUsersIndexRoute: typeof AppAdminUsersIndexRoute
   AppAdminTasksTaskIdEditRoute: typeof AppAdminTasksTaskIdEditRoute
   AppAdminUsersUserIdEditRoute: typeof AppAdminUsersUserIdEditRoute
-  AppAdminTasksTaskIdIndexRoute: typeof AppAdminTasksTaskIdIndexRoute
   AppAdminUsersUserIdIndexRoute: typeof AppAdminUsersUserIdIndexRoute
 }
 
 const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminTasksNewRoute: AppAdminTasksNewRoute,
-  AppAdminTasksIndexRoute: AppAdminTasksIndexRoute,
   AppAdminUsersIndexRoute: AppAdminUsersIndexRoute,
   AppAdminTasksTaskIdEditRoute: AppAdminTasksTaskIdEditRoute,
   AppAdminUsersUserIdEditRoute: AppAdminUsersUserIdEditRoute,
-  AppAdminTasksTaskIdIndexRoute: AppAdminTasksTaskIdIndexRoute,
   AppAdminUsersUserIdIndexRoute: AppAdminUsersUserIdIndexRoute,
 }
 
@@ -265,12 +260,16 @@ interface AppRouteChildren {
   AppAdminRoute: typeof AppAdminRouteWithChildren
   AppFilesRoute: typeof AppFilesRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppTasksIndexRoute: typeof AppTasksIndexRoute
+  AppTasksTaskIdIndexRoute: typeof AppTasksTaskIdIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAdminRoute: AppAdminRouteWithChildren,
   AppFilesRoute: AppFilesRoute,
   AppIndexRoute: AppIndexRoute,
+  AppTasksIndexRoute: AppTasksIndexRoute,
+  AppTasksTaskIdIndexRoute: AppTasksTaskIdIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

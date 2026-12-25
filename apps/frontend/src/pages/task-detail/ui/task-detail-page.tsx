@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
+import { hasPermission, sessionQuery } from '@/entities/session';
 import { TaskPriorityBadge, TaskStatusBadge, taskDetailQuery } from '@/entities/task';
 import { DeleteTaskButton } from '@/features/delete-task';
 import { formatDateTime } from '@/shared/lib/utils';
@@ -9,6 +10,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/u
 
 export function TaskDetailPage({ taskId }: { taskId: string }) {
   const navigate = useNavigate();
+  const { data: session } = useQuery(sessionQuery());
   const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
 
   if (isPending) {
@@ -71,12 +73,14 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             {formatDateTime(task.meta.updatedAt)}
           </div>
         </CardContent>
-        <CardFooter className="gap-2">
-          <ButtonLink to="/tasks/$taskId/edit" params={{ taskId: task.id }}>
-            編集
-          </ButtonLink>
-          <DeleteTaskButton task={task} onDeleted={() => void navigate({ to: '/tasks' })} />
-        </CardFooter>
+        {hasPermission(session, 'task:write') && (
+          <CardFooter className="gap-2">
+            <ButtonLink to="/tasks/$taskId/edit" params={{ taskId: task.id }}>
+              編集
+            </ButtonLink>
+            <DeleteTaskButton task={task} onDeleted={() => void navigate({ to: '/tasks' })} />
+          </CardFooter>
+        )}
       </Card>
     </div>
   );

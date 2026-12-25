@@ -6,6 +6,9 @@ import { renderAt } from '@/__tests__/render-route';
 
 const detailGet = vi.fn();
 
+// 権限による見え方の差を検証するため、permissions をテストごとに差し替える。
+const { session } = vi.hoisted(() => ({ session: { permissions: [] as string[] } }));
+
 vi.mock('@/shared/api', () => ({
   client: {
     me: {
@@ -14,7 +17,7 @@ vi.mock('@/shared/api', () => ({
           rpcResponse({
             userSub: 'test-user',
             email: 'test@example.com',
-            permissions: ['task:read', 'task:write'],
+            permissions: session.permissions,
           }),
         ),
     },
@@ -33,6 +36,7 @@ vi.mock('@/shared/api', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  session.permissions = ['task:read', 'task:write'];
 });
 
 afterEach(() => {
@@ -62,6 +66,27 @@ describe('TaskDetailPage', () => {
     expect(card).toHaveTextContent('詳細の説明');
     expect(screen.getByTestId('task-status-badge')).toHaveTextContent('完了');
     expect(screen.getByTestId('task-priority-badge')).toHaveTextContent('高');
+  });
+
+  it('shows 編集 and 削除 with task:write', async () => {
+    detailGet.mockResolvedValue(rpcResponse(makeTask({ id: 'detail-1' })));
+
+    renderAt('/tasks/detail-1');
+
+    await screen.findByTestId('task-detail');
+    expect(screen.getByRole('link', { name: '編集' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '削除' })).toBeInTheDocument();
+  });
+
+  it('is read-only without task:write', async () => {
+    session.permissions = ['task:read'];
+    detailGet.mockResolvedValue(rpcResponse(makeTask({ id: 'detail-1' })));
+
+    renderAt('/tasks/detail-1');
+
+    await screen.findByTestId('task-detail');
+    expect(screen.queryByRole('link', { name: '編集' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '削除' })).not.toBeInTheDocument();
   });
 
   it('shows the error state when the task is not found', async () => {

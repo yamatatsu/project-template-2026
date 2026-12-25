@@ -11,7 +11,7 @@ import { DataTable, type DataTableColumnDef } from '@/shared/ui/data-table';
 
 const DEFAULT_PAGE_SIZE = 20;
 
-const columns: DataTableColumnDef<Task>[] = [
+const readonlyColumns: DataTableColumnDef<Task>[] = [
   {
     accessorKey: 'title',
     header: 'タイトル',
@@ -45,6 +45,10 @@ const columns: DataTableColumnDef<Task>[] = [
     header: '作成日',
     cell: ({ row }) => formatDateTime(row.original.meta.createdAt),
   },
+];
+
+const writableColumns: DataTableColumnDef<Task>[] = [
+  ...readonlyColumns,
   {
     id: 'actions',
     header: '操作',
@@ -64,7 +68,7 @@ const columns: DataTableColumnDef<Task>[] = [
   },
 ];
 
-export function TasksTable() {
+export function TasksTable({ readonly }: { readonly: boolean }) {
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -100,7 +104,7 @@ export function TasksTable() {
 
   return (
     <DataTable
-      columns={columns}
+      columns={readonly ? readonlyColumns : writableColumns}
       data={data.items}
       rowCount={data.total}
       pagination={pagination}
