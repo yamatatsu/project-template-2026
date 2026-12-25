@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -34,8 +34,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TasksTable', () => {
-  it('renders a row per task with title link and badges', async () => {
+describe('TaskList', () => {
+  it('renders a card per task with title link and badges', async () => {
     tasksGet.mockResolvedValue(
       rpcResponse(
         makeTaskList([
@@ -47,7 +47,7 @@ describe('TasksTable', () => {
 
     renderAt('/tasks');
 
-    await screen.findByTestId('tasks-table');
+    await screen.findByRole('list', { name: 'タスク一覧' });
 
     const linkA = screen.getByRole('link', { name: 'タスクA' });
     expect(linkA).toHaveAttribute('href', '/tasks/a');
@@ -66,8 +66,8 @@ describe('TasksTable', () => {
 
     renderAt('/tasks');
 
-    expect(await screen.findByTestId('tasks-table-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('tasks-table')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('task-list-empty')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'タスク一覧' })).not.toBeInTheDocument();
   });
 
   it('requests the next page when 次へ is clicked', async () => {
@@ -84,7 +84,7 @@ describe('TasksTable', () => {
 
     renderAt('/tasks');
 
-    await screen.findByTestId('tasks-table');
+    await screen.findByRole('list', { name: 'タスク一覧' });
     expect(tasksGet).toHaveBeenLastCalledWith({ query: { page: '1', pageSize: '20' } });
     expect(screen.getByText('1 / 2 ページ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '前へ' })).toBeDisabled();
@@ -94,6 +94,49 @@ describe('TasksTable', () => {
     expect(tasksGet).toHaveBeenLastCalledWith({ query: { page: '2', pageSize: '20' } });
   });
 
+  it('keeps the current page and marks the selected card when a task is opened', async () => {
+    tasksGet.mockImplementation(({ query }: { query: { page: string } }) =>
+      Promise.resolve(
+        rpcResponse(
+          makeTaskList([makeTask({ id: `p${query.page}`, title: `${query.page}ページ目` })], 25),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+
+    renderAt('/tasks');
+
+    await user.click(await screen.findByRole('button', { name: '次へ' }));
+    const link = await screen.findByRole('link', { name: '2ページ目' });
+    expect(link).not.toHaveAttribute('aria-current');
+    await user.click(link);
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: '2ページ目' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    expect(screen.getByText('2 / 2 ページ')).toBeInTheDocument();
+  });
+
+  it('goes back to the last page when the current page no longer exists', async () => {
+    // 2 ページ目を開いたら、ほかの人の削除で全体が 1 ページに減っていた状況。
+    tasksGet.mockImplementation(({ query }: { query: { page: string } }) =>
+      Promise.resolve(
+        rpcResponse(query.page === '1' ? makeTaskList([makeTask()], 21) : makeTaskList([], 20)),
+      ),
+    );
+    const user = userEvent.setup();
+
+    renderAt('/tasks');
+
+    await user.click(await screen.findByRole('button', { name: '次へ' }));
+
+    expect(await screen.findByRole('link', { name: 'サンプルタスク' })).toBeInTheDocument();
+    expect(screen.getByText('1 / 2 ページ')).toBeInTheDocument();
+  });
+
   it('shows the error state when the request fails', async () => {
     tasksGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
 
@@ -101,7 +144,7 @@ describe('TasksTable', () => {
 
     // 共有の QueryClient は失敗した query をリトライする（デフォルト 3 回）ため、長めに待つ。
     expect(
-      await screen.findByTestId('tasks-table-error', {}, { timeout: 15000 }),
+      await screen.findByTestId('task-list-error', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
   }, 20000);
 });

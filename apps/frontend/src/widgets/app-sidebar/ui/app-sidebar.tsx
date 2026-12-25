@@ -46,7 +46,7 @@ export function AppSidebar() {
               {visibleItems.map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
-                    isActive={pathname === item.to}
+                    isActive={pathname === item.to || pathname.startsWith(`${item.to}/`)}
                     render={
                       <Link to={item.to}>
                         <item.icon />

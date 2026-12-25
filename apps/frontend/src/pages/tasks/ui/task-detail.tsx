@@ -1,21 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { hasPermission, sessionQuery } from '@/entities/session';
 import { TaskPriorityBadge, TaskStatusBadge, taskDetailQuery } from '@/entities/task';
 import { DeleteTaskButton } from '@/features/delete-task';
 import { formatDateTime } from '@/shared/lib/utils';
 import { ButtonLink } from '@/shared/ui/button-link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/card';
 
-export function TaskDetailPage({ taskId }: { taskId: string }) {
+export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
   const navigate = useNavigate();
-  const { data: session } = useQuery(sessionQuery());
   const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
 
   if (isPending) {
     return (
-      <p className="text-muted-foreground p-6 text-sm" data-testid="task-detail-loading">
+      <p className="text-muted-foreground text-sm" data-testid="task-detail-loading">
         読み込み中...
       </p>
     );
@@ -23,11 +21,11 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
 
   if (isError || !task) {
     return (
-      <div className="flex flex-col gap-4 p-6">
+      <div className="flex flex-col items-start gap-4">
         <p className="text-destructive text-sm" data-testid="task-detail-error">
           タスクが見つかりませんでした。
         </p>
-        <ButtonLink to="/tasks" variant="outline">
+        <ButtonLink to="/tasks" variant="outline" className="lg:hidden">
           一覧へ戻る
         </ButtonLink>
       </div>
@@ -35,12 +33,12 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <section aria-label="タスク詳細" className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <ButtonLink to="/tasks" variant="ghost" size="sm">
+        <ButtonLink to="/tasks" variant="ghost" size="sm" className="lg:hidden">
           ← 一覧へ
         </ButtonLink>
-        <h1 className="text-2xl font-bold">タスク詳細</h1>
+        <h2 className="text-2xl font-bold">タスク詳細</h2>
       </div>
 
       <Card data-testid="task-detail">
@@ -73,7 +71,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             {formatDateTime(task.meta.updatedAt)}
           </div>
         </CardContent>
-        {hasPermission(session, 'task:write') && (
+        {canWrite && (
           <CardFooter className="gap-2">
             <ButtonLink to="/tasks/$taskId/edit" params={{ taskId: task.id }}>
               編集
@@ -82,6 +80,6 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
           </CardFooter>
         )}
       </Card>
-    </div>
+    </section>
   );
 }

@@ -5,6 +5,9 @@ import { storageStatePath } from './roles.ts';
 test.use({ storageState: storageStatePath('admin') });
 
 test('admin はタスクを作成・編集・削除できる', async ({ page }) => {
+  // 同じタイトルが一覧のカードにも出るので、詳細の中に絞って確かめる。
+  const detail = page.getByRole('region', { name: 'タスク詳細' });
+
   await page.goto('/tasks');
   await page.getByRole('link', { name: '新規作成' }).click();
 
@@ -12,17 +15,15 @@ test('admin はタスクを作成・編集・削除できる', async ({ page }) 
   await page.getByLabel('説明').fill('E2E から入力した説明');
   await page.getByRole('button', { name: '作成' }).click();
 
-  await expect(page.getByRole('heading', { name: 'タスク詳細' })).toBeVisible();
-  await expect(page.getByText('E2E で作成したタスク')).toBeVisible();
-  await expect(page.getByText('E2E から入力した説明')).toBeVisible();
+  await expect(detail.getByText('E2E で作成したタスク')).toBeVisible();
+  await expect(detail.getByText('E2E から入力した説明')).toBeVisible();
 
   await page.getByRole('link', { name: '編集' }).click();
   await expect(page.getByRole('heading', { name: 'タスクを編集' })).toBeVisible();
   await page.getByLabel('タイトル').fill('E2E で編集したタスク');
   await page.getByRole('button', { name: '更新' }).click();
 
-  await expect(page.getByRole('heading', { name: 'タスク詳細' })).toBeVisible();
-  await expect(page.getByText('E2E で編集したタスク')).toBeVisible();
+  await expect(detail.getByText('E2E で編集したタスク')).toBeVisible();
 
   await page.getByRole('button', { name: '削除' }).click();
   const dialog = page.getByRole('dialog', { name: 'タスクを削除しますか？' });
@@ -30,4 +31,40 @@ test('admin はタスクを作成・編集・削除できる', async ({ page }) 
 
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole('link', { name: 'E2E で編集したタスク' })).toHaveCount(0);
+});
+
+test('一覧を残したまま、選んだタスクの詳細を切り替えられる', async ({ page }) => {
+  const list = page.getByRole('list', { name: 'タスク一覧' });
+  const detail = page.getByRole('region', { name: 'タスク詳細' });
+
+  await page.goto('/tasks');
+  await expect(page.getByText('タスクを選択してください。')).toBeVisible();
+
+  await list.getByRole('link', { name: 'サンプルタスク #1', exact: true }).click();
+  await expect(detail.getByText('サンプルタスク #1', { exact: true })).toBeVisible();
+
+  await list.getByRole('link', { name: 'サンプルタスク #2', exact: true }).click();
+  await expect(detail.getByText('サンプルタスク #2', { exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expect(detail.getByText('サンプルタスク #1', { exact: true })).toBeVisible();
+});
+
+test.describe('狭い画面', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('一覧と詳細を片方ずつ表示し、行き来できる', async ({ page }) => {
+    const list = page.getByRole('list', { name: 'タスク一覧' });
+    const detail = page.getByRole('region', { name: 'タスク詳細' });
+
+    await page.goto('/tasks');
+    // 一覧を下まで送った状態から開いても、詳細が先頭から見えることも確かめる。
+    await list.getByRole('link').last().click();
+    await expect(detail.getByRole('heading', { name: 'タスク詳細' })).toBeInViewport();
+    await expect(list).toBeHidden();
+
+    await page.getByRole('link', { name: '← 一覧へ' }).click();
+    await expect(list).toBeVisible();
+    await expect(detail).toBeHidden();
+  });
 });
