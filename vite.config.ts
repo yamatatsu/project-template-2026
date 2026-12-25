@@ -79,6 +79,20 @@ export default defineConfig({
         },
       },
       {
+        files: ['apps/e2e/**/*.ts'],
+        rules: {
+          // vitest プラグインの no-disabled-tests は @playwright/test の test を見ないので、ここで止める。
+          // test.describe.skip も拾うため、オブジェクトを絞らずプロパティ名だけで禁じる。
+          'no-restricted-properties': [
+            'error',
+            { property: 'skip', message: 'テストを止めて通さず、原因を直す。' },
+            { property: 'fixme', message: 'テストを止めて通さず、原因を直す。' },
+            { property: 'fail', message: '落ちることを期待値にせず、原因を直す。' },
+            { property: 'only', message: '一部のテストだけを走らせたままコミットしない。' },
+          ],
+        },
+      },
+      {
         files: ['apps/iac/**/*.ts'],
         rules: {
           'no-new': 'off',
