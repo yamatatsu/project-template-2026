@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "e2e": "vp run e2e:browser && playwright test",
+    "e2e:pending": "vp run e2e:browser && E2E_PENDING=1 playwright test tests/pending/",
     "e2e:update-snapshots": "vp run e2e:browser && playwright test --update-snapshots",
     "e2e:browser": "docker compose --profile e2e up -d --wait playwright"
   },

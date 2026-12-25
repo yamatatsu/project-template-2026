@@ -11,6 +11,7 @@
     "test": "vp run -r test",
     "steiger": "vp run @icasu/frontend#steiger",
     "e2e": "vp run @icasu/e2e#e2e",
+    "e2e:pending": "vp run @icasu/e2e#e2e:pending",
     "e2e:update-snapshots": "vp run @icasu/e2e#e2e:update-snapshots",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
