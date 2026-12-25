@@ -5,6 +5,8 @@ name: Acceptance approval
 # 根拠は docs/adr/0017-auto-merge-first.md。
 on:
   # pull_request だと PR 側で書き換えた判定が動くので、main の workflow が動く pull_request_target を使う。
+  # 公開リポジトリでは GitHub がこの event を既定で止めるので、リポジトリの Actions のポリシーで許可しておく
+  # （許可が無いと run は startup_failure になる）。
   # この event は書き込み権限を持つため、PR のコードを checkout・実行しない（判定は git の差分を読むだけ）。
   pull_request_target:
     types: [opened, synchronize, reopened]
