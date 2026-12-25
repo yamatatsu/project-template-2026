@@ -98,8 +98,8 @@
   - backend と Vite は、その worktree の `.env` のポートで起動する。動いていればそれを使う。
   - oidc-server-mock の画面からログインし、role ごとのログイン状態を保存して使い回す。
 - 最初に書く動線: タスクの作成〜編集〜削除（admin）、権限によるメニューと画面の出し分け（admin / member）。
-  ファイルのアップロードと楽観ロックの競合は、
-  [#38](https://github.com/yamatatsu/project-template-2026/issues/38) で足す。
+  ファイルのアップロードと楽観ロックの競合の E2E は足さない（対応予定なし）。対象の機能は大きく形を変える
+  構想があり、今の動きを E2E で固定しても作り直しになるため。
 - ロケーターは role / label を優先する（既存の RTL テストと同じ方針）。
 
 受け入れ条件: 新しい worktree で `vp run local:env` → `vp run local:up` → `vp run e2e` の手順で E2E が通り、
