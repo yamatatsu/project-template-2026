@@ -53,5 +53,4 @@ ADR へリンクする。
 | [0014](0014-pr-based-flow-and-quality-gates.md)     | main への変更を PR 経由にし、品質ゲートは人が操作して評価する形から始める                   | 採用（決定 3・4 は → 0017） |
 | [0015](0015-worktree-local-env-and-e2e-db-reset.md) | ローカル環境は worktree ごとに 1 組持ち、E2E はその DB を作り直してから流す                 | 採用                        |
 | [0016](0016-ai-review-on-actions.md)                | AI レビューを GitHub Actions で回し、当面は個人の Claude サブスクリプションのトークンを使う | 採用                        |
-| [0017](0017-auto-merge-first.md)                    | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                   | 採用（決定 2 は → 0018）    |
-| [0018](0018-approve-test-content-in-one-pr.md)      | 受け入れテストの承認は PR を分けず、1 つの PR の中でテストの中身に対して行う                | 採用                        |
+| [0017](0017-auto-merge-first.md)                    | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                   | 採用                        |

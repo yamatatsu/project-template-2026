@@ -3,7 +3,7 @@
 - ステータス: **未着手**
 - 対象: `.github/`（ワークフロー・Issue テンプレート）・`.claude/skills/`・`apps/e2e`・ルート `CLAUDE.md` と、
   GitHub リポジトリの設定（オーナーに依頼する）
-- 根拠: [ADR 0017](../adr/0017-auto-merge-first.md)・[ADR 0018](../adr/0018-approve-test-content-in-one-pr.md)。土台は[実装計画 0003](0003-pr-flow-and-quality-gates.md)で
+- 根拠: [ADR 0017](../adr/0017-auto-merge-first.md)。土台は[実装計画 0003](0003-pr-flow-and-quality-gates.md)で
   作ったもの（`ci-gate`・E2E・基準画像の比較・`guarded-paths`・AI レビュー・`open-pr` / `/review-pr`）をそのまま使う。
 
 このドキュメントは**上から順に進める**ことを前提に並べてある。各ステップの「受け入れ条件」を満たしてから

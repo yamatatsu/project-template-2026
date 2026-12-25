@@ -2,7 +2,7 @@ name: Acceptance approval
 
 # PR が受け入れテスト（apps/e2e/tests/acceptance/）を変えたら、人の承認を求める。承認は `/approve-tests` の
 # コメントで行い、その時点のテストの中身に対して効く。後から中身が変わると、もう一度承認が要る。
-# 根拠は docs/adr/0018-approve-test-content-in-one-pr.md。
+# 根拠は docs/adr/0017-auto-merge-first.md。
 on:
   # pull_request だと PR 側で書き換えた判定が動くので、main の workflow が動く pull_request_target を使う。
   # この event は書き込み権限を持つため、PR のコードを checkout・実行しない（判定は git の差分を読むだけ）。

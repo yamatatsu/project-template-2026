@@ -6,7 +6,7 @@ description: このリポジトリ（project-template-2026）で、Issue の受�
 # 受け入れ条件をテストにして、承認を受ける
 
 受け入れテストは実装と同じ PR に入れる。**人はテストの中身を承認し、中身が変わると承認は無効になる**
-（[ADR 0018](../../../docs/adr/0018-approve-test-content-in-one-pr.md)）。承認を待たずに実装を進めてよい。
+（[ADR 0017](../../../docs/adr/0017-auto-merge-first.md)）。承認を待たずに実装を進めてよい。
 
 ## 1. 受け入れ条件をそろえる
 
