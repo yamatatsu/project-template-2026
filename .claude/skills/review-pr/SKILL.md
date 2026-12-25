@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: 人が PR を確認するための手順。`/review-pr <PR 番号>` で呼ぶ。PR を専用の worktree に取り出してローカル環境を起動し、確認する画面と受け入れ条件の一覧、AI レビューの指摘をまとめて示す。
+description: 人が PR を確認するための手順。`/review-pr <PR 番号>` で呼ぶ。PR のローカル環境を worktree で起動し、人が確かめること、自動テストで確認済みの受け入れ条件、AI レビューの指摘をまとめて示す。
 disable-model-invocation: true
 argument-hint: <PR 番号>
 ---
@@ -24,8 +24,20 @@ argument-hint: <PR 番号>
 
 ## 2. 確認用の環境を立てる
 
-PR ごとに worktree を分ける（今の作業を止めずに済み、DB も分かれる）。メインの checkout のルート
-（`dirname "$(git rev-parse --path-format=absolute --git-common-dir)"`）で:
+### 使う worktree を決める
+
+`git rev-parse HEAD` と `gh pr view <番号> --json headRefOid`、`git status --short` を見て選ぶ。
+
+| 今のセッション                                                     | 使う worktree                                      |
+| ------------------------------------------------------------------ | -------------------------------------------------- |
+| メインの checkout にいる                                           | 下の手順で確認用の worktree を作る                 |
+| worktree に入っていて、HEAD が PR の先頭と同じ・未コミットの変更なし | その worktree をそのまま使う（PR を実装した直後など） |
+| worktree に入っていて、上に当てはまらない                          | 作らずに止まり、新しいセッションで呼び直すよう頼む |
+
+worktree に入ったセッションからは、その外の git 操作が拒否される。別のディレクトリから実行するなどして
+迂回しない。
+
+確認用の worktree は PR ごとに分ける（今の作業を止めずに済み、DB も分かれる）。メインの checkout のルートで:
 
 ```sh
 git fetch origin pull/<番号>/head:review/pr-<番号>
@@ -35,13 +47,19 @@ git worktree add .claude/worktrees/review-pr-<番号> review/pr-<番号>
 既にあれば `git -C .claude/worktrees/review-pr-<番号> pull --ff-only origin pull/<番号>/head` で最新にする
 （失敗したら worktree を作り直す）。
 
+### 起動して、使えることを確かめる
+
 worktree の中で、順に:
 
 1. `vp install`
 2. `vp run local:env`（空いているポートで `.env` を作る。既にあれば作らない）
 3. `vp run local:up`
-4. `vp run db:migrate` → `vp run db:seed`
-5. `vp run dev` をバックグラウンドで起動し、`.env` の `DEV_PORT` の URL が応答するまで待つ
+4. `vp run dev` をバックグラウンドで起動し、`http://localhost:<DEV_PORT>/` が 200、`/api/me` が 401（未ログイン）を
+   返すまで待つ。画面だけでなく API も見るのは、API が落ちていても画面の URL は 200 を返すため
+5. `vp run e2e --project=auth`。DB を作り直して seed を入れ、admin と member で実際にログインする。環境を
+   使い回すときも必ず流す（前回の確認や E2E が変えたデータを残さないため）
+
+どれかが失敗したら、直すか原因を伝える。使えない環境の URL を渡さない。
 
 ## 3. AI レビュー
 
@@ -49,19 +67,33 @@ AI レビューは GitHub Actions（`AI review` ワークフロー）が PR に�
 `gh api repos/{owner}/{repo}/pulls/<番号>/comments` で「AI レビュー」の総括と行への指摘を読み、まとめて示す。
 
 AI レビューがまだ無い・最新の push より古いときは、ユーザーに PR へ `/review` とコメントして再レビューを依頼するか
-聞く。急ぐなら、このセッションで `code-review` スキルをこの PR を対象に呼ぶ（実装したセッションとは
-文脈が別なので代わりになる）。その結果は PR に書き込まず、ユーザーに渡す。
+聞く。急ぐなら、`code-review` スキルをこの PR を対象に呼ぶ。ただし、このセッションが PR を実装したなら
+呼ばず、新しいセッションで呼ぶよう伝える（実装と別の文脈で見ることに意味があるため）。
+結果は PR に書き込まず、ユーザーに渡す。
 
 ## 4. ユーザーに渡す
 
 次の形で示す。
 
 - **開く URL**: `http://localhost:<DEV_PORT>`。ログインは `admin` / `admin`（管理者）、`member` / `member`。
-- **画面で確かめること**: 変わったルートごとに、何をすればよいか（受け入れ条件から導く）。
-  admin と member で見え方が変わる変更なら両方。
-- **受け入れ条件の表**: 条件 / エージェントの申告 / 人が確かめる方法。
+- **人にしか確かめられないこと**（最初に、目立つように）: 自動テストが見ていない挙動、使い勝手や見た目の良し悪し、
+  PR が受け入れた制約を許容できるか。変わったルートごとに、何をして何を見ればよいかを書く。admin と member で
+  見え方が変わるなら両方。
+- **自動テストで確認済みの受け入れ条件**（短く）: 条件 / 確かめているテスト。PR 本文の申告を写さず、そのテストが
+  差分や既存のテストに実際にあり、条件を確かめていることを見てから載せる。見つからない条件は上の
+  「人にしか確かめられないこと」へ移す。
 - **注意して見る点**: `guarded-paths` の対象と本文の申告が合っているか、基準画像の変更、AI レビューの指摘、
   本文の「確認してほしいこと」。
-- **片付け**: 確認が終わったら、worktree の中で `docker compose down -v`、ルートで
-  `git worktree remove .claude/worktrees/review-pr-<番号>` と `git branch -D review/pr-<番号>`。
-  ユーザーが頼めば代わりに行う（`vp run dev` はこのセッションで止める）。
+- **レビューの独立性**: このセッションが PR を実装したなら、そう書く（まとめが第三者の目ではないため）。
+- **片付け**: 確認が終わったら頼めば行うことを伝える。
+
+## 5. 片付ける（ユーザーに頼まれたら）
+
+1. `vp run dev` を止める（自分が起動したものだけ）。
+2. worktree の中で `docker compose --profile e2e down -v`（`--profile e2e` が無いとブラウザのコンテナが残る）。
+3. `git status --short` が空で、HEAD が push 済みであることを確かめる。残っている変更があれば消さずに聞く。
+4. worktree を消す。
+   - 確認用に作ったもの: メインの checkout のルートで `git worktree remove .claude/worktrees/review-pr-<番号>` と
+     `git branch -D review/pr-<番号>`。
+   - 実装に使っていたもの: PR がマージ前なら、レビューの指摘を直すのにまだ使うかもしれないので、消してよいか
+     確かめてから消す。リモートのブランチは消さない。
