@@ -4,7 +4,7 @@
 #   acceptance-approval.sh check            今の head を判定する
 #   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身を承認してから判定する
 #
-# 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER
+# 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER, DEFAULT_BRANCH
 # PR のコードは実行せず、git の差分として読むだけにする（書き込み権限のある token で動くため）。
 set -euo pipefail
 
@@ -19,6 +19,13 @@ MAX_DIFF_CHARS=50000
 main() {
   local mode=$1 requested=${2:-}
   load_pr
+  # status は PR ではなく commit に付く。別の base との差分で「変更はない」と付けると、同じ commit の main 向けの
+  # PR でも効いてしまうので、判定しない（base を main に変えると、edited で判定し直される）。
+  if [ "$BASE" != "origin/$DEFAULT_BRANCH" ]; then
+    if [ "$mode" = approve ]; then reject "base が \`$DEFAULT_BRANCH\` ではない PR は承認できない。"; fi
+    echo "base が $DEFAULT_BRANCH ではないので判定しない"
+    return
+  fi
   if [ "$mode" = approve ]; then approve "$requested"; fi
   check
 }
@@ -33,11 +40,22 @@ load_pr() {
 
 approve() {
   local sha=$HEAD_SHA
-  if [[ $1 =~ ^[0-9a-f]{7,40}$ ]]; then
-    sha=$(git rev-parse --verify -q "$1^{commit}") || { echo "commit が見つからない: $1"; exit 1; }
-    git merge-base --is-ancestor "$sha" "$HEAD_SHA" || { echo "この PR の commit ではない: $1"; exit 1; }
+  if [ -n "$1" ]; then
+    # 読み取れない指定を head の承認とみなすと、見た後に push された中身まで承認してしまう。
+    [[ $1 =~ ^[0-9a-f]{7,40}$ ]] ||
+      reject 'commit の指定を読み取れない。小文字の 16 進 7〜40 桁を、記号で囲まずに書く。'
+    sha=$(git rev-parse --verify -q "$1^{commit}") || reject '指定された commit が見つからない。'
+    git merge-base --is-ancestor "$sha" "$HEAD_SHA" ||
+      reject '指定された commit は、今のこの PR に含まれていない（rebase などで無くなった場合も含む）。'
   fi
   set_status "$sha" "$APPROVED_CONTEXT" success "$(digest "$sha")"
+}
+
+reject() {
+  gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --silent \
+    -f body="受け入れテストは**承認されていない**。$1"
+  echo "承認しない: $1"
+  exit 1
 }
 
 check() {
