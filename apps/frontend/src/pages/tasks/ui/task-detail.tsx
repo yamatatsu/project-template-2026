@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useRouter } from '@tanstack/react-router';
 
 import { TaskPriorityBadge, TaskStatusBadge, taskDetailQuery } from '@/entities/task';
 import { DeleteTaskButton } from '@/features/delete-task';
@@ -8,8 +8,17 @@ import { ButtonLink } from '@/shared/ui/button-link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/card';
 
 export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
+
+  // 削除の応答を待つ間に別の画面へ移っていることがある。そのときは、今開いている画面を閉じない。
+  const leaveDeletedTask = () => {
+    const isStillOpen = router.matchRoute(
+      { to: '/tasks/$taskId', params: { taskId } },
+      { fuzzy: true }, // 編集画面も含める
+    );
+    if (isStillOpen) void router.navigate({ to: '/tasks' });
+  };
 
   if (isPending) {
     return (
@@ -76,7 +85,7 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
             <ButtonLink to="/tasks/$taskId/edit" params={{ taskId: task.id }}>
               編集
             </ButtonLink>
-            <DeleteTaskButton task={task} onDeleted={() => void navigate({ to: '/tasks' })} />
+            <DeleteTaskButton task={task} onDeleted={leaveDeletedTask} />
           </CardFooter>
         )}
       </Card>
