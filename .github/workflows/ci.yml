@@ -37,6 +37,13 @@ jobs:
           run-install: |
             args: ['--frozen-lockfile']
 
+      # workflow は構文エラーがあると起動しないだけで、PR には何も表示されない。必須でない AI レビューなどが
+      # 黙って止まるのを防ぐ。shellcheck の info / style は対象にしない。
+      - name: Workflow lint (actionlint)
+        run: >-
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo -e SHELLCHECK_OPTS='--severity=warning'
+          rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
+
       # fmt → lint → 型チェック（tsgolint が各パッケージの tsconfig.json で検査する）
       - name: Check
         run: vp check
