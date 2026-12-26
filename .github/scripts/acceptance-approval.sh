@@ -84,6 +84,7 @@ check() {
 }
 
 finish() {
+  if head_moved; then recheck; return; fi
   update_comment "$1"
   if is_waiting; then
     gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$WAITING_LABEL" --silent
@@ -91,6 +92,7 @@ finish() {
 }
 
 request_approval() {
+  if head_moved; then recheck; return; fi
   local since=$1 heading from
   if [ -n "$since" ]; then
     heading="承認した \`${since:0:7}\` の後に、受け入れテストが変わった。**下はその後の差分だけ。** 変えた理由は PR の本文にある。"
@@ -130,10 +132,24 @@ $diff
   if [ "$write" = create_comment ]; then add_waiting_label; fi
 }
 
+# 承認と push の run は並行に動く。古い head の結果でコメントとラベルを書くと、承認待ちなのにラベルが外れたり、
+# 記録したばかりの承認が新しい head に反映されなかったりする。
+head_moved() {
+  [ "$(gh api "repos/$REPO/pulls/$PR_NUMBER" -q .head.sha)" != "$HEAD_SHA" ]
+}
+
+recheck() {
+  echo '判定の途中で push されたので、新しい head で判定し直す'
+  load_pr
+  check
+}
+
 # ラベルはコメントの後に付ける。逆にすると、コメントに失敗したとき、次の判定でも通知されない。
 add_waiting_label() {
-  gh api -X POST "repos/$REPO/labels" --silent -f name="$WAITING_LABEL" -f color=fbca04 \
-    -f description='人が受け入れテストを読んで承認する' 2>/dev/null || true # 既にある
+  if ! gh api "repos/$REPO/labels/$WAITING_LABEL" --silent 2>/dev/null; then
+    gh api -X POST "repos/$REPO/labels" --silent -f name="$WAITING_LABEL" -f color=fbca04 \
+      -f description='人が受け入れテストを読んで承認する'
+  fi
   gh api -X POST "repos/$REPO/issues/$PR_NUMBER/labels" --silent -f "labels[]=$WAITING_LABEL"
 }
 

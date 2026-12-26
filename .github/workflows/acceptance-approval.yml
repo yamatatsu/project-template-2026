@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # まだ無いラベルを作るのに要る（pull-requests だけでは、既にあるラベルを付けることしかできない）。
+      issues: write
       statuses: write
       pull-requests: write
     env:
