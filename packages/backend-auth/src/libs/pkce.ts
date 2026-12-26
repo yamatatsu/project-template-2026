@@ -30,7 +30,7 @@ export function generateNonce(): string {
   return randomToken();
 }
 
-/** Cookie に保存する不透明な session id。ブラウザが目にする唯一のトークン。 */
+/** Cookie に保存する不透明な session id。 */
 export function generateSessionId(): string {
   return randomToken();
 }

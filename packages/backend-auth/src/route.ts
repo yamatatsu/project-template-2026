@@ -44,6 +44,7 @@ export function createAuthRoute(deps: AuthRouteDeps) {
       const nonce = generateNonce();
       const returnTo = c.req.query('returnTo') ?? '/';
       await store.saveState(state, { codeVerifier, nonce, returnTo });
+      cookies.setLoginCookie(c, state);
       return c.redirect(
         oidc.buildAuthorizeUrl({
           state,
@@ -64,6 +65,13 @@ export function createAuthRoute(deps: AuthRouteDeps) {
         auditAuth('auth.login.failed', { outcome: 'failure', reason: 'unknown-state' });
         return c.json({ error: 'invalid_state' }, 400);
       }
+      // state は URL に載るので、知っていることはログインを始めた本人の証明にならない。照合しないと、
+      // 他人が始めたログインの続きを開かされ、その人のアカウントでログインしてしまう（ログイン CSRF）。
+      if (!cookies.hasLoginCookie(c, state)) {
+        auditAuth('auth.login.failed', { outcome: 'failure', reason: 'browser-mismatch' });
+        return c.json({ error: 'invalid_state' }, 400);
+      }
+      cookies.clearLoginCookie(c, state);
 
       // 監査のために失敗を捉えるだけで、握り潰さず再 throw する（HTTP の結果は変えない）。
       const tokens = await oidc.exchangeCode(code, pending.codeVerifier).catch((err: unknown) => {
@@ -117,11 +125,17 @@ export function createAuthRoute(deps: AuthRouteDeps) {
 
 /**
  * ログイン後の遷移先として、同一オリジンのパスだけを通す（open-redirect ガード）。
- * 先頭が `/` かどうかだけでは不十分 —— `//evil.com` はスキーム相対の絶対 URL として、
- * `/\evil.com` はブラウザが `\` を `/` に正規化して、どちらも外部サイトへ遷移してしまう。
+ *
+ * 文字列の先頭を見るだけでは守れない。ブラウザは `\` を `/` に置き換え、タブと改行を取り除いて
+ * から解釈するので、`/<タブ>/evil.com` も外部サイトになる。そのためブラウザと同じ規則（WHATWG URL）
+ * で解釈した結果で判定し、返す値も解釈後のものにする。`/.//evil.com` は解釈後のパスが
+ * `//evil.com` になるので、オリジンの一致に加えてパスの形も確かめる。
  */
 function safeReturnPath(returnTo: string): string {
-  const isSameOriginPath =
-    returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\');
-  return isSameOriginPath ? returnTo : '/';
+  // 返すのはパスだけなので、基準のオリジンは実在しないものでよい。
+  const base = 'http://return-path.invalid';
+  if (!URL.canParse(returnTo, base)) return '/';
+  const url = new URL(returnTo, base);
+  if (url.origin !== base || url.pathname.startsWith('//')) return '/';
+  return `${url.pathname}${url.search}${url.hash}`;
 }

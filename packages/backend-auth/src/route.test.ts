@@ -87,9 +87,9 @@ beforeEach(() => {
     .get('/probe', (c) => c.json(c.get('session')));
 });
 
-/** レスポンスの Set-Cookie ヘッダから `name=value` の組を取り出す。 */
+/** レスポンスが発行した Cookie（削除の指示は除く）の `name=value` の組を取り出す。 */
 function cookieFrom(res: Response): string {
-  const setCookie = res.headers.get('set-cookie');
+  const setCookie = res.headers.getSetCookie().find((value) => !value.includes('Max-Age=0'));
   if (!setCookie) throw new Error('expected a Set-Cookie header');
   const [pair] = setCookie.split(';');
   if (pair === undefined) throw new Error('expected a cookie name=value pair');
@@ -110,10 +110,17 @@ function stateFrom(res: Response): string {
   return state;
 }
 
-/** /login を開始し、authorize リダイレクトに紐付いた `state` を返す。 */
-async function startLogin(returnTo = '/'): Promise<string> {
+/** /login を開始し、`state` と、開始したブラウザが持つ Cookie を返す。 */
+async function startLogin(returnTo = '/'): Promise<{ state: string; cookie: string }> {
   const res = await authRoute.request(`/login?returnTo=${encodeURIComponent(returnTo)}`);
-  return stateFrom(res);
+  return { state: stateFrom(res), cookie: cookieFrom(res) };
+}
+
+/** プロバイダから戻ってきたブラウザとして /callback を呼ぶ。 */
+async function returnFromProvider(state: string, cookie?: string): Promise<Response> {
+  return authRoute.request(`/callback?code=auth-code&state=${state}`, {
+    headers: cookie ? { cookie } : {},
+  });
 }
 
 /** ログインフローを完了し、署名付きセッション Cookie を返す。 */
@@ -127,7 +134,7 @@ async function authenticate(
   }> = {},
   returnTo = '/',
 ): Promise<string> {
-  const state = await startLogin(returnTo);
+  const login = await startLogin(returnTo);
   exchangeCode.mockResolvedValue({
     accessToken: 'access-token',
     refreshToken: 'refresh-token',
@@ -136,7 +143,7 @@ async function authenticate(
     ...tokens,
   });
   verifyIdToken.mockResolvedValue(claims);
-  const res = await authRoute.request(`/callback?code=auth-code&state=${state}`);
+  const res = await returnFromProvider(login.state, login.cookie);
   return cookieFrom(res);
 }
 
@@ -153,11 +160,24 @@ describe('GET /login', () => {
     expect(url.searchParams.get('state')).toBeTruthy();
     expect(url.searchParams.get('nonce')).toBeTruthy();
   });
+
+  // Strict だと、クロスサイトのプロバイダから /callback へ戻る遷移で送られず、ログインできなくなる。
+  it('binds the login to the browser with a short-lived HttpOnly, SameSite=Lax cookie', async () => {
+    const res = await authRoute.request('/login');
+
+    const setCookie = res.headers.get('set-cookie');
+    expect(setCookie).toMatch(new RegExp(`^sid-login-${stateFrom(res)}=`));
+    expect(setCookie).toContain('Max-Age=600');
+    expect(setCookie).toContain('Path=/');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('Secure');
+    expect(setCookie).toContain('SameSite=Lax');
+  });
 });
 
 describe('GET /callback', () => {
   it('exchanges the code, verifies the id_token, sets a session cookie, and redirects to returnTo', async () => {
-    const state = await startLogin('/dashboard');
+    const { state, cookie } = await startLogin('/dashboard');
     exchangeCode.mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
@@ -166,12 +186,16 @@ describe('GET /callback', () => {
     });
     verifyIdToken.mockResolvedValue({ sub: 'user-1', email: 'user@example.com' });
 
-    const res = await authRoute.request(`/callback?code=auth-code&state=${state}`);
+    const res = await returnFromProvider(state, cookie);
 
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/dashboard');
     expect(exchangeCode).toHaveBeenCalledWith('auth-code', expect.any(String));
     expect(cookieFrom(res)).toMatch(/^sid=/);
+    // ログイン中だけの Cookie は、使い終えたら残さない。
+    expect(res.headers.getSetCookie()).toContainEqual(
+      expect.stringMatching(new RegExp(`^sid-login-${state}=;.*Max-Age=0`)),
+    );
   });
 
   it('rejects a callback that is missing the code or state', async () => {
@@ -186,12 +210,64 @@ describe('GET /callback', () => {
     expect(await res.json()).toEqual({ error: 'invalid_state' });
   });
 
-  // `//…` はスキーム相対の絶対 URL、`/\…` はブラウザが `\` を `/` に正規化するため、
-  // 先頭が `/` でも外部サイトへ出てしまう。絶対 URL と合わせて 3 形すべてを固定する。
-  it.each(['https://evil.example/phish', '//evil.example/phish', '/\\evil.example/phish'])(
-    'refuses to redirect to an off-site returnTo (open-redirect guard): %s',
-    async (returnTo) => {
-      const state = await startLogin(returnTo);
+  describe('when the login was started in another browser (login CSRF)', () => {
+    beforeEach(() => {
+      exchangeCode.mockResolvedValue({
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        idToken: 'id-token',
+        expiresIn: 3600,
+      });
+      verifyIdToken.mockResolvedValue({ sub: 'someone-else' });
+    });
+
+    it('rejects a browser that has never started a login', async () => {
+      const { state } = await startLogin();
+
+      const res = await returnFromProvider(state);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_state' });
+      expect(res.headers.get('set-cookie')).toBeNull();
+      expect(exchangeCode).not.toHaveBeenCalled();
+    });
+
+    it('rejects a browser that has its own login in progress', async () => {
+      const other = await startLogin();
+      const own = await startLogin();
+
+      const res = await returnFromProvider(other.state, own.cookie);
+
+      expect(res.status).toBe(400);
+      expect(res.headers.get('set-cookie')).toBeNull();
+      expect(exchangeCode).not.toHaveBeenCalled();
+    });
+  });
+
+  it('completes logins started at the same time in several tabs of the same browser', async () => {
+    exchangeCode.mockResolvedValue({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      idToken: 'id-token',
+      expiresIn: 3600,
+    });
+    verifyIdToken.mockResolvedValue({ sub: 'user-1' });
+    const first = await startLogin('/first');
+    const second = await startLogin('/second');
+    // 名前が同じなら、ブラウザには後から発行された方だけが残る。
+    const jar = new Map([first.cookie, second.cookie].map((pair) => [pair.split('=')[0], pair]));
+    const cookie = [...jar.values()].join('; ');
+
+    const firstRes = await returnFromProvider(first.state, cookie);
+    const secondRes = await returnFromProvider(second.state, cookie);
+
+    expect(firstRes.headers.get('location')).toBe('/first');
+    expect(secondRes.headers.get('location')).toBe('/second');
+  });
+
+  describe('returnTo', () => {
+    async function redirectAfterLogin(returnTo: string): Promise<string | null> {
+      const { state, cookie } = await startLogin(returnTo);
       exchangeCode.mockResolvedValue({
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
@@ -199,12 +275,35 @@ describe('GET /callback', () => {
         expiresIn: 3600,
       });
       verifyIdToken.mockResolvedValue({ sub: 'user-1' });
+      const res = await returnFromProvider(state, cookie);
+      return res.headers.get('location');
+    }
 
-      const res = await authRoute.request(`/callback?code=auth-code&state=${state}`);
+    // 先頭が `/` でも、ブラウザの URL 解釈（`\\` の置き換え・タブと改行の除去・`.` の解決）を経ると
+    // 外部サイトになる形がある。
+    it.each([
+      'https://evil.example/phish',
+      '//evil.example/phish',
+      '/\\evil.example/phish',
+      '/\t/evil.example/phish',
+      '/\n/evil.example/phish',
+      '/\r\\evil.example/phish',
+      '\t//evil.example/phish',
+      '/.//evil.example/phish',
+      '/tasks/..//evil.example/phish',
+      'javascript:alert(1)',
+    ])('refuses to redirect off-site (open-redirect guard): %j', async (returnTo) => {
+      expect(await redirectAfterLogin(returnTo)).toBe('/');
+    });
 
-      expect(res.headers.get('location')).toBe('/');
-    },
-  );
+    it.each([
+      ['/tasks?status=todo&q=a%2Fb#detail', '/tasks?status=todo&q=a%2Fb#detail'],
+      ['/files?next=//evil.example', '/files?next=//evil.example'],
+      ['/files/資料', '/files/%E8%B3%87%E6%96%99'],
+    ])('keeps a same-origin path: %j', async (returnTo, expected) => {
+      expect(await redirectAfterLogin(returnTo)).toBe(expected);
+    });
+  });
 });
 
 describe('protected routes (requireSession integration)', () => {
@@ -284,12 +383,14 @@ describe('GET /logout', () => {
     const cookies = createCookies(hostConfig.cookie);
     const store = createInMemoryStore();
     const oidc = { ...createOidcClient(hostConfig), exchangeCode, refreshTokens };
-    const route = createAuthRoute({ cookies, store, oidc, verifier: { verifyIdToken } });
+    const route = createAuthRoute({
+      cookies,
+      store,
+      oidc,
+      verifier: { verifyIdToken },
+    });
 
-    const state = await (async () => {
-      const res = await route.request('/login');
-      return stateFrom(res);
-    })();
+    const login = await route.request('/login');
     exchangeCode.mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
@@ -297,7 +398,11 @@ describe('GET /logout', () => {
       expiresIn: 3600,
     });
     verifyIdToken.mockResolvedValue({ sub: 'user-1' });
-    const cookie = cookieFrom(await route.request(`/callback?code=auth-code&state=${state}`));
+    const cookie = cookieFrom(
+      await route.request(`/callback?code=auth-code&state=${stateFrom(login)}`, {
+        headers: { cookie: cookieFrom(login) },
+      }),
+    );
 
     const res = await route.request('/logout', { headers: { cookie } });
 

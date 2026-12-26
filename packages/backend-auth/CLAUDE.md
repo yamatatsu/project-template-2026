@@ -19,11 +19,11 @@ src/
   audit.ts        # 認証（authN）の監査イベント名の単一定義源 + auditAuth
   libs/
     config.ts     # AuthConfig 型 + loadAuthConfigFromEnv（env→config、起動時に一括検証）
-    cookie.ts     # createCookies: 署名付きセッション Cookie（HttpOnly / SameSite=Strict / __Host-）
+    cookie.ts     # createCookies: 署名付きセッション Cookie（SameSite=Strict）と、ログイン中だけの Cookie（SameSite=Lax）
     oidc.ts       # createOidcClient: authorize URL / トークンエンドポイント / logout URL、TokenError
     jwks.ts       # createIdTokenVerifier: id_token の JWKS 検証（jose）
     pkce.ts       # PKCE verifier/challenge・state・nonce・sessionId 生成（状態なし）
-    session-lifetime.ts # セッションの絶対寿命定数（Cookie maxAge と DynamoDB TTL の単一定義源）
+    session-lifetime.ts # セッションの絶対寿命と、ログイン往復の猶予（Cookie maxAge と DynamoDB TTL の単一定義源）
     session.ts    # createSessionStore: DynamoDB 上のセッション & 一時 state ストア
     auth.test.ts  # libs 単体の仕様（後述）
 ```
@@ -52,7 +52,7 @@ src/
   フロントの Hono RPC クライアントに流れるため、途中変数に分解しない（`tasks` ルートと同じ規約）。
 - **ステートフルな部品は `createAuth` で1度だけ構築する**。DynamoDB クライアント（`session.ts`）
   とリモート JWKS（`jwks.ts`）は各ファクトリのクロージャに閉じ込め、リクエストごとに作らない。
-- **RFC 10017 の BFF パターンのセキュリティプロファイル**。ブラウザが持つのは不透明・署名付きの session id を載せた
+- **RFC 10017 の BFF パターンのセキュリティプロファイル**。ブラウザがログイン後に使うのは不透明・署名付きの session id を載せた
   Cookie のみ（HttpOnly / SameSite=Strict / 本番は `__Host-` プレフィックス）。アクセス／
   リフレッシュ／id トークンはサーバ側（`session.ts` の DynamoDB）だけに保持する。
 - **トークンのリフレッシュ**。`requireSession` は失効間近のアクセストークンを透過的に更新し、
