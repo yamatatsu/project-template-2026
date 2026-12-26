@@ -149,7 +149,7 @@ function act(pr, { action, reasons }) {
   }
 }
 
-/** `Closes #<番号>` の Issue を閉じる。GITHUB_TOKEN でのマージでは GitHub が閉じない（#72 で確認）。 */
+/** `Closes #<番号>` の Issue を閉じる。GITHUB_TOKEN でのマージでは GitHub が閉じない（ADR 0019 の追記）。 */
 function closeLinkedIssues(number) {
   const [owner, name] = REPO.split('/');
   const { data } = api('POST', 'graphql', {
