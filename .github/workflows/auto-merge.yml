@@ -9,6 +9,9 @@ on:
   workflow_run:
     workflows: [CI, AI review, Acceptance approval]
     types: [completed]
+  # 上の契機では拾えない変化（人が needs-human を外した、衝突の確認が長引いたなど）で、PR が止まったままにならないようにする。
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -16,7 +19,11 @@ permissions: {}
 jobs:
   judge:
     # 関係のないコメントでも上の workflow の run は作られる（ジョブはすべて skipped になる）ので、ここで落とす。
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped'
+    # 定期実行は、有効にしていない間は課金の対象になるジョブを起こさない。
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.AUTO_MERGE == 'true') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped')
     # 判定とマージが重ならないように 1 つずつ動かす。待っている run は新しいものに置き換わってよい（毎回すべての PR を
     # 見るため）。workflow に付けると、上の if で何もしない run までが、待っている run を取り消してしまう。
     concurrency:

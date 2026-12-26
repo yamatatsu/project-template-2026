@@ -4,7 +4,9 @@
 // 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md。
 //
 // 必要な環境変数: GH_TOKEN, REPO（owner/name）, DEFAULT_BRANCH, AUTO_MERGE
+// 任意: MERGEABLE_RETRY_MS（テストで待ち時間を縮める）
 import { execFileSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const { REPO, DEFAULT_BRANCH, AUTO_MERGE } = process.env;
 const BOT = 'github-actions[bot]';
@@ -40,14 +42,16 @@ const HUMAN_AREAS = [
 ];
 const DOCS = /^docs\/|\.md$/u;
 
-function main() {
+async function main() {
   const enabled = AUTO_MERGE === 'true';
   console.log(`## 自動マージの判定${enabled ? '' : '（試運転: 何も変えない）'}\n`);
   let failed = false;
   for (const { number } of apiList(`repos/${REPO}/pulls?state=open&per_page=100`)) {
     // 1 つの PR の失敗で、残りの PR の判定を止めない。
     try {
-      const pr = loadPr(number);
+      // 前の PR をマージすると次の PR の状態が変わるので、1 件ずつ順に見る。
+      // oxlint-disable-next-line no-await-in-loop
+      const pr = await loadPr(number);
       const decision = decide(pr);
       console.log(`- #${number}: **${decision.action}** ${decision.reasons.join(' / ')}`);
       if (enabled) act(pr, decision);
@@ -79,7 +83,8 @@ function decide(pr) {
     return { action: 'human', reasons: [`AI レビュー: ${pr.aiReview.description}`] };
   }
   if (pr.acceptance !== 'success') return wait(`受け入れテストの承認待ち（${pr.acceptance}）`);
-  if (pr.mergeable !== true) return wait('main と衝突しているか、GitHub が確認中');
+  if (pr.mergeable === null) return wait('衝突が無いかを GitHub が確認中');
+  if (!pr.mergeable) return wait('main と衝突している');
   return { action: 'merge', reasons: ['条件がそろった'] };
 }
 
@@ -138,8 +143,8 @@ function act(pr, { action, reasons }) {
   }
 }
 
-function loadPr(number) {
-  const pr = api('GET', `repos/${REPO}/pulls/${number}`);
+async function loadPr(number) {
+  const pr = await fetchPr(number);
   const sha = pr.head.sha;
   const statuses = apiList(`repos/${REPO}/commits/${sha}/statuses?per_page=100`);
   const labels = pr.labels.map((label) => label.name);
@@ -160,6 +165,14 @@ function loadPr(number) {
     aiReview: toAiReview(latestStatus(statuses, 'ai-review')),
     acceptance: latestStatus(statuses, 'acceptance-tests')?.state ?? 'none',
   };
+}
+
+/** main が進むと mergeable は null に戻り、取得をきっかけに GitHub が計算し直す。終わりを知らせるイベントは無い。 */
+async function fetchPr(number, retries = 4) {
+  const pr = api('GET', `repos/${REPO}/pulls/${number}`);
+  if (pr.mergeable !== null || pr.draft || retries === 0) return pr;
+  await sleep(Number(process.env.MERGEABLE_RETRY_MS ?? 3000));
+  return fetchPr(number, retries - 1);
 }
 
 function canWrite(login) {
@@ -287,4 +300,4 @@ function firstLine(error) {
   return String(error.stderr || error.message).split('\n')[0];
 }
 
-main();
+await main();
