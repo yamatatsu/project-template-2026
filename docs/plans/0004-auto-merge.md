@@ -135,21 +135,19 @@ PR、わざとバグを入れた PR で `needs-human` が出る。
 
 ### ステップ 5: 自動マージの判定ジョブ
 
-- `ci-gate` の成功と AI の判定がそろったときに走り、次をすべて満たせば auto-merge を有効にする。
+- `ci-gate` が成功し、AI の判定がそろったとき（AI レビューが回らない PR では `ci-gate` の成功だけ）に走り、次を
+  すべて満たせば auto-merge を有効にする。
   - 作成者がリポジトリの書き込み権限を持ち、fork ではない。
   - ラベル `needs-human` が付いていない。
-  - 対象外の領域に触れていない（ADR 0017 の決定 3 と、次の 2 つ。`guarded-paths` と同じく 1 か所に定義する）。
-    - エージェントへの指示: `.claude/`・`CLAUDE.md`・`.mcp.json`。誤りが以後のすべての変更に効き、その PR の
-      ゲートでは気付けないため。
-    - 依存: `package.json`・`pnpm-lock.yaml`・`pnpm-workspace.yaml`・`.npmrc`。悪意のあるパッケージは手元や
-      CI で実行された時点で被害が出て、revert では取り消せない。ロックファイルは AI レビューも読まないため。
+  - 対象外の領域に触れていない（[ADR 0017](../adr/0017-auto-merge-first.md) の決定 3 と
+    [ADR 0018](../adr/0018-auto-merge-exclusions.md)。`guarded-paths` と同じく 1 か所に定義する）。
   - commit status `acceptance-tests` が、今の head の SHA に対して成功している。
   - AI の判定が、今の head の SHA に対して `pass`。
 - 満たさないときは `needs-human` と理由のコメントを付ける。
 - auto-merge を有効にした後に push されたら、無効に戻す（判定をやり直す）。
 - リポジトリ変数で自動マージ全体を止められるようにする（緊急停止）。
 - 文書だけの PR（`docs/**` と、`.claude/`・`CLAUDE.md` 以外の `**/*.md`）は AI レビューが回らないので、
-  `needs-human` にする。判定が無いものは人に渡す（ADR 0017 の決定 5）という原則に合わせる。
+  `needs-human` にする（ADR 0018 の決定 3）。
 - AI レビューは push のたびには回らない。今の head に判定が無いときにレビューをやり直すか、人に渡すかを決める。
 - 自動マージを有効にする前に、過去の PR の再レビュー（本計画とは別に実施）で見つかった見落としを確かめ、同じ種類の
   バグを今のレビューが検出できるかを見る。
