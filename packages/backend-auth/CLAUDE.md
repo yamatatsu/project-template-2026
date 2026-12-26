@@ -19,11 +19,11 @@ src/
   audit.ts        # 認証（authN）の監査イベント名の単一定義源 + auditAuth
   libs/
     config.ts     # AuthConfig 型 + loadAuthConfigFromEnv（env→config、起動時に一括検証）
-    cookie.ts     # createCookies: 署名付きセッション Cookie（HttpOnly / SameSite=Strict / __Host-）
+    cookie.ts     # createCookies: 署名付きセッション Cookie（SameSite=Strict）と、ログイン中だけの Cookie（SameSite=Lax）
     oidc.ts       # createOidcClient: authorize URL / トークンエンドポイント / logout URL、TokenError
     jwks.ts       # createIdTokenVerifier: id_token の JWKS 検証（jose）
     pkce.ts       # PKCE verifier/challenge・state・nonce・sessionId 生成（状態なし）
-    session-lifetime.ts # セッションの絶対寿命定数（Cookie maxAge と DynamoDB TTL の単一定義源）
+    session-lifetime.ts # セッションの絶対寿命と、ログイン往復の猶予（Cookie maxAge と DynamoDB TTL の単一定義源）
     session.ts    # createSessionStore: DynamoDB 上のセッション & 一時 state ストア
     auth.test.ts  # libs 単体の仕様（後述）
 ```

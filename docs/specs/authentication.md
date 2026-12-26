@@ -270,6 +270,6 @@ sequenceDiagram
 - `packages/backend-auth/src/middleware.ts` — `createRequireSession`（検証＋自動リフレッシュ）
 - `packages/backend-auth/src/libs/session.ts` — DynamoDB のセッション & 一時 state ストア
 - `packages/backend-auth/src/libs/oidc.ts` — authorize URL・`/token`・logout URL・`TokenError`
-- `packages/backend-auth/src/libs/cookie.ts` — 署名付きセッション Cookie
+- `packages/backend-auth/src/libs/cookie.ts` — 署名付きセッション Cookie と、ログイン中だけの Cookie
 - `apps/frontend/src/features/auth`・`apps/frontend/src/entities/session` — `AuthGuard`・`sessionQuery`
 - `apps/iac/src/stacks/web` — Cognito・CloudFront・DynamoDB セッションテーブル

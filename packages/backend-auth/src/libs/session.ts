@@ -9,18 +9,6 @@ import {
 import type { AuthConfig } from './config.ts';
 import { LOGIN_LIFETIME_SECONDS } from './session-lifetime.ts';
 
-/**
- * DynamoDB を使ったセッション & 一時 state ストア。
- *
- * 単一テーブルを `pk` で名前空間分けする:
- *  - `sess#<sessionId>` — ユーザーのトークン（サーバ側のみ）。TTL はセッションの絶対失効時刻
- *    （`SessionData.expiresAt`。ログイン時に確定し、リフレッシュの再保存でも延長されない）。
- *  - `state#<state>`    — ログインリダイレクト中だけ生きる PKCE/nonce データ。
- *
- * `ttl`（epoch 秒）が DynamoDB TTL を駆動する。DynamoDB Local は実際にはアイテムを失効
- * させないため、読み取り時にも `ttl` を明示的にチェックする。
- */
-
 export interface PendingAuth {
   readonly codeVerifier: string;
   readonly nonce: string;
@@ -55,7 +43,17 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/** セッションストアを組み立てる。DynamoDB document client は1つだけ開く。 */
+/**
+ * DynamoDB を使ったセッション & 一時 state ストアを組み立てる。document client は1つだけ開く。
+ *
+ * 単一テーブルを `pk` で名前空間分けする:
+ *  - `sess#<sessionId>` — ユーザーのトークン（サーバ側のみ）。TTL はセッションの絶対失効時刻
+ *    （`SessionData.expiresAt`。ログイン時に確定し、リフレッシュの再保存でも延長されない）。
+ *  - `state#<state>`    — ログインリダイレクト中だけ生きる PKCE/nonce データ。
+ *
+ * `ttl`（epoch 秒）が DynamoDB TTL を駆動する。DynamoDB Local は実際にはアイテムを失効
+ * させないため、読み取り時にも `ttl` を明示的にチェックする。
+ */
 export function createSessionStore(cfg: AuthConfig['dynamo']): SessionStore {
   const client = new DynamoDBClient({
     region: cfg.region,
