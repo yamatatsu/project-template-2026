@@ -4,7 +4,8 @@
 // 「読んでいない範囲: なし」という申告は、読めていないことに気付いていないときにも出るため。
 // 判定が出せないときはすべて needs-human にする（根拠は docs/adr/0017-auto-merge-first.md の決定 5）。
 //
-// 必要な環境変数: REVIEW_OUTCOME（レビューの step の結果）, EXECUTION_FILE, STRUCTURED_OUTPUT
+// 必要な環境変数: REVIEW_OUTCOME（レビューの step の結果）, REVIEW_BASE, DEFAULT_BRANCH, EXECUTION_FILE,
+// STRUCTURED_OUTPUT
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -30,7 +31,7 @@ function findReasons() {
   if (answer.verdict !== 'pass' && reasons.length === 0) {
     reasons.push('AI が人の確認を求めた（理由の記載なし）');
   }
-  return [...reasons, ...findUnread(collectReads(messages))];
+  return [...reasons, ...findOtherBase(), ...findUnread(collectReads(messages))];
 }
 
 function isAnswer(value) {
@@ -39,6 +40,12 @@ function isAnswer(value) {
     Array.isArray(value.reasons) &&
     value.reasons.every((reason) => typeof reason === 'string')
   );
+}
+
+/** 判定は commit に残るので、別の base との差分だけを見た pass が、base を変えた後も効いてしまう。 */
+function findOtherBase() {
+  const { REVIEW_BASE: base, DEFAULT_BRANCH: defaultBranch } = process.env;
+  return base === defaultBranch ? [] : [`base が ${defaultBranch} ではない PR をレビューした`];
 }
 
 function findUnread(reads) {

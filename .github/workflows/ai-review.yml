@@ -9,9 +9,14 @@ name: AI review
 on:
   pull_request:
     types: [opened, reopened, ready_for_review]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
+    # 文書だけの PR では回さない。ただし、エージェントへの指示（skill・rules・CLAUDE.md）は以後のすべての変更に
+    # 効くので回す（後に書いた条件が優先される）。
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '.claude/**'
+      - '**/CLAUDE.md'
   # コメントで動く run は main のワークフローで動くので、PR 側でこのファイルを書き換えても効かない。
   issue_comment:
     types: [created]
@@ -104,6 +109,7 @@ jobs:
       # コマンドの出力は長いと切り詰められ、大きな PR では差分の後ろが読まれないまま「指摘なし」になる。
       # Read で確実に読み切れる大きさに、ファイルの境目で分けて渡す。
       - name: 差分をファイルに書き出す
+        id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -112,6 +118,7 @@ jobs:
           rm -rf .ai-review
           mkdir -p .ai-review
           base=$(gh pr view "$PR_NUMBER" -R "$REPO" --json baseRefName --jq .baseRefName)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           # `gh pr diff` は 300 ファイルを超える PR で失敗するので、手元の git で作る。
           git -c core.quotePath=false diff "origin/$base...HEAD" > "$RUNNER_TEMP/pr.diff"
           LC_ALL=C awk -v max=40000 '
@@ -248,6 +255,8 @@ jobs:
           SHA: ${{ steps.head.outputs.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVIEW_OUTCOME: ${{ steps.claude.outcome }}
+          REVIEW_BASE: ${{ steps.diff.outputs.base }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
         run: |
