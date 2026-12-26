@@ -74,6 +74,7 @@ jobs:
     # コメントと判定を書くためだけに、このジョブにだけ書き込みを渡す。
     permissions:
       contents: read
+      issues: read
       pull-requests: write
       statuses: write
     steps:
@@ -184,6 +185,7 @@ jobs:
 
             進め方:
             1. `gh pr view` で本文を読む。以前の AI レビューの総括は読まない（結論に引きずられないため）。
+               `Closes #<番号>` などで挙げられた Issue は `gh issue view` で読み、受け入れ条件の原文と突き合わせる。
             2. `.ai-review/index.txt` に、変更されたファイルと、その差分が入っている `.ai-review/part-*.diff` の対応がある。
                part をすべて、最後まで Read で読む（一度に読めなければ offset で続きを読む）。テストの差分も読む。
                `.ai-review/images.txt` があれば、挙がっている画像をすべて Read で見る。`.ai-review/before/` の下が変更前で、
@@ -244,7 +246,7 @@ jobs:
             --model claude-opus-5-6
             --permission-mode default
             --max-turns 100
-            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr view:*)"
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh issue view:*)"
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","needs-human"]},"reasons":{"type":"array","items":{"type":"string"}}},"required":["verdict","reasons"],"additionalProperties":false}'
 
       - name: 判定を残す
