@@ -112,11 +112,15 @@ function findHumanReasons(pr) {
 
 function act(pr, { action, reasons }) {
   if (action === 'human') {
-    if (!pr.labels.includes(LABEL)) addLabel(pr.number);
-    upsertComment(
+    // コメントの書き換えでは通知が届かないので、人の番になったときは新しく付ける。
+    const isNew = !pr.labels.includes(LABEL);
+    const writeComment = isNew ? createComment : updateComment;
+    writeComment(
       pr.number,
       `**自動ではマージしない。** 人が確かめてマージする（\`/review-pr ${pr.number}\`）。\n\n${reasons.map((reason) => `- ${reason}`).join('\n')}`,
     );
+    // コメントより先に付けると、コメントに失敗したとき、次の判定でも通知されない。
+    if (isNew) addLabel(pr.number);
     return;
   }
   if (action === 'wait') return;
@@ -124,7 +128,7 @@ function act(pr, { action, reasons }) {
   // ここに来るのは、前に付けた needs-human の理由が無くなったとき（人が付けたものは wait になる）。
   if (pr.labels.includes(LABEL)) {
     api('DELETE', `repos/${REPO}/issues/${pr.number}/labels/${LABEL}`);
-    upsertComment(pr.number, '人に渡す理由が無くなったので、自動マージの判定に戻した。');
+    updateComment(pr.number, '人に渡す理由が無くなったので、自動マージの判定に戻した。');
   }
   if (action === 'review') {
     const run = dispatch('ai-review.yml', { pr: String(pr.number) });
@@ -258,16 +262,23 @@ function addLabel(number) {
   api('POST', `repos/${REPO}/issues/${number}/labels`, { labels: [LABEL] });
 }
 
-function upsertComment(number, text) {
-  const body = `${COMMENT_MARKER}\n${text}`;
-  const comment = apiList(`repos/${REPO}/issues/${number}/comments?per_page=100`).find(
+function createComment(number, text) {
+  api('POST', `repos/${REPO}/issues/${number}/comments`, { body: toCommentBody(text) });
+}
+
+/** 最後に付けたコメントを書き換える。 */
+function updateComment(number, text) {
+  const body = toCommentBody(text);
+  const comment = apiList(`repos/${REPO}/issues/${number}/comments?per_page=100`).findLast(
     ({ user, body: current }) => user.login === BOT && current.startsWith(COMMENT_MARKER),
   );
-  if (!comment) {
-    api('POST', `repos/${REPO}/issues/${number}/comments`, { body });
-  } else if (comment.body !== body) {
+  if (comment && comment.body !== body) {
     api('PATCH', `repos/${REPO}/issues/comments/${comment.id}`, { body });
   }
+}
+
+function toCommentBody(text) {
+  return `${COMMENT_MARKER}\n${text}`;
 }
 
 function dispatch(workflow, inputs) {

@@ -14,8 +14,8 @@ const RUN_URL = 'https://github.com/o/r/actions/runs/5';
 
 const MERGE = ['PUT pulls/7/merge', 'POST actions/workflows/ci.yml/dispatches'];
 const REVIEW = ['POST actions/workflows/ai-review.yml/dispatches', 'POST statuses/abc'];
-const HAND_OVER = ['POST labels', 'POST issues/7/labels', 'POST issues/7/comments'];
-const UNLABEL = ['DELETE issues/7/labels/needs-human', 'POST issues/7/comments'];
+const HAND_OVER = ['POST issues/7/comments', 'POST labels', 'POST issues/7/labels'];
+const UNLABEL = ['DELETE issues/7/labels/needs-human', 'PATCH issues/comments/2'];
 
 const accepted = status('acceptance-tests', 'success');
 const passed = status('ai-review', 'success');
@@ -93,6 +93,12 @@ describe('AI レビューをやり直す', { concurrency: 4 }, () => {
 });
 
 describe('人に渡す', { concurrency: 4 }, () => {
+  check(
+    '既に渡してあれば、最後のコメントを書き換えるだけにする',
+    { labeledBy: BOT, statuses: [status('ai-review', 'failure'), accepted] },
+    'human',
+    ['PATCH issues/comments/2'],
+  );
   check(
     'AI の判定が needs-human',
     { statuses: [status('ai-review', 'failure'), accepted] },
@@ -224,7 +230,7 @@ function toResponses(state) {
       'issues/7/events': [
         labels.map((label) => ({ event: 'labeled', label, actor: { login: state.labeledBy } })),
       ],
-      'issues/7/comments': [[]],
+      'issues/7/comments': [labels.length > 0 ? [handOverComment(1), handOverComment(2)] : []],
       'actions/runs/5': [{ status: state.runStatus ?? 'in_progress' }],
       'actions/workflows/ai-review.yml/runs': [{ workflow_runs: state.reviewRuns ?? [] }],
     },
@@ -255,6 +261,10 @@ function fakeGh(dir) {
   const response = queue.length > 1 ? queue.shift() : queue[0];
   fs.writeFileSync(`${dir}/responses.json`, JSON.stringify(responses));
   console.log(JSON.stringify(args.includes('--slurp') ? [response] : response));
+}
+
+function handOverComment(id) {
+  return { id, user: { login: BOT }, body: '<!-- auto-merge -->\n前の理由' };
 }
 
 function status(context, state, { login = BOT, url = null } = {}) {

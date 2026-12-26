@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PR が変えた受け入れテストが、人に承認された中身のままかを判定し、commit status と PR のコメントに出す。
+# PR が変えた受け入れテストが、人に承認された中身のままかを判定し、commit status・コメント・ラベルに出す。
 #
 #   acceptance-approval.sh check            今の head を判定する
-#   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身を承認してから判定する
+#   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身への承認を記録する（判定はしない）
 #
 # 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER, DEFAULT_BRANCH
 # PR のコードは実行せず、git の差分として読むだけにする（書き込み権限のある token で動くため）。
@@ -11,6 +11,7 @@ set -euo pipefail
 ACCEPTANCE_DIR=apps/e2e/tests/acceptance
 RESULT_CONTEXT=acceptance-tests
 APPROVED_CONTEXT=acceptance-tests/approved
+WAITING_LABEL=needs-approval
 COMMENT_MARKER='<!-- acceptance-tests-approval -->'
 BOT='github-actions[bot]'
 # GitHub のコメントの上限（65,536 文字）に、前後の文章の分の余裕を残す。
@@ -26,8 +27,7 @@ main() {
     echo "base が $DEFAULT_BRANCH ではないので判定しない"
     return
   fi
-  if [ "$mode" = approve ]; then approve "$requested"; fi
-  check
+  if [ "$mode" = approve ]; then approve "$requested"; else check; fi
 }
 
 load_pr() {
@@ -35,6 +35,7 @@ load_pr() {
   pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER" -q '[.head.sha, .base.ref] | @tsv')
   HEAD_SHA=$(printf '%s' "$pr" | cut -f1)
   BASE=origin/$(printf '%s' "$pr" | cut -f2)
+  LABELS=$(gh api "repos/$REPO/issues/$PR_NUMBER/labels" -q '.[].name')
   git fetch -q origin "+refs/heads/${BASE#origin/}:refs/remotes/$BASE" "refs/pull/$PR_NUMBER/head"
 }
 
@@ -61,7 +62,7 @@ reject() {
 check() {
   if [ -z "$(changes "$HEAD_SHA")" ]; then
     set_status "$HEAD_SHA" "$RESULT_CONTEXT" success '受け入れテストの変更はない'
-    update_comment '受け入れテストの変更は無くなったので、承認は要らない。'
+    finish '受け入れテストの変更は無くなったので、承認は要らない。'
     return
   fi
 
@@ -71,7 +72,7 @@ check() {
     approved=$(approved_digests "$sha")
     if printf '%s\n' "$approved" | grep -qxF "$current"; then
       set_status "$HEAD_SHA" "$RESULT_CONTEXT" success "承認済み（${sha:0:7} の時点と同じ中身）"
-      update_comment "承認済み（\`${sha:0:7}\` の時点と同じ中身）。"
+      finish "承認済み（\`${sha:0:7}\` の時点と同じ中身）。"
       return
     fi
     if [ -n "$approved" ] && [ -z "$last_approved" ]; then last_approved=$sha; fi
@@ -79,6 +80,13 @@ check() {
 
   set_status "$HEAD_SHA" "$RESULT_CONTEXT" pending '人の承認待ち（/approve-tests）'
   request_approval "$last_approved"
+}
+
+finish() {
+  update_comment "$1"
+  if is_waiting; then
+    gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$WAITING_LABEL" --silent
+  fi
 }
 
 request_approval() {
@@ -97,8 +105,13 @@ request_approval() {
     diff="${diff:0:$MAX_DIFF_CHARS}"$'\n（長いので以降は省略。続きは「Files changed」で見る）'
   fi
 
+  # コメントの書き換えでは通知が届かないので、人の番になったときは新しく付ける。既に待っている間の push では、
+  # 何度も通知しないように書き換える。
+  local write=update_comment
+  if ! is_waiting; then write=create_comment; fi
+
   # テストに含まれる ``` でコードブロックが閉じないよう、長いフェンスで囲む。
-  update_comment "$heading
+  $write "$heading
 
 承認するには、この行をコメントする:
 
@@ -112,7 +125,21 @@ request_approval() {
 $diff
 ~~~~~~~~~~
 
-</details>" create
+</details>"
+  if [ "$write" = create_comment ]; then add_waiting_label; fi
+}
+
+# ラベルはコメントの後に付ける。逆にすると、コメントに失敗したとき、次の判定でも通知されない。
+add_waiting_label() {
+  if ! gh api "repos/$REPO/labels/$WAITING_LABEL" --silent 2>/dev/null; then
+    gh api -X POST "repos/$REPO/labels" --silent -f name="$WAITING_LABEL" -f color=fbca04 \
+      -f description='人が受け入れテストを読んで承認する'
+  fi
+  gh api -X POST "repos/$REPO/issues/$PR_NUMBER/labels" --silent -f "labels[]=$WAITING_LABEL"
+}
+
+is_waiting() {
+  printf '%s\n' "$LABELS" | grep -qxF "$WAITING_LABEL"
 }
 
 # PR が base に対して変えた受け入れテストの、変更後の中身・種類・パス。main を取り込んでも、同じファイルが
@@ -137,19 +164,22 @@ set_status() {
   echo "$2: $3 $4"
 }
 
-# コメントは 1 件を書き換え続ける（push のたびに増やさない）。無いときは、承認を頼む場合だけ作る。
+# 最後に付けたコメントを書き換える。無ければ何もしない。
 update_comment() {
-  local body="$COMMENT_MARKER
-## 受け入れテストの承認
-
-$1" create=${2:-} id
+  local id
   id=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
-    -q ".[] | select(.user.login == \"$BOT\" and (.body | startswith(\"$COMMENT_MARKER\"))) | .id" | head -n 1)
+    -q ".[] | select(.user.login == \"$BOT\" and (.body | startswith(\"$COMMENT_MARKER\"))) | .id" | tail -n 1)
   if [ -n "$id" ]; then
-    gh api -X PATCH "repos/$REPO/issues/comments/$id" --silent -f body="$body"
-  elif [ -n "$create" ]; then
-    gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --silent -f body="$body"
+    gh api -X PATCH "repos/$REPO/issues/comments/$id" --silent -f body="$(comment_body "$1")"
   fi
+}
+
+create_comment() {
+  gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --silent -f body="$(comment_body "$1")"
+}
+
+comment_body() {
+  printf '%s\n## 受け入れテストの承認\n\n%s' "$COMMENT_MARKER" "$1"
 }
 
 main "$@"
