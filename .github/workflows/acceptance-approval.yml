@@ -54,7 +54,8 @@ jobs:
           # 2 語目を、承認する commit として渡す。改行の後に書かれた指定も、省略とみなさず読み取る。
           sha=$(printf '%s' "$COMMENT_BODY" | tr -s '\r\n\t ' ' ' | cut -d ' ' -f 2 -s)
           .github/scripts/acceptance-approval.sh approve "$sha"
-          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
+          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent ||
+            echo "リアクションを付けられなかった（承認は記録済み）"
 
   approval:
     needs: record
