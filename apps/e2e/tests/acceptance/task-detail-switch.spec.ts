@@ -4,12 +4,12 @@ import { storageStatePath } from '../roles.ts';
 
 test.use({ storageState: storageStatePath('admin') });
 
-test('AC1: 削除の応答を待つ間に別のタスクを開いたら、削除が終わってもそのタスクが表示されたまま', async ({
+test('削除の応答を待つ間に別のタスクを開いたら、削除が終わってもそのタスクが表示されたまま', async ({
   page,
 }) => {
   const list = page.getByRole('list', { name: 'タスク一覧' });
   const detail = page.getByRole('region', { name: 'タスク詳細' });
-  const title = '受け入れテスト 43 で削除するタスク';
+  const title = '削除の応答を待つタスク';
 
   await page.goto('/tasks/new');
   await page.getByLabel('タイトル').fill(title);
@@ -40,7 +40,7 @@ test('AC1: 削除の応答を待つ間に別のタスクを開いたら、削除
 test.describe('詳細が収まらない高さの画面', () => {
   test.use({ viewport: { width: 1280, height: 300 } });
 
-  test('AC4: 詳細を下まで送ってから別のタスクを選ぶと、先頭から表示される', async ({ page }) => {
+  test('詳細を下まで送ってから別のタスクを選ぶと、先頭から表示される', async ({ page }) => {
     const list = page.getByRole('list', { name: 'タスク一覧' });
     const detail = page.getByRole('region', { name: 'タスク詳細' });
     const heading = detail.getByRole('heading', { name: 'タスク詳細' });
