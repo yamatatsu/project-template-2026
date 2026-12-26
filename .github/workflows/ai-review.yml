@@ -1,6 +1,6 @@
 name: AI review
 # auto-merge.yml が、PR ごとの自動の再レビューの回数をこの名前で数える。空なら GitHub の既定の名前になる。
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('AI review #{0}', inputs.pr) || '' }}
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('AI review #{0}', inputs.pr) || '' }}"
 
 # 実装したセッションとは別の文脈で、PR を Claude Code にレビューさせて PR にコメントする。
 # draft でない PR が開かれたとき（ready_for_review を含む）に回す。push のたびには回さない（費用を抑えるため）。
