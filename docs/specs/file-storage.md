@@ -87,9 +87,9 @@ backend の 2 endpoint・S3 に跨る手順になる。
 守れない不変条件がある —— 並行するフォルダ移動 2 本による循環、フォルダ削除と削除対象サブツリー
 への作成・移動が競合したときの孤児行。
 
-対策の一般則（親の行の版を意図的に増分して DSQL の OCC に拾わせる・OCC abort と unique 制約違反を
-CAS ミスと同じ 409 に写す）は [`optimistic-lock.md`](optimistic-lock.md)「複数行に跨る不変条件と
-OCC」にある。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
+対策の一般則は [`optimistic-lock.md`](optimistic-lock.md) にある（親の行の版を意図的に増分して DSQL の OCC に
+拾わせる: 「複数行に跨る不変条件と OCC」、OCC abort と unique 制約違反を CAS ミスと同じ 409 に写す:
+「DSQL の OCC abort」）。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
 `saveFileNode`）のコメント。
 
 フォルダ削除は子孫を再帰 CTE で集めて 1 トランザクションで削除する。**DB を消してから S3 の実体を

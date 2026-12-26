@@ -12,7 +12,12 @@ const SCRIPT = fileURLToPath(new URL('auto-merge.mjs', import.meta.url));
 const BOT = 'github-actions[bot]';
 const RUN_URL = 'https://github.com/o/r/actions/runs/5';
 
-const MERGE = ['PUT pulls/7/merge', 'POST actions/workflows/ci.yml/dispatches'];
+const MERGE = [
+  'PUT pulls/7/merge',
+  'POST actions/workflows/ci.yml/dispatches',
+  'PATCH issues/3',
+  'DELETE git/refs/heads/fix/x',
+];
 const REVIEW = ['POST actions/workflows/ai-review.yml/dispatches', 'POST statuses/abc'];
 const HAND_OVER = ['POST issues/7/comments', 'POST labels', 'POST issues/7/labels'];
 const UNLABEL = ['DELETE issues/7/labels/needs-human', 'PATCH issues/comments/2'];
@@ -32,6 +37,35 @@ describe('マージする', { concurrency: 4 }, () => {
     { reviews: ['CHANGES_REQUESTED', 'APPROVED'] },
     'merge',
     MERGE,
+  );
+  check(
+    '閉じる Issue は、開いているこのリポジトリのものだけ',
+    {
+      linkedIssues: [
+        linkedIssue(4, { state: 'CLOSED' }),
+        linkedIssue(5, { repository: { nameWithOwner: 'x/other' } }),
+      ],
+    },
+    'merge',
+    MERGE.filter((call) => call !== 'PATCH issues/3'),
+  );
+  check(
+    'ほかの PR の base になっているブランチは消さない',
+    { dependents: [{ number: 8 }] },
+    'merge',
+    MERGE.filter((call) => !call.startsWith('DELETE')),
+  );
+  check(
+    '同じブランチから出したほかの PR が開いていれば、ブランチは消さない',
+    { siblings: [{ number: 8 }] },
+    'merge',
+    MERGE.filter((call) => !call.startsWith('DELETE')),
+  );
+  check(
+    '記号を含む名前のブランチは、エスケープして消す',
+    { pr: { head: { ref: 'fix/x#2', sha: 'abc', repo: { full_name: 'o/r' } } } },
+    'merge',
+    [...MERGE.slice(0, -1), 'DELETE git/refs/heads/fix/x%232'],
   );
   check('衝突の確認が途中で終わる', { mergeable: [null, null, true] }, 'merge', MERGE);
   check('ジョブが付けた needs-human は、理由が無くなれば外す', { labeledBy: BOT }, 'merge', [
@@ -117,8 +151,18 @@ describe('人に渡す', { concurrency: 4 }, () => {
     'human',
     HAND_OVER,
   );
-  check('fork', { pr: { head: { sha: 'abc', repo: { full_name: 'x/r' } } } }, 'human', HAND_OVER);
-  check('消された fork', { pr: { head: { sha: 'abc', repo: null } } }, 'human', HAND_OVER);
+  check(
+    'fork',
+    { pr: { head: { ref: 'fix/x', sha: 'abc', repo: { full_name: 'x/r' } } } },
+    'human',
+    HAND_OVER,
+  );
+  check(
+    '消された fork',
+    { pr: { head: { ref: 'fix/x', sha: 'abc', repo: null } } },
+    'human',
+    HAND_OVER,
+  );
   check('作成者に書き込み権限が無い', { permission: 'read' }, 'human', HAND_OVER);
   check(
     '人が変更を求めた後にコメントした',
@@ -208,7 +252,7 @@ function toResponses(state) {
     draft: false,
     created_at: '2026-01-01T00:00:00Z',
     base: { ref: 'main' },
-    head: { sha: 'abc', repo: { full_name: 'o/r' } },
+    head: { ref: 'fix/x', sha: 'abc', repo: { full_name: 'o/r' } },
     user: { login: 'u' },
     changed_files: files.length,
     labels,
@@ -218,6 +262,19 @@ function toResponses(state) {
     mergeConflict: state.mergeConflict ?? false,
     get: {
       pulls: [[{ number: 7 }]],
+      'pulls?base': [state.dependents ?? []],
+      'pulls?head': [state.siblings ?? []],
+      graphql: [
+        {
+          data: {
+            repository: {
+              pullRequest: {
+                closingIssuesReferences: { nodes: state.linkedIssues ?? [linkedIssue(3)] },
+              },
+            },
+          },
+        },
+      ],
       // 呼ばれるたびに次の応答を返す（最後の応答は繰り返す）。
       'pulls/7': (state.mergeable ?? [true]).map((mergeable) => ({ ...pr, mergeable })),
       'pulls/7/files': [files],
@@ -242,12 +299,14 @@ function fakeGh(dir) {
   const fs = require('node:fs');
   const args = process.argv.slice(2);
   const method = args.includes('-X') ? args[args.indexOf('-X') + 1] : 'GET';
-  const path = args
-    .find((arg) => arg.startsWith('repos/o/r/'))
-    .slice('repos/o/r/'.length)
-    .split('?')[0];
+  const [endpoint, query = ''] = args
+    .find((arg) => arg === 'graphql' || arg.startsWith('repos/o/r/'))
+    .replace('repos/o/r/', '')
+    .split('?');
+  const filter = /\b(base|head)=/.exec(query)?.[1];
+  const path = filter ? `${endpoint}?${filter}` : endpoint;
   const responses = JSON.parse(fs.readFileSync(`${dir}/responses.json`, 'utf8'));
-  if (method !== 'GET') {
+  if (method !== 'GET' && path !== 'graphql') {
     fs.appendFileSync(`${dir}/log`, `${method} ${path}\n`);
     if (method === 'PUT' && responses.mergeConflict) {
       console.error('gh: Head branch was modified (HTTP 409)');
@@ -261,6 +320,10 @@ function fakeGh(dir) {
   const response = queue.length > 1 ? queue.shift() : queue[0];
   fs.writeFileSync(`${dir}/responses.json`, JSON.stringify(responses));
   console.log(JSON.stringify(args.includes('--slurp') ? [response] : response));
+}
+
+function linkedIssue(number, overrides = {}) {
+  return { number, state: 'OPEN', repository: { nameWithOwner: 'o/r' }, ...overrides };
 }
 
 function handOverComment(id) {

@@ -34,6 +34,7 @@ routes が使う feature 固有ヘルパ（seed 等）は `src/routes/__tests__/
 | `testSession(overrides?)` | `__tests__/support.ts` | 既定 session。`userSub`/`email` を上書きして role 別ケースを作る。 |
 | `seedSessionUser(db, role, session?)` | `__tests__/support.ts` | session の `userSub` に対応する `users` 行を指定 role で seed（write 系で admin を用意）。 |
 | `newRowColumns()` | `__tests__/support.ts` | 新規行の監査系カラム（id/version/timestamps）を一括生成。主に seed ヘルパが使う。 |
+| `withDsqlOccError(db, { table, code }, run)` | `__tests__/support.ts` | `run` の間だけ `table` への書き込みを DSQL の競合エラーで失敗させる（409 になることの検証）。 |
 | `seedTask(db, values)` | `routes/__tests__/seed.ts` | task を 1 行 seed して返す（存在を保証した `Task`）。 |
 | `seedUser(db, values)` | `routes/__tests__/seed.ts` | user を 1 行 seed して返す（id や version を検証に使う行。session ユーザーだけなら `seedSessionUser`）。 |
 

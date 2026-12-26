@@ -35,3 +35,45 @@ workflow が起動しないので、自動マージした後の main の CI が�
 
 - 別々に通った PR の組み合わせで main が壊れることが続くとき。
 - 再レビューの上限で人に渡る PR が目立つとき。
+
+## 追記（2026-12-27）: `GITHUB_TOKEN` でのマージに伴う後始末も、判定ジョブが行う
+
+初めての自動マージ（#72）で、`Closes` の Issue が閉じず、マージしたブランチも消えなかった。代案の GitHub App を含めて
+調べ直し、**`GITHUB_TOKEN` のまま、足りない後始末を判定ジョブに足す**と決めた。
+
+### 分かったこと
+
+- **workflow が起動しない**のは、[公式ドキュメント](https://docs.github.com/en/actions/concepts/security/github_token)にある仕様
+  （`workflow_dispatch` などを除く）。App か個人のトークンの利用が勧められている。
+- **Issue とブランチが片付かない**ことは、公式ドキュメントに見つからなかった。根拠は公開リポジトリのマージ記録の集計。
+
+  | マージした主体                                                              | ブランチが自動で消えた | Issue が自動で閉じた |
+  | --------------------------------------------------------------------------- | ---------------------- | -------------------- |
+  | `GITHUB_TOKEN`（[lanceheld/BP](https://github.com/lanceheld/BP/issues/92)） | 51 件中 0              | 7 件中 0             |
+  | 人（同じリポジトリ）                                                        | 11 件中 11             | 5 件中 5             |
+  | GitHub App（[zio/zio](https://github.com/zio/zio/pull/11255)）              | 39 件中 39             | 対象なし             |
+  | GitHub App（aws/aws-cdk・aws/jsii の Mergify）                              | 判別できない           | 27 件で確認          |
+
+  [トークンだけを変えた第三者の実験](https://github.com/topcoder1/ci-workflows/pull/217)でも、`GITHUB_TOKEN` では 4 件とも
+  ブランチが残り、個人のトークンでは 5 件とも消えた。
+
+- **GitHub の auto-merge に替えても解決しない。** どの PR を人に渡すかは決めないので判定は要るままで、`GITHUB_TOKEN` で予約すれば
+  同じ問題が起きる。書き込み権限のある人の push では[予約が解除されない](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)ことも、理由 1 のとおり。
+
+### GitHub App にしない理由
+
+後始末（main の CI の起動・Issue・ブランチ）は要らなくなるが、App の作成と権限の管理、期限の無い秘密鍵の保管と入れ替えが
+増える。後始末のコードは短く、失敗してもマージは済んでいて、ジョブの失敗で気付ける。
+
+### 安全性
+
+- `GITHUB_TOKEN` はジョブの終了で失効し、盗まれて困る長期の鍵を持たない。後始末のために増やした権限も無い。
+- 判定ジョブは main の workflow とスクリプトだけで動き、PR のコードを実行しない。
+- **書き込み権限のある人は信頼する前提**に立つ。その人は、自分のブランチに置いた workflow から `github-actions[bot]` として
+  判定（`ai-review` など）を書けるので、判定を偽れる。マージだけを App に替えても、この前提は変わらない。
+
+### 見直す条件（追加）
+
+- 信頼できない人やエージェントに、書き込み権限を渡すとき。
+- `GITHUB_TOKEN` では行われない後始末が、さらに見つかったとき。
+- GitHub の挙動が変わり、判定ジョブの後始末が要らなくなったとき。
