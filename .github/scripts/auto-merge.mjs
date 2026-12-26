@@ -1,7 +1,7 @@
 // 開いている PR ごとに、自動でマージするか・人に渡すか・待つかを決めて実行する。
 //
 // AUTO_MERGE が 'true' でなければ、決めた結果を出すだけで何も変えない（緊急停止と、有効にする前の試運転）。
-// 根拠は docs/adr/0017-auto-merge-first.md・docs/adr/0018-auto-merge-exclusions.md。
+// 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md。
 //
 // 必要な環境変数: GH_TOKEN, REPO（owner/name）, DEFAULT_BRANCH, AUTO_MERGE
 import { execFileSync } from 'node:child_process';
@@ -10,11 +10,8 @@ const { REPO, DEFAULT_BRANCH, AUTO_MERGE } = process.env;
 const BOT = 'github-actions[bot]';
 const LABEL = 'needs-human';
 const COMMENT_MARKER = '<!-- auto-merge -->';
-const REVIEW_HEADING = '**AI レビュー**';
 // 直しては再レビューを繰り返す PR に、費用をかけ続けないための上限。
-const MAX_REVIEWS = 5;
-// AI レビューのジョブの上限（30 分）を過ぎても結果が無ければ、途中で取り消されたとみなす。
-const REVIEW_TIMEOUT_MS = 40 * 60 * 1000;
+const MAX_AUTO_REVIEWS = 5;
 // GitHub が 1 つの PR について返すファイルの上限。超えると、残りに何があるか分からない。
 const MAX_FILES = 3000;
 
@@ -32,7 +29,10 @@ const HUMAN_AREAS = [
     pattern:
       /^\.github\/|^\.vite-hooks\/|(^|\/)(vite\.config\.ts|tsconfig[^/]*\.json)$|^apps\/e2e\/(playwright\.config|global-setup)\.ts$|^apps\/frontend\/steiger\.config\.mjs$|^docker(-compose\.yml$|\/)/u,
   },
-  { name: 'エージェントへの指示', pattern: /^\.claude\/|(^|\/)CLAUDE\.md$|^\.mcp\.json$/u },
+  {
+    name: 'エージェントへの指示',
+    pattern: /^\.claude\/|(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|^\.(mcp|claude)\.json$/u,
+  },
   {
     name: '依存',
     pattern: /(^|\/)(package\.json|\.npmrc)$|^pnpm-(lock|workspace)\.yaml$/u,
@@ -71,9 +71,9 @@ function decide(pr) {
 
   if (pr.aiReview.state === 'pending') return wait('AI レビュー中');
   if (pr.aiReview.state === 'none') {
-    return pr.reviewCount < MAX_REVIEWS
+    return countAutoReviews(pr) < MAX_AUTO_REVIEWS
       ? { action: 'review', reasons: ['今の commit に AI レビューの判定が無い'] }
-      : { action: 'human', reasons: [`AI レビューを ${MAX_REVIEWS} 回しても終わらない`] };
+      : { action: 'human', reasons: [`自動の再レビューが ${MAX_AUTO_REVIEWS} 回に達した`] };
   }
   if (pr.aiReview.state !== 'success') {
     return { action: 'human', reasons: [`AI レビュー: ${pr.aiReview.description}`] };
@@ -122,13 +122,14 @@ function act(pr, { action, reasons }) {
     upsertComment(pr.number, '人に渡す理由が無くなったので、自動マージの判定に戻した。');
   }
   if (action === 'review') {
+    const run = dispatch('ai-review.yml', { pr: String(pr.number) });
     // レビューのジョブが始まるまでの間に次の判定が動いても、二重に起動しないようにする。
     api('POST', `repos/${REPO}/statuses/${pr.sha}`, {
       context: 'ai-review',
       state: 'pending',
       description: 'レビューの開始待ち',
+      target_url: run.html_url,
     });
-    dispatch('ai-review.yml', { pr: String(pr.number) });
   } else {
     // 判定した commit を指定する。判定の後に push されていれば 409 になり、マージされない。
     api('PUT', `repos/${REPO}/pulls/${pr.number}/merge`, { sha: pr.sha, merge_method: 'merge' });
@@ -145,6 +146,7 @@ function loadPr(number) {
   return {
     number,
     sha,
+    createdAt: pr.created_at,
     draft: pr.draft,
     base: pr.base.ref,
     mergeable: pr.mergeable,
@@ -157,9 +159,6 @@ function loadPr(number) {
     ciGate: latestCiGate(sha),
     aiReview: toAiReview(latestStatus(statuses, 'ai-review')),
     acceptance: latestStatus(statuses, 'acceptance-tests')?.state ?? 'none',
-    reviewCount: apiList(`repos/${REPO}/issues/${number}/comments?per_page=100`).filter(
-      (comment) => comment.user.login === BOT && comment.body.startsWith(REVIEW_HEADING),
-    ).length,
   };
 }
 
@@ -211,9 +210,26 @@ function latestStatus(statuses, context) {
 
 function toAiReview(status) {
   if (!status) return { state: 'none' };
-  const age = Date.now() - Date.parse(status.created_at);
-  if (status.state === 'pending' && age > REVIEW_TIMEOUT_MS) return { state: 'none' };
+  // レビューの run が取り消されると、判定を書く step も動かず pending が残る。
+  if (status.state === 'pending' && isRunCompleted(status.target_url)) {
+    return { state: 'lost', description: '判定を残さずに終わった' };
+  }
   return { state: status.state, description: status.description };
+}
+
+function isRunCompleted(url) {
+  const id = /\/actions\/runs\/(\d+)/u.exec(url ?? '')?.[1];
+  return id !== undefined && api('GET', `repos/${REPO}/actions/runs/${id}`).status === 'completed';
+}
+
+/** 失敗したレビューも数えられるように、残ったコメントではなく run の名前（ai-review.yml の run-name）で数える。 */
+function countAutoReviews(pr) {
+  const pages = apiList(
+    `repos/${REPO}/actions/workflows/ai-review.yml/runs?event=workflow_dispatch&created=>=${pr.createdAt}&per_page=100`,
+  );
+  return pages
+    .flatMap((page) => page.workflow_runs)
+    .filter((run) => run.display_title === `AI review #${pr.number}`).length;
 }
 
 function addLabel(number) {
@@ -242,9 +258,10 @@ function upsertComment(number, text) {
 }
 
 function dispatch(workflow, inputs) {
-  api('POST', `repos/${REPO}/actions/workflows/${workflow}/dispatches`, {
+  return api('POST', `repos/${REPO}/actions/workflows/${workflow}/dispatches`, {
     ref: DEFAULT_BRANCH,
     inputs,
+    return_run_details: true,
   });
 }
 

@@ -55,3 +55,4 @@ ADR へリンクする。
 | [0016](0016-ai-review-on-actions.md)                | AI レビューを GitHub Actions で回し、当面は個人の Claude サブスクリプションのトークンを使う | 採用                        |
 | [0017](0017-auto-merge-first.md)                    | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                   | 採用                        |
 | [0018](0018-auto-merge-exclusions.md)               | エージェントへの指示・依存・文書だけの PR も、自動マージの対象から外す                      | 採用                        |
+| [0019](0019-merge-by-judging-job.md)                | 自動マージは予約せず、判定ジョブが条件のそろった commit を直接マージする                    | 採用                        |
