@@ -173,9 +173,17 @@ function closeLinkedIssues(number) {
 
 /** マージしたブランチを消す。リポジトリの「マージしたら自動で消す」設定も、GITHUB_TOKEN でのマージでは働かない。 */
 function deleteBranch(branch) {
-  // base にしている PR があると、消したときにその PR まで閉じるおそれがある。
-  const dependents = apiList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(branch)}`);
-  if (dependents.length === 0) api('DELETE', `repos/${REPO}/git/refs/heads/${branch}`);
+  // このブランチを base や head にしている PR が開いていると、消したときにその PR まで閉じるおそれがある。
+  const [owner] = REPO.split('/');
+  const isUsed = [
+    `base=${encodeURIComponent(branch)}`,
+    `head=${encodeURIComponent(`${owner}:${branch}`)}`,
+  ].some((filter) => apiList(`repos/${REPO}/pulls?state=open&${filter}`).length > 0);
+  if (isUsed) return;
+
+  // `#` より後ろは URL として捨てられるので、エスケープしないと、名前の前半が同じ別のブランチを消す。
+  const ref = branch.split('/').map(encodeURIComponent).join('/');
+  api('DELETE', `repos/${REPO}/git/refs/heads/${ref}`);
 }
 
 async function loadPr(number) {

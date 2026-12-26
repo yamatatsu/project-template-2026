@@ -55,6 +55,18 @@ describe('マージする', { concurrency: 4 }, () => {
     'merge',
     MERGE.filter((call) => !call.startsWith('DELETE')),
   );
+  check(
+    '同じブランチから出したほかの PR が開いていれば、ブランチは消さない',
+    { siblings: [{ number: 8 }] },
+    'merge',
+    MERGE.filter((call) => !call.startsWith('DELETE')),
+  );
+  check(
+    '記号を含む名前のブランチは、エスケープして消す',
+    { pr: { head: { ref: 'fix/x#2', sha: 'abc', repo: { full_name: 'o/r' } } } },
+    'merge',
+    [...MERGE.slice(0, -1), 'DELETE git/refs/heads/fix/x%232'],
+  );
   check('衝突の確認が途中で終わる', { mergeable: [null, null, true] }, 'merge', MERGE);
   check('ジョブが付けた needs-human は、理由が無くなれば外す', { labeledBy: BOT }, 'merge', [
     ...UNLABEL,
@@ -251,6 +263,7 @@ function toResponses(state) {
     get: {
       pulls: [[{ number: 7 }]],
       'pulls?base': [state.dependents ?? []],
+      'pulls?head': [state.siblings ?? []],
       graphql: [
         {
           data: {
@@ -290,7 +303,8 @@ function fakeGh(dir) {
     .find((arg) => arg === 'graphql' || arg.startsWith('repos/o/r/'))
     .replace('repos/o/r/', '')
     .split('?');
-  const path = query.includes('base=') ? `${endpoint}?base` : endpoint;
+  const filter = /\b(base|head)=/.exec(query)?.[1];
+  const path = filter ? `${endpoint}?${filter}` : endpoint;
   const responses = JSON.parse(fs.readFileSync(`${dir}/responses.json`, 'utf8'));
   if (method !== 'GET' && path !== 'graphql') {
     fs.appendFileSync(`${dir}/log`, `${method} ${path}\n`);
