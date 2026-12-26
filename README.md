@@ -271,12 +271,11 @@ echo '{"name":"allow-acceptance-approval","enforcement":"active","conditions":{"
 リポジトリの Settings → Actions → Policies で確かめられる。
 
 検査と AI の判定がそろった PR の自動マージ（`auto-merge.yml`）は、既定では判定を run の summary に出すだけで、マージは
-しない。有効にするには、リポジトリ変数を設定する。止めるときは変数を消す。
+しない。有効にするには、Settings → Secrets and variables → Actions の Variables タブで、リポジトリ変数 `AUTO_MERGE` を
+`true` にする。止めるときは変数を消す。
 
-```bash
-gh variable set AUTO_MERGE --body true
-gh variable delete AUTO_MERGE
-```
+ブラウザで設定するのは、エージェントが使う `gh` のトークンに変数を書き込む権限を与えないため（与えると、エージェントが
+自動マージを自分で有効にできてしまう）。
 
 ## 型安全な API 呼び出し
 

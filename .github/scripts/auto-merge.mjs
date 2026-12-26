@@ -144,7 +144,38 @@ function act(pr, { action, reasons }) {
     api('PUT', `repos/${REPO}/pulls/${pr.number}/merge`, { sha: pr.sha, merge_method: 'merge' });
     // GITHUB_TOKEN でのマージでは push の workflow が起動しないので、main の CI を自分で起動する。
     dispatch('ci.yml', {});
+    closeLinkedIssues(pr.number);
+    deleteBranch(pr.branch);
   }
+}
+
+/** `Closes #<番号>` の Issue を閉じる。GITHUB_TOKEN でのマージでは GitHub が閉じない（#72 で確認）。 */
+function closeLinkedIssues(number) {
+  const [owner, name] = REPO.split('/');
+  const { data } = api('POST', 'graphql', {
+    query: `query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          closingIssuesReferences(first: 50) { nodes { number state repository { nameWithOwner } } }
+        }
+      }
+    }`,
+    variables: { owner, name, number },
+  });
+  for (const issue of data.repository.pullRequest.closingIssuesReferences.nodes) {
+    if (issue.state !== 'OPEN' || issue.repository.nameWithOwner !== REPO) continue;
+    api('PATCH', `repos/${REPO}/issues/${issue.number}`, {
+      state: 'closed',
+      state_reason: 'completed',
+    });
+  }
+}
+
+/** マージしたブランチを消す。リポジトリの「マージしたら自動で消す」設定も、GITHUB_TOKEN でのマージでは働かない。 */
+function deleteBranch(branch) {
+  // base にしている PR があると、消したときにその PR まで閉じるおそれがある。
+  const dependents = apiList(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(branch)}`);
+  if (dependents.length === 0) api('DELETE', `repos/${REPO}/git/refs/heads/${branch}`);
 }
 
 async function loadPr(number) {
@@ -158,6 +189,7 @@ async function loadPr(number) {
     createdAt: pr.created_at,
     draft: pr.draft,
     base: pr.base.ref,
+    branch: pr.head.ref,
     mergeable: pr.mergeable,
     fork: pr.head.repo?.full_name !== REPO,
     authorCanWrite: canWrite(pr.user.login),
