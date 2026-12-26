@@ -11,9 +11,10 @@ on:
 permissions:
   contents: read
 
-# 同一 PR/ブランチで push を重ねたら古い run はキャンセルする（main の push 同士は直列に残す）。
+# 同じ PR に push を重ねたら古い run は取り消す。main は commit ごとに分けて取り消さない（E2E を走らせるかは
+# その push の差分だけで決めるので、取り消した run の分は後の run では確かめられない）。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -54,6 +55,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.decide.outputs.heavy }}
+      incomplete: ${{ steps.decide.outputs.incomplete }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,35 +66,46 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           HAS_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [ "$EVENT_NAME" = "pull_request" ] && [ "$IS_DRAFT" = "true" ] && [ "$HAS_FULL_LABEL" != "true" ]; then
-            echo "draft の PR なので重いジョブは走らせない"
-            echo "heavy=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          decide() { printf 'heavy=%s\nincomplete=%s\n' "$1" "$2" | tee -a "$GITHUB_OUTPUT"; }
 
-          # ブランチの初回 push などで基点が無いときは、判定できないので走らせる側に倒す。
-          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            echo "heavy=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          # ci-gate の結果は commit に残り、PR の base を変えても消えない。別の base との差分で決めた結果で main に
+          # 入らないよう、base が main でない間は ci-gate を通さない（main に変えた後は、push か reopen で走り直す）。
+          incomplete=
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            incomplete="base が $DEFAULT_BRANCH ではない。$DEFAULT_BRANCH に変えてから、push するか PR を開き直す"
           fi
 
           # 除外するパスを列挙する（対象を列挙すると、新しいパッケージを足したときに漏れる）。
-          relevant=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" \
-            | grep -Ev '^(docs/|apps/iac/|\.claude/)|\.md$' || true)
-          if [ -n "$relevant" ]; then
-            echo "重いジョブの対象になる変更:"
-            echo "$relevant"
-            echo "heavy=true" >> "$GITHUB_OUTPUT"
+          # 対象外へ移しただけの変更も拾うため、リネームは削除と追加に分けて見る。
+          # 基点が無い・差分を取れないときは、判定できないので走らせる側に倒す。
+          if [ -n "$BASE_SHA" ] && files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA"); then
+            relevant=$(printf '%s\n' "$files" | grep -Ev '^$|^(docs/|apps/iac/|\.claude/)|\.md$' || true)
           else
-            echo "アプリの挙動に関わる変更が無いので重いジョブは走らせない"
-            echo "heavy=false" >> "$GITHUB_OUTPUT"
+            relevant='（差分を取れなかった）'
           fi
+          if [ -z "$relevant" ]; then
+            echo "アプリの挙動に関わる変更が無いので重いジョブは走らせない"
+            decide false "$incomplete"
+            exit 0
+          fi
+          echo "重いジョブの対象になる変更:"
+          echo "$relevant"
 
-  # 品質ゲートそのものを弱めうる変更（既存テストの書き換え・基準画像の差し替え・CI や権限の設定・lint の設定）を
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$IS_DRAFT" = "true" ] && [ "$HAS_FULL_LABEL" != "true" ]; then
+            # draft の間の成功は、ready にした直後も同じ commit に残って必須チェックを満たしてしまう。
+            decide false "${incomplete:-draft なので E2E を走らせていない。ready にすると走る}"
+            exit 0
+          fi
+          decide true "$incomplete"
+
+  # 品質ゲートそのものを弱めうる変更（既存テストの書き換え・基準画像の差し替え・テストの前提になる seed・
+  # CI や権限の設定・lint の設定）を
   # PR 上で目立たせる。該当があればこのジョブを失敗させ、チェック一覧に赤く出す（注釈は「Files changed」の
   # 差分の行にしか出ず、画像や削除したファイルには付かないため）。必須チェック（ci-gate）の集約対象には
   # 入れないので、マージは止めない。変えてよいかはマージする人が判断する。
@@ -112,18 +125,20 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # 追加（A）以外の変更。リネームは移動先のパスで判定する。
+          # リネームは削除と追加に分けて見る（対象外の名前へ移して無効にする変更を、元のパスで拾うため）。
+          diff() { git -c core.quotePath=false diff --no-renames "$@" "$BASE_SHA...$HEAD_SHA"; }
+          # 追加（A）以外の変更。
           # 受け入れテストは、追加も含めて Acceptance approval の workflow が人の承認を求めるので、ここでは扱わない。
-          changed=$(git diff --name-status --find-renames "$BASE_SHA...$HEAD_SHA" \
-            | awk '$1 != "A" { print $NF }' \
+          changed=$(diff --name-status \
+            | awk -F '\t' '$1 != "A" { print $2 }' \
             | { grep -v '^apps/e2e/tests/acceptance/' || true; })
           # どの変更でも対象になるもの（追加も含む）。
-          touched=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          touched=$(diff --name-only)
 
           guarded=$(
             {
               echo "$changed" | grep -E '\.test\.(ts|tsx)$|^apps/e2e/tests/' || true
-              echo "$touched" | grep -E '^\.github/|^\.claude/settings\.json$|^\.claude/hooks/|(^|/)vite\.config\.ts$|^apps/e2e/playwright\.config\.ts$|^apps/frontend/steiger\.config\.mjs$' || true
+              echo "$touched" | grep -E '^\.github/|^\.claude/settings\.json$|^\.claude/hooks/|(^|/)vite\.config\.ts$|^apps/e2e/(playwright\.config|global-setup)\.ts$|^packages/db/src/seed\.ts$|^apps/frontend/steiger\.config\.mjs$' || true
             } | sort -u
           )
 
@@ -139,11 +154,11 @@ jobs:
               | sed -nE 's/^@@ -[0-9,]+ \+([0-9]+).*/\1/p' | head -n 1)
             location="file=${path}"
             if [ -n "$line" ] && [ "$line" != "0" ]; then location="${location},line=${line}"; fi
-            echo "::warning ${location},title=保護対象の変更::テスト・基準画像・CI / 権限 / lint の設定の変更。意図した変更か、PR 本文の申告と合わせて確認する。"
+            echo "::warning ${location},title=保護対象の変更::テスト・基準画像・seed・CI / 権限 / lint の設定の変更。意図した変更か、PR 本文の申告と合わせて確認する。"
           done
           {
             echo "## 保護対象の変更"
-            echo "テスト・基準画像・CI / 権限 / lint の設定を変えている。意図した変更かを、PR 本文の「テスト・基準画像・CI 設定の変更」と合わせて確認する。"
+            echo "テスト・基準画像・seed・CI / 権限 / lint の設定を変えている。意図した変更かを、PR 本文の「テスト・基準画像・CI 設定の変更」と合わせて確認する。"
             echo
             echo "$guarded" | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -220,9 +235,11 @@ jobs:
           CHECK: ${{ needs.check.result }}
           CHANGES: ${{ needs.changes.result }}
           E2E: ${{ needs.e2e.result }}
+          INCOMPLETE: ${{ needs.changes.outputs.incomplete }}
         run: |
           echo "check=$CHECK changes=$CHANGES e2e=$E2E"
           [ "$CHECK" = "success" ] || exit 1
           [ "$CHANGES" = "success" ] || exit 1
+          if [ -n "$INCOMPLETE" ]; then echo "::error::$INCOMPLETE"; exit 1; fi
           # e2e は changes の判定でスキップされうる。スキップは合格として扱う。
           [ "$E2E" = "success" ] || [ "$E2E" = "skipped" ] || exit 1

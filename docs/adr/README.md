@@ -54,3 +54,4 @@ ADR へリンクする。
 | [0015](0015-worktree-local-env-and-e2e-db-reset.md) | ローカル環境は worktree ごとに 1 組持ち、E2E はその DB を作り直してから流す                 | 採用                        |
 | [0016](0016-ai-review-on-actions.md)                | AI レビューを GitHub Actions で回し、当面は個人の Claude サブスクリプションのトークンを使う | 採用                        |
 | [0017](0017-auto-merge-first.md)                    | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                   | 採用                        |
+| [0018](0018-auto-merge-exclusions.md)               | エージェントへの指示・依存・文書だけの PR も、自動マージの対象から外す                      | 採用                        |
