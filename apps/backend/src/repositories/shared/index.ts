@@ -35,37 +35,27 @@ export function toPersisted<Row extends RecordColumns>(
 
 type RecordColumns = { version: number; createdAt: Date; updatedAt: Date };
 
-/** Aurora DSQL の OCC（楽観的並行性制御）が競合を検出したときのエラーコード。 */
-const DSQL_OCC_ABORT_CODE = 'OC001';
-
-/** Postgres の unique_violation。 */
-const PG_UNIQUE_VIOLATION_CODE = '23505';
-
 /**
- * drizzle-orm はクエリ失敗を必ず `DrizzleQueryError` でラップし、ドライバの生エラー（`code` を
- * 持つ）は `.cause` に入る（node-postgres・PGlite どちらも共通、実測確認済み）。トップレベルの
- * `code` だけを見ると DSQL の OC001 も Postgres の unique_violation も検出できず、409 に倒すべき
- * 競合が素通りして 500 になる。cause チェーンを辿って最初に見つかった `code` を返す。
+ * 単一の書き込みを実行し、DSQL が競合で中断したら null を返す。CAS が 0 行だったときの null と合流させ、
+ * 呼び出し側に「割り込まれた」の 1 通りだけを扱わせる。
  */
-function extractErrorCode(cause: unknown): unknown {
-  let current: unknown = cause;
-  // 循環参照や異常に深いチェーンへの防御として辿る段数に上限を設ける。
-  for (let depth = 0; depth < 10 && current !== null && typeof current === 'object'; depth++) {
-    const code = (current as { code?: unknown }).code;
-    if (code !== undefined) return code;
-    current = (current as { cause?: unknown }).cause;
+export async function nullOnDataConflict<T>(write: () => Promise<T>): Promise<T | null> {
+  try {
+    return await write();
+  } catch (cause) {
+    if (isDataConflictError(cause)) return null;
+    throw cause;
   }
-  return undefined;
 }
 
 /**
- * DSQL の OCC abort（`expectedVersion` の CAS 不一致とは別経路。書き込み集合が別の同時書き込みと
- * 重なったときに DB 側が中断する）かどうかを判定する。repo はこれを検出したら「割り込まれた」と
- * 同じ扱い（呼び出し側からは CAS ミスと区別せず、null / conflict として返す）にする
- * （docs/adr/0007-file-tree-parent-id.md「結果」・docs/specs/optimistic-lock.md）。
+ * Aurora DSQL の OCC が、同じ行への同時書き込みを検出して中断したか（docs/specs/optimistic-lock.md
+ * 「DSQL の OCC abort」）。SQLSTATE はスキーマ変更との競合（OC001）と共通の 40001 で、区別はメッセージに
+ * しか出ない。
  */
-export function isOccAbortError(cause: unknown): boolean {
-  return extractErrorCode(cause) === DSQL_OCC_ABORT_CODE;
+export function isDataConflictError(cause: unknown): boolean {
+  const error = findDriverError(cause);
+  return error?.code === PG_SERIALIZATION_FAILURE_CODE && /\bOC000\b/.test(error.message);
 }
 
 /**
@@ -74,5 +64,24 @@ export function isOccAbortError(cause: unknown): boolean {
  * （事前チェックを抜けた稀なケースの保険であり、頻出させない設計は各ルートの事前チェックが担う）。
  */
 export function isUniqueViolationError(cause: unknown): boolean {
-  return extractErrorCode(cause) === PG_UNIQUE_VIOLATION_CODE;
+  return findDriverError(cause)?.code === PG_UNIQUE_VIOLATION_CODE;
+}
+
+const PG_SERIALIZATION_FAILURE_CODE = '40001';
+const PG_UNIQUE_VIOLATION_CODE = '23505';
+
+/**
+ * drizzle-orm はクエリ失敗を必ず `DrizzleQueryError` でラップし、ドライバの生エラー（`code` を
+ * 持つ）は `.cause` に入る（node-postgres・PGlite どちらも共通、実測確認済み）。トップレベルの
+ * `code` だけを見ると、409 に倒すべき競合が素通りして 500 になる。
+ */
+function findDriverError(cause: unknown): { code: unknown; message: string } | undefined {
+  let current: unknown = cause;
+  // 循環参照や異常に深いチェーンへの防御として辿る段数に上限を設ける。
+  for (let depth = 0; depth < 10 && current !== null && typeof current === 'object'; depth++) {
+    const { code, message } = current as { code?: unknown; message?: unknown };
+    if (code !== undefined) return { code, message: String(message) };
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
 }

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, testSession, withSession } from '../__tests__/support.ts';
+import { migrateTestDb, testSession, withDsqlOccError, withSession } from '../__tests__/support.ts';
 import { seedUser } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -61,6 +61,22 @@ describe('PUT /users/:id', () => {
       },
     });
     expect(await findRow(target.id)).toMatchObject({ role: roles.to, version: target.version + 1 });
+  });
+
+  it('returns 409 when DSQL aborts the update as a data conflict (OC000)', async () => {
+    await seedViewer('admin');
+    const target = await seedTarget('member');
+
+    const res = await withDsqlOccError(db, { table: usersTable, code: 'OC000' }, () =>
+      client.users[':id'].$put({
+        param: { id: target.id },
+        json: { role: 'admin', expectedVersion: target.version },
+      }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Version conflict', entity: 'user', id: target.id });
+    expect(auditLog).not.toHaveBeenCalled();
   });
 
   it('records a user.role_changed audit event with the transition', async () => {

@@ -3,7 +3,13 @@ import { tasksTable } from '@icasu/db/schema';
 import { and, eq } from 'drizzle-orm';
 
 import type { Task } from '../entities/task.ts';
-import { INITIAL_VERSION, incrementVersion, type Persisted, toPersisted } from './shared/index.ts';
+import {
+  INITIAL_VERSION,
+  incrementVersion,
+  nullOnDataConflict,
+  type Persisted,
+  toPersisted,
+} from './shared/index.ts';
 
 export async function findTask(id: string): Promise<Persisted<Task> | null> {
   const [existing] = await db.select().from(tasksTable).where(eq(tasksTable.id, id));
@@ -31,8 +37,8 @@ export async function addTask(task: Task): Promise<Persisted<Task>> {
 
 /**
  * 次の状態を永続化する。楽観ロックは `WHERE version = expectedVersion` の CAS で掛ける —— クライアントが
- * 土台にした版と DB の現在版の一致を判定する唯一の点（負けたら null）。版は CAS を通った書き込みだけが
- * `incrementVersion` で進める。
+ * 土台にした版と DB の現在版の一致を判定する唯一の点（負けたら null。DSQL が競合で中断したときも同じ）。
+ * 版は CAS を通った書き込みだけが `incrementVersion` で進める。
  */
 export async function saveTask(
   task: Task,
@@ -41,11 +47,14 @@ export async function saveTask(
   // createdBy（作成者）は不変なので書き戻さない（万一上流で書き換わっていても永続化させない）。
   const { id, createdBy: _createdBy, ...fields } = task;
   const now = new Date();
-  const [saved] = await db
-    .update(tasksTable)
-    .set({ ...fields, updatedAt: now, version: incrementVersion(tasksTable) })
-    .where(and(eq(tasksTable.id, id), eq(tasksTable.version, expectedVersion)))
-    .returning();
+  const rows = await nullOnDataConflict(() =>
+    db
+      .update(tasksTable)
+      .set({ ...fields, updatedAt: now, version: incrementVersion(tasksTable) })
+      .where(and(eq(tasksTable.id, id), eq(tasksTable.version, expectedVersion)))
+      .returning(),
+  );
+  const saved = rows?.[0];
   return saved ? toPersisted(saved) : null;
 }
 

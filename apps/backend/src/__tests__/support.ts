@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AuthEnv, SessionContext } from '@icasu/backend-auth';
+import type { Table } from 'drizzle-orm';
 import { type Env, Hono, type Schema } from 'hono';
 
 // 差し替え前の実クライアントの型（ランタイムは PGlite にモックされるが型はこれに合わせる）。
@@ -39,6 +40,39 @@ export async function migrateTestDb(db: unknown) {
 export function newRowColumns() {
   const now = new Date();
   return { id: randomUUID(), version: 1, createdAt: now, updatedAt: now };
+}
+
+/** Aurora DSQL が競合で返すエラー（SQLSTATE はどちらも 40001 で、種類はメッセージにしか出ない）。 */
+const DSQL_OCC_MESSAGES = {
+  OC000: 'change conflicts with another transaction (OC000)',
+  OC001: 'schema has been updated by another transaction (OC001)',
+};
+
+/**
+ * `run` の間だけ、`table` への書き込みを DSQL の OCC と同じエラーで失敗させる。PGlite では競合を起こせ
+ * ないので、トリガーで代わりに投げる。DSQL は競合を commit 時に検出するため、遅延制約トリガーで commit まで
+ * 遅らせる。
+ */
+export async function withDsqlOccError<T>(
+  db: TestDb,
+  { table, code }: { table: Table; code: keyof typeof DSQL_OCC_MESSAGES },
+  run: () => Promise<T>,
+): Promise<T> {
+  const { sql } = await import('drizzle-orm');
+  await db.execute(sql`
+    CREATE FUNCTION raise_occ_error() RETURNS trigger LANGUAGE plpgsql AS ${sql.raw(
+      `$$ BEGIN RAISE EXCEPTION '${DSQL_OCC_MESSAGES[code]}' USING ERRCODE = '40001'; END $$`,
+    )}
+  `);
+  await db.execute(sql`
+    CREATE CONSTRAINT TRIGGER occ_error AFTER INSERT OR UPDATE OR DELETE ON ${table}
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION raise_occ_error()
+  `);
+  try {
+    return await run();
+  } finally {
+    await db.execute(sql`DROP FUNCTION raise_occ_error CASCADE`);
+  }
 }
 
 /** テスト用の既定 session。`userSub` を上書きして role 別ケースを作る。 */

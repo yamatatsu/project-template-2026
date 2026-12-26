@@ -3,7 +3,13 @@ import { usersTable } from '@icasu/db/schema';
 import { and, eq } from 'drizzle-orm';
 
 import type { User } from '../entities/user.ts';
-import { INITIAL_VERSION, incrementVersion, type Persisted, toPersisted } from './shared/index.ts';
+import {
+  INITIAL_VERSION,
+  incrementVersion,
+  nullOnDataConflict,
+  type Persisted,
+  toPersisted,
+} from './shared/index.ts';
 
 export async function findUser(id: string): Promise<Persisted<User> | null> {
   const [row] = await db.select().from(usersTable).where(eq(usersTable.id, id));
@@ -37,7 +43,7 @@ export async function addUser(user: User): Promise<void> {
 
 /**
  * 次の状態を永続化する。楽観ロックは saveTask と同じく `WHERE version = expectedVersion` の CAS で掛け、
- * 負けたら null を返す。
+ * 負けたら null を返す（DSQL が競合で中断したときも同じ）。
  */
 export async function saveUser(
   user: User,
@@ -46,10 +52,13 @@ export async function saveUser(
   // userSub（IdP との結合キー）は不変なので書き戻さない（万一上流で書き換わっていても永続化させない）。
   const { id, userSub: _userSub, ...fields } = user;
   const now = new Date();
-  const [saved] = await db
-    .update(usersTable)
-    .set({ ...fields, updatedAt: now, version: incrementVersion(usersTable) })
-    .where(and(eq(usersTable.id, id), eq(usersTable.version, expectedVersion)))
-    .returning();
+  const rows = await nullOnDataConflict(() =>
+    db
+      .update(usersTable)
+      .set({ ...fields, updatedAt: now, version: incrementVersion(usersTable) })
+      .where(and(eq(usersTable.id, id), eq(usersTable.version, expectedVersion)))
+      .returning(),
+  );
+  const saved = rows?.[0];
   return saved ? toPersisted(saved) : null;
 }

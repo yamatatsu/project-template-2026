@@ -2,7 +2,13 @@ import { eq, inArray, ne } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -113,6 +119,17 @@ describe('DELETE /files/:id', () => {
       .from(fileNodesTable)
       .where(ne(fileNodesTable.id, ROOT_FILE_NODE_ID));
     expect(remaining).toHaveLength(3);
+    expect(deleteObjects).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 and keeps the S3 object when DSQL aborts the delete as a data conflict (OC000)', async () => {
+    const file = await seedFileNode(db, { name: 'a.txt', kind: 'file' });
+
+    const res = await withDsqlOccError(db, { table: fileNodesTable, code: 'OC000' }, () =>
+      client.files[':id'].$delete({ param: { id: file.id } }),
+    );
+
+    expect(res.status).toBe(409);
     expect(deleteObjects).not.toHaveBeenCalled();
   });
 
