@@ -256,6 +256,20 @@ CI=true vp install --frozen-lockfile --ignore-scripts -- --store-dir "$PWD/.stor
 範囲を破る `overrides` も同じく最後の手段とし、親を指定して（`親>子`）効く範囲を絞る。audit の件数を 0 に
 すること自体は目的にしない。
 
+### GitHub リポジトリの設定
+
+このテンプレートから公開リポジトリを作ったら、オーナーが次を 1 回だけ実行する。GitHub は公開リポジトリで
+`pull_request_target` を既定で止めるため、許可しないと受け入れテストの承認（`acceptance-approval.yml`）が
+`startup_failure` になる。非公開リポジトリでは要らない。
+
+```bash
+echo '{"name":"allow-acceptance-approval","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/acceptance-approval.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target","issue_comment"]}}]}' |
+  gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/{owner}/{repo}/actions/policies" --input -
+```
+
+対象をこのワークフローだけに絞ること。絞らずに作ると、許可した以外のイベントで動く CI などが止まる。設定した内容は
+リポジトリの Settings → Actions → Policies で確かめられる。
+
 ## 型安全な API 呼び出し
 
 フロントエンドはこれを Hono RPC クライアントを用いて型安全にAPIを呼び出せる。
