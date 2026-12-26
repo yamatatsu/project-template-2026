@@ -12,6 +12,13 @@ const taskDelete = vi.fn();
 // 権限による見え方の差を検証するため、permissions をテストごとに差し替える。
 const { session } = vi.hoisted(() => ({ session: { permissions: [] as string[] } }));
 
+// 画面の読み込みが終わらない状態を作るため、テストが読み込みを止められるようにする。
+const { filesPage } = vi.hoisted(() => ({ filesPage: Promise.withResolvers<void>() }));
+vi.mock('@/pages/files', async () => {
+  await filesPage.promise;
+  return { FilesPage: () => <p>ファイルの画面</p> };
+});
+
 vi.mock('@/shared/api', () => ({
   client: {
     me: {
@@ -140,7 +147,7 @@ describe('TasksPage', () => {
       );
     }
 
-    /** B を取得済みにしてから A を開き、削除を実行してダイアログを閉じる。 */
+    /** B を取得済みにしてから A を開き、削除を実行する。ダイアログは開いたまま。 */
     async function deleteTaskA(user: UserEvent) {
       renderAt('/tasks/b');
       await openTask(user, 'タスクA');
@@ -182,6 +189,42 @@ describe('TasksPage', () => {
       deletion.resolve(rpcResponse(taskA));
 
       expect(await screen.findByText('タスクを選択してください。')).toBeInTheDocument();
+    });
+
+    it('leaves the edit page of the deleted task', async () => {
+      const deletion = Promise.withResolvers<unknown>();
+      taskDelete.mockReturnValue(deletion.promise);
+      const user = userEvent.setup();
+
+      await deleteTaskA(user);
+      await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+      await user.click(screen.getByRole('link', { name: '編集' }));
+      await screen.findByRole('heading', { name: 'タスクを編集' });
+
+      tasksGet.mockResolvedValue(rpcResponse(makeTaskList([taskB])));
+      deletion.resolve(rpcResponse(taskA));
+
+      expect(await screen.findByText('タスクを選択してください。')).toBeInTheDocument();
+    });
+
+    it('does not cancel a navigation in progress when the deletion finishes', async () => {
+      session.permissions = ['task:read', 'task:write', 'file:read'];
+      const deletion = Promise.withResolvers<unknown>();
+      taskDelete.mockReturnValue(deletion.promise);
+      const user = userEvent.setup();
+
+      await deleteTaskA(user);
+      await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+      await user.click(screen.getByRole('link', { name: 'ファイル' }));
+
+      tasksGet.mockResolvedValue(rpcResponse(makeTaskList([taskB])));
+      deletion.resolve(rpcResponse(taskA));
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: 'タスクA' })).not.toBeInTheDocument(),
+      );
+      filesPage.resolve();
+
+      expect(await screen.findByText('ファイルの画面')).toBeInTheDocument();
     });
 
     it('does not carry a failed deletion over to the next task', async () => {

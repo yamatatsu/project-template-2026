@@ -15,7 +15,11 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
   const leaveDeletedTask = () => {
     const isStillOpen = router.matchRoute(
       { to: '/tasks/$taskId', params: { taskId } },
-      { fuzzy: true }, // 編集画面も含める
+      {
+        fuzzy: true, // 編集画面も含める
+        // 指定しないと、別の画面を読み込んでいる間は移動前の URL と比べ、その移動を取り消してしまう。
+        pending: router.state.status === 'pending',
+      },
     );
     if (isStillOpen) void router.navigate({ to: '/tasks' });
   };
