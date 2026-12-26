@@ -47,7 +47,8 @@
 
 - Issue テンプレートに「受け入れ条件」の節を作る。
 - 受け入れテストを `apps/e2e/tests/acceptance/` に置き、ほかの E2E と区別する。
-- PR がそこを変えたら、commit status `acceptance-tests` を承認待ちにし、差分と承認の方法をコメントする。
+- PR がそこを変えたら、commit status `acceptance-tests` を承認待ちにし、差分と承認の方法をコメントして、ラベル `needs-approval` を付ける。
+- 承認待ちになるたびに新しいコメントを付ける（書き換えでは通知が届かないため）。待っている間の push では書き換える。
   `/approve-tests <commit>` で、その commit のテストの中身を承認する。
 - エージェントが自分で承認することを hook で止める。
 - エージェント用の skill（受け入れ条件 → E2E → 承認）を足す。Issue の条件と `test` の対応を PR 本文に表で載せる。
@@ -145,7 +146,7 @@ PR、わざとバグを入れた PR で `needs-human` が出る。
 | レビューさせる | `ci-gate` は成功したが、今の head に AI の判定が無い（レビュー後に push された）                                    |
 | 待つ           | draft・`ci-gate` が未完了か失敗・承認待ち・衝突・人が `needs-human` を付けている                                    |
 
-- 人に渡すときは、ラベル `needs-human` と理由のコメントを付ける。ジョブが付けたラベルは、理由が無くなれば外す。
+- 人に渡すときは、ラベル `needs-human` と理由の新しいコメントを付ける。ジョブが付けたラベルは、理由が無くなれば外す。
   人が付けたラベルは外さない。
 - 対象外の領域（[ADR 0017](../adr/0017-auto-merge-first.md) の決定 3 と
   [ADR 0018](../adr/0018-auto-merge-exclusions.md)）はスクリプトの `HUMAN_AREAS` に定義する。`guarded-paths` は

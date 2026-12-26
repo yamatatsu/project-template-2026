@@ -37,7 +37,8 @@ description: このリポジトリ（project-template-2026）で、Issue の受�
 ## 4. draft の PR を出して、実装を続ける
 
 テストだけを commit したら、`open-pr` skill の書き方で draft の PR を出す（`Closes #<番号>`、Issue の一部だけなら
-`Refs #<番号>`）。CI がテストの差分と承認の方法をコメントし、commit status `acceptance-tests` を承認待ちにする。
+`Refs #<番号>`）。CI がテストの差分と承認の方法をコメントし、commit status `acceptance-tests` を承認待ちにして、
+ラベル `needs-approval` を付ける。
 人が早く見られるように、実装の完成を待たずに出す。
 
 本文の「受け入れ条件の確認」には次の表を置く。
