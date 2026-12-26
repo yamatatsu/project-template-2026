@@ -270,6 +270,14 @@ echo '{"name":"allow-acceptance-approval","enforcement":"active","conditions":{"
 対象をこのワークフローだけに絞ること。絞らずに作ると、許可した以外のイベントで動く CI などが止まる。設定した内容は
 リポジトリの Settings → Actions → Policies で確かめられる。
 
+検査と AI の判定がそろった PR の自動マージ（`auto-merge.yml`）は、既定では判定を run の summary に出すだけで、マージは
+しない。有効にするには、リポジトリ変数を設定する。止めるときは変数を消す。
+
+```bash
+gh variable set AUTO_MERGE --body true
+gh variable delete AUTO_MERGE
+```
+
 ## 型安全な API 呼び出し
 
 フロントエンドはこれを Hono RPC クライアントを用いて型安全にAPIを呼び出せる。

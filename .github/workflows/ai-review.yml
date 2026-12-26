@@ -2,7 +2,8 @@ name: AI review
 
 # 実装したセッションとは別の文脈で、PR を Claude Code にレビューさせて PR にコメントする。
 # draft でない PR が開かれたとき（ready_for_review を含む）に回す。push のたびには回さない（費用を抑えるため）。
-# 再レビューは、書き込み権限のある人が PR に `/review` とコメントして依頼する（後ろに観点を書ける）。
+# レビュー後の push は、CI が通った時点で auto-merge.yml が必要ならレビューさせる。
+# 人が再レビューしたいときは、書き込み権限のある人が PR に `/review` とコメントして依頼する（後ろに観点を書ける）。
 # 必須チェックにはしない。判定（pass / needs-human）は commit status `ai-review` に、レビューした commit に
 # 結びつけて残す（後から push された commit に古い判定が効かないように）。
 # 根拠は docs/adr/0016-ai-review-on-actions.md・docs/adr/0017-auto-merge-first.md。
@@ -20,6 +21,12 @@ on:
   # コメントで動く run は main のワークフローで動くので、PR 側でこのファイルを書き換えても効かない。
   issue_comment:
     types: [created]
+  # 判定の無い commit を、自動マージの判定（auto-merge.yml）がレビューさせるときに使う。
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR の番号
+        required: true
 
 permissions: {}
 
@@ -30,7 +37,7 @@ jobs:
   # 公開リポジトリでは誰でもコメントできるので、書き込み権限のある人の依頼だけを受ける。
   gate:
     if: >-
-      github.event_name == 'pull_request' ||
+      github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
        (github.event.comment.body == '/review' ||
@@ -49,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
         run: |
           run=true
           # fork の PR には secret を持つジョブでコードを読ませない。draft は自動では回さない（コメントの依頼なら回す）。
@@ -67,7 +74,7 @@ jobs:
     # 同じ PR のレビューは新しい方だけ残す。gate を通った run だけがこのグループに入るので、関係のない
     # コメントや権限のない人の依頼で、実行中のレビューが取り消されることはない。
     concurrency:
-      group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: ai-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -89,8 +96,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # コメントの run は main を指すので、PR の先頭を明示して取り出す。
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || '' }}
+          # pull_request 以外の run は main を指すので、PR の先頭を明示して取り出す。
+          ref: ${{ github.event_name != 'pull_request' && format('refs/pull/{0}/head', github.event.issue.number || inputs.pr) || '' }}
           fetch-depth: 0
 
       # 前の判定を消してから始める。途中で取り消されても、古い pass が残らないようにするため。
@@ -114,7 +121,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
         run: |
           rm -rf .ai-review
           mkdir -p .ai-review
@@ -177,7 +184,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             REPO: ${{ github.repository }}
-            PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+            PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
             再レビューの依頼（`/review` の後ろに書かれた観点。空なら通常のレビュー）:
             ${{ github.event.comment.body }}
 

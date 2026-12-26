@@ -1,0 +1,48 @@
+name: Auto merge
+
+# 検査と AI の判定がそろった PR をマージし、人が見るべき PR には理由とラベル `needs-human` を付ける。
+# リポジトリ変数 AUTO_MERGE が true のときだけ動く。それ以外では判定を run の summary に出すだけ（緊急停止を兼ねる）。
+# 根拠は docs/adr/0017-auto-merge-first.md・docs/adr/0018-auto-merge-exclusions.md。
+on:
+  # workflow_run は main の workflow とスクリプトで動くので、PR 側で書き換えても効かない。
+  # `/review` や `/approve-tests` の run からは対象の PR が分からないので、毎回、開いている PR をすべて見る。
+  workflow_run:
+    workflows: [CI, AI review, Acceptance approval]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# 判定とマージが重ならないように 1 つずつ動かす。待っている run は新しいものに置き換わってよい（毎回すべての PR を見るため）。
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  judge:
+    # 関係のないコメントでも上の workflow の run は作られる（ジョブはすべて skipped になる）ので、ここで落とす。
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 判定して実行する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+        run: |
+          set -o pipefail
+          node .github/scripts/auto-merge.mjs | tee -a "$GITHUB_STEP_SUMMARY"
