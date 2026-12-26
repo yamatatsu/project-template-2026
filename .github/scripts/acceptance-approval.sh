@@ -2,7 +2,7 @@
 # PR が変えた受け入れテストが、人に承認された中身のままかを判定し、commit status・コメント・ラベルに出す。
 #
 #   acceptance-approval.sh check            今の head を判定する
-#   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身を承認してから判定する
+#   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身への承認を記録する（判定はしない）
 #
 # 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER, DEFAULT_BRANCH
 # PR のコードは実行せず、git の差分として読むだけにする（書き込み権限のある token で動くため）。
@@ -27,8 +27,7 @@ main() {
     echo "base が $DEFAULT_BRANCH ではないので判定しない"
     return
   fi
-  if [ "$mode" = approve ]; then approve "$requested"; fi
-  check
+  if [ "$mode" = approve ]; then approve "$requested"; else check; fi
 }
 
 load_pr() {
@@ -84,7 +83,6 @@ check() {
 }
 
 finish() {
-  if head_moved; then recheck; return; fi
   update_comment "$1"
   if is_waiting; then
     gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$WAITING_LABEL" --silent
@@ -92,7 +90,6 @@ finish() {
 }
 
 request_approval() {
-  if head_moved; then recheck; return; fi
   local since=$1 heading from
   if [ -n "$since" ]; then
     heading="承認した \`${since:0:7}\` の後に、受け入れテストが変わった。**下はその後の差分だけ。** 変えた理由は PR の本文にある。"
@@ -130,18 +127,6 @@ $diff
 
 </details>"
   if [ "$write" = create_comment ]; then add_waiting_label; fi
-}
-
-# 承認と push の run は並行に動く。古い head の結果でコメントとラベルを書くと、承認待ちなのにラベルが外れたり、
-# 記録したばかりの承認が新しい head に反映されなかったりする。
-head_moved() {
-  [ "$(gh api "repos/$REPO/pulls/$PR_NUMBER" -q .head.sha)" != "$HEAD_SHA" ]
-}
-
-recheck() {
-  echo '判定の途中で push されたので、新しい head で判定し直す'
-  load_pr
-  check
 }
 
 # ラベルはコメントの後に付ける。逆にすると、コメントに失敗したとき、次の判定でも通知されない。

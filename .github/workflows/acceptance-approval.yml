@@ -17,18 +17,57 @@ on:
 permissions: {}
 
 jobs:
-  # 承認の run が後続の run に取り消されると承認が失われるので、concurrency は付けない。
-  approval:
+  # 承認の記録と判定を分ける。concurrency で待っている run は後の run に置き換えられることがあり、記録に付けると
+  # 承認が失われるので、判定にだけ付ける。
+  record:
     # 承認できるのは書き込み権限のある人だけ。`/approve-tests` の後ろは空白か改行だけを認める。
     if: >-
-      (github.event_name == 'pull_request_target' &&
-       (github.event.action != 'edited' || github.event.changes.base)) ||
-      (github.event.issue.pull_request &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-       (github.event.comment.body == '/approve-tests' ||
-        startsWith(github.event.comment.body, '/approve-tests ') ||
-        startsWith(github.event.comment.body, fromJSON('"/approve-tests\n"')) ||
-        startsWith(github.event.comment.body, fromJSON('"/approve-tests\r\n"'))))
+      github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event.comment.body == '/approve-tests' ||
+       startsWith(github.event.comment.body, '/approve-tests ') ||
+       startsWith(github.event.comment.body, fromJSON('"/approve-tests\n"')) ||
+       startsWith(github.event.comment.body, fromJSON('"/approve-tests\r\n"')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # スクリプトは main のものを使う。
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: 承認を記録する
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          # 2 語目を、承認する commit として渡す。改行の後に書かれた指定も、省略とみなさず読み取る。
+          sha=$(printf '%s' "$COMMENT_BODY" | tr -s '\r\n\t ' ' ' | cut -d ' ' -f 2 -s)
+          .github/scripts/acceptance-approval.sh approve "$sha"
+          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
+
+  approval:
+    needs: record
+    if: >-
+      !cancelled() &&
+      (needs.record.result == 'success' ||
+       (github.event_name == 'pull_request_target' &&
+        (github.event.action != 'edited' || github.event.changes.base)))
+    # 判定が重なると、古い状態から決めた status・コメント・ラベルが後から書かれて残る。PR ごとに 1 つずつ動かす。
+    # 判定は始めるときに最新の head と承認の記録を読むので、待っている run が後の run に置き換えられてもよい。
+    concurrency:
+      group: acceptance-approval-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,21 +84,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # 判定のスクリプトは main のものを使う。
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: 判定する
-        if: github.event_name == 'pull_request_target'
         run: .github/scripts/acceptance-approval.sh check
-
-      - name: 承認を記録して判定する
-        if: github.event_name == 'issue_comment'
-        env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENT_ID: ${{ github.event.comment.id }}
-        run: |
-          # 2 語目を、承認する commit として渡す。改行の後に書かれた指定も、省略とみなさず読み取る。
-          sha=$(printf '%s' "$COMMENT_BODY" | tr -s '\r\n\t ' ' ' | cut -d ' ' -f 2 -s)
-          .github/scripts/acceptance-approval.sh approve "$sha"
-          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent

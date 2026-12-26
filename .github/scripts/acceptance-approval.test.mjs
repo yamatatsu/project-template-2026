@@ -37,7 +37,8 @@ test('承認するとラベルを外し、その後テストが変わればも�
   const pr = createPr();
   pr.push(SPEC, '1');
   pr.run('check');
-  assert.deepEqual(pr.run('approve'), ['コメント 1 を書き換える', 'ラベルを外す']);
+  pr.run('approve');
+  assert.deepEqual(pr.run('check'), ['コメント 1 を書き換える', 'ラベルを外す']);
   assert.equal(pr.result(), 'success');
 
   pr.push('src/a.ts', '1');
@@ -48,7 +49,8 @@ test('承認するとラベルを外し、その後テストが変わればも�
   assert.deepEqual(pr.run('check'), NOTIFY);
   assert.equal(pr.result(), 'pending');
 
-  assert.deepEqual(pr.run('approve'), ['コメント 2 を書き換える', 'ラベルを外す']);
+  pr.run('approve');
+  assert.deepEqual(pr.run('check'), ['コメント 2 を書き換える', 'ラベルを外す']);
 });
 
 test('テストの変更が無くなれば、ラベルを外す', () => {
@@ -60,31 +62,35 @@ test('テストの変更が無くなれば、ラベルを外す', () => {
   assert.equal(pr.result(), 'success');
 });
 
-test('承認の途中でテストが push されれば、承認待ちのままにする', () => {
-  const pr = createPr();
-  pr.push(SPEC, '1');
-  pr.run('check');
-  const approved = pr.head();
-  pr.push(SPEC, '2');
-  // 最初の取得だけ、push される前の head を返す。
-  assert.deepEqual(pr.run('approve', approved, { staleHead: approved }), [
-    'コメント 1 を書き換える',
-  ]);
-  assert.equal(pr.result(), 'pending');
-  assert.deepEqual(pr.labels(), ['needs-approval']);
-});
-
-test('承認の途中で実装だけが push されれば、新しい head も承認済みにする', () => {
+test('承認した commit の後に実装だけが push されていれば、新しい head も承認済みにする', () => {
   const pr = createPr();
   pr.push(SPEC, '1');
   pr.run('check');
   const approved = pr.head();
   pr.push('src/a.ts', '1');
-  assert.deepEqual(pr.run('approve', approved, { staleHead: approved }), [
-    'コメント 1 を書き換える',
-    'ラベルを外す',
-  ]);
+  pr.run('approve', approved);
+  assert.deepEqual(pr.run('check'), ['コメント 1 を書き換える', 'ラベルを外す']);
   assert.equal(pr.result(), 'success');
+});
+
+test('承認した commit の後にテストが push されていれば、承認待ちのままにする', () => {
+  const pr = createPr();
+  pr.push(SPEC, '1');
+  pr.run('check');
+  const approved = pr.head();
+  pr.push(SPEC, '2');
+  pr.run('approve', approved);
+  assert.deepEqual(pr.run('check'), ['コメント 1 を書き換える']);
+  assert.equal(pr.result(), 'pending');
+  assert.deepEqual(pr.labels(), ['needs-approval']);
+});
+
+test('承認では記録だけを残し、status・コメント・ラベルは判定に任せる', () => {
+  const pr = createPr();
+  pr.push(SPEC, '1');
+  pr.run('check');
+  assert.deepEqual(pr.run('approve'), []);
+  assert.equal(pr.result(), 'pending');
 });
 
 test('読み取れない commit の指定では承認しない', () => {
@@ -108,7 +114,7 @@ function createPr() {
   git(origin, 'commit', '-q', '--allow-empty', '-m', 'base');
   git(dir, 'clone', '-q', origin, clone);
   git(origin, 'checkout', '-q', '-b', 'pr');
-  writeState({ statuses: {}, comments: [], labels: [], repoLabels: [], events: [], heads: [] });
+  writeState({ statuses: {}, comments: [], labels: [], repoLabels: [], events: [], head: '' });
   writeFileSync(
     join(dir, 'gh'),
     `#!${process.execPath}\n(${String(fakeGh)})(${JSON.stringify(statePath)})`,
@@ -133,8 +139,8 @@ function createPr() {
       commit();
     },
     /** スクリプトを動かし、コメントとラベルに起きたことを返す。 */
-    run(mode, sha = '', { staleHead } = {}) {
-      writeState({ ...readState(), events: [], heads: [staleHead ?? [], head()].flat() });
+    run(mode, sha = '') {
+      writeState({ ...readState(), events: [], head: head() });
       spawnSync('bash', [SCRIPT, mode, sha], {
         cwd: clone,
         env: {
@@ -176,7 +182,7 @@ function fakeGh(statePath) {
   const id = path.split('/').at(-1);
   const routes = {
     'GET pulls/1': () => ({
-      head: { sha: state.heads.length > 1 ? state.heads.shift() : state.heads[0] },
+      head: { sha: state.head },
       base: { ref: 'main' },
     }),
     'GET issues/1/labels': () => state.labels,
