@@ -33,7 +33,7 @@ const HUMAN_AREAS = [
   },
   {
     name: 'エージェントへの指示',
-    pattern: /^\.claude\/|(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|^\.(mcp|claude)\.json$/u,
+    pattern: /(^|\/)\.claude\/|(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|^\.(mcp|claude)\.json$/u,
   },
   {
     name: '依存',

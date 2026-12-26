@@ -18,7 +18,7 @@ on:
       - '**'
       - '!docs/**'
       - '!**/*.md'
-      - '.claude/**'
+      - '**/.claude/**'
       - '**/CLAUDE.md'
   # コメントで動く run は main のワークフローで動くので、PR 側でこのファイルを書き換えても効かない。
   issue_comment:
@@ -187,7 +187,7 @@ jobs:
         run: |
           changed=$(git -c core.quotePath=false diff --no-renames --name-only "origin/$BASE...HEAD")
           if printf '%s\n' "$changed" |
-            grep -E '^\.claude(/|$)|(^|/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|^\.(mcp|claude)\.json$|^\.(gitmodules|ripgreprc)$'; then
+            grep -E '(^|/)\.claude(/|$)|(^|/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|^\.(mcp|claude)\.json$|^\.(gitmodules|ripgreprc)$'; then
             echo '::error::エージェントへの指示を変える PR は、自動ではレビューしない（`/review` で依頼する）'
             exit 1
           fi

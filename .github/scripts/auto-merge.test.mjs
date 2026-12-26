@@ -141,6 +141,7 @@ describe('人に渡す', { concurrency: 4 }, () => {
     'vite.config.ts',
     'apps/e2e/playwright.config.ts',
     '.claude/skills/a/SKILL.md',
+    'apps/frontend/.claude/skills/a/SKILL.md',
     'apps/e2e/CLAUDE.md',
     '.mcp.json',
     'apps/backend/package.json',

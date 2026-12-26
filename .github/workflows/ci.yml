@@ -17,7 +17,7 @@ permissions:
 # 同じ PR に push を重ねたら古い run は取り消す。main は commit ごとに分けて取り消さない（E2E を走らせるかは
 # その push の差分だけで決めるので、取り消した run の分は後の run では確かめられない）。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name != 'pull_request' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
