@@ -1,26 +1,35 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { isOccAbortError, isUniqueViolationError } from './index.ts';
+import { isDataConflictError, isUniqueViolationError } from './index.ts';
 
 // drizzle-orm はクエリ失敗を必ず DrizzleQueryError でラップし、ドライバの生エラー（code を持つ）
 // は .cause に入る（node-postgres・PGlite どちらも実測確認済み）。トップレベルの code だけを
 // 見ると検出できないことの回帰テスト。
 
-describe('isOccAbortError', () => {
-  it('detects OC001 nested one level in .cause (drizzle のラップ形)', () => {
+describe('isDataConflictError', () => {
+  it('detects SQLSTATE 40001 with OC000 nested one level in .cause (drizzle のラップ形)', () => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
-    wrapped.cause = { code: 'OC001', message: 'OC001 - can not serialize access' };
-    expect(isOccAbortError(wrapped)).toBe(true);
+    wrapped.cause = {
+      code: '40001',
+      message: 'change conflicts with another transaction (OC000)',
+    };
+    expect(isDataConflictError(wrapped)).toBe(true);
   });
 
-  it('does not falsely match a differently coded error', () => {
+  it.each([
+    {
+      name: 'a schema conflict (OC001)',
+      cause: { code: '40001', message: 'schema has been updated by another transaction (OC001)' },
+    },
+    { name: 'another SQLSTATE', cause: { code: '23503', message: 'OC000' } },
+  ])('does not match $name', ({ cause }) => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
-    wrapped.cause = { code: '23503' };
-    expect(isOccAbortError(wrapped)).toBe(false);
+    wrapped.cause = cause;
+    expect(isDataConflictError(wrapped)).toBe(false);
   });
 
   it('returns false for a plain, uncaused error', () => {
-    expect(isOccAbortError(new Error('boom'))).toBe(false);
+    expect(isDataConflictError(new Error('boom'))).toBe(false);
   });
 });
 
@@ -31,9 +40,9 @@ describe('isUniqueViolationError', () => {
     expect(isUniqueViolationError(wrapped)).toBe(true);
   });
 
-  it('does not falsely match OC001', () => {
+  it('does not falsely match a DSQL conflict', () => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
-    wrapped.cause = { code: 'OC001' };
+    wrapped.cause = { code: '40001', message: '(OC000)' };
     expect(isUniqueViolationError(wrapped)).toBe(false);
   });
 });

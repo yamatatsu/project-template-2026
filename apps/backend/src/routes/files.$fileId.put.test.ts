@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -142,6 +148,21 @@ describe('PUT /files/:id — rename / move', () => {
     const row = await rowById(file.id);
     expect(row?.name).toBe('a.txt');
     expect(row?.version).toBe(3);
+  });
+
+  it('returns 409 when DSQL aborts the move as a data conflict (OC000)', async () => {
+    const destination = await seedFileNode(db, { name: 'destination', kind: 'folder' });
+    const file = await seedFileNode(db, { name: 'a.txt', kind: 'file' });
+
+    const res = await withDsqlOccError(db, { table: fileNodesTable, code: 'OC000' }, () =>
+      client.files[':id'].$put({
+        param: { id: file.id },
+        json: { parentId: destination.id, name: 'a.txt', expectedVersion: file.version },
+      }),
+    );
+
+    expect(res.status).toBe(409);
+    expect((await rowById(file.id))?.parentId).toBe(ROOT_FILE_NODE_ID);
   });
 
   it('rejects a destination deeper than the ancestor-walk limit with 400', async () => {

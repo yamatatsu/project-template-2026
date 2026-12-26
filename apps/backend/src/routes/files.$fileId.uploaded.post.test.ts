@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -78,6 +84,23 @@ describe('POST /files/:id/uploaded', () => {
     expect(res.status).toBe(409);
     const [row] = await db.select().from(fileNodesTable).where(eq(fileNodesTable.id, pending.id));
     expect(row).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'confirming', head: { size: 999, contentType: 'video/mp4' } },
+    { name: 'cleaning up a failed upload', head: null },
+  ])('returns 409 when DSQL aborts $name as a data conflict (OC000)', async ({ head }) => {
+    const pending = await seedPending();
+    vi.mocked(headObject).mockResolvedValueOnce({ ok: true, value: head });
+
+    const res = await withDsqlOccError(db, { table: fileNodesTable, code: 'OC000' }, () =>
+      client.files[':id'].uploaded.$post({
+        param: { id: pending.id },
+        json: { expectedVersion: pending.version },
+      }),
+    );
+
+    expect(res.status).toBe(409);
   });
 
   it('returns 409 on stale expectedVersion and leaves the row untouched (does not call HeadObject)', async () => {

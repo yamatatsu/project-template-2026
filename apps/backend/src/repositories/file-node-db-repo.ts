@@ -9,14 +9,15 @@ import { fileNodeLimits } from './file-node-limits.ts';
 import {
   INITIAL_VERSION,
   incrementVersion,
-  isOccAbortError,
+  isDataConflictError,
   isUniqueViolationError,
+  nullOnDataConflict,
   type Persisted,
 } from './shared/index.ts';
 
-/** OCC abort と unique 制約違反は、どちらも呼び出し側からは「割り込まれた」と同じ扱いにする。 */
+/** DSQL の OCC abort と unique 制約違反は、どちらも呼び出し側からは「割り込まれた」と同じ扱いにする。 */
 function isConflictError(cause: unknown): boolean {
-  return isOccAbortError(cause) || isUniqueViolationError(cause);
+  return isDataConflictError(cause) || isUniqueViolationError(cause);
 }
 
 /**
@@ -206,17 +207,20 @@ export async function reuseUploadTarget(
   { storageKey }: { storageKey: string },
 ): Promise<Persisted<PendingFile> | null> {
   const now = new Date();
-  const [updated] = await db
-    .update(fileNodesTable)
-    .set({ storageKey, updatedAt: now, version: incrementVersion(fileNodesTable) })
-    .where(
-      and(
-        eq(fileNodesTable.id, id),
-        eq(fileNodesTable.kind, 'file'),
-        eq(fileNodesTable.status, 'pending'),
-      ),
-    )
-    .returning();
+  const rows = await nullOnDataConflict(() =>
+    db
+      .update(fileNodesTable)
+      .set({ storageKey, updatedAt: now, version: incrementVersion(fileNodesTable) })
+      .where(
+        and(
+          eq(fileNodesTable.id, id),
+          eq(fileNodesTable.kind, 'file'),
+          eq(fileNodesTable.status, 'pending'),
+        ),
+      )
+      .returning(),
+  );
+  const updated = rows?.[0];
   if (!updated) {
     return null;
   }
@@ -289,11 +293,13 @@ export async function removeFileNodeIfVersionMatches(
   id: string,
   expectedVersion: number,
 ): Promise<boolean> {
-  const [removed] = await db
-    .delete(fileNodesTable)
-    .where(and(eq(fileNodesTable.id, id), eq(fileNodesTable.version, expectedVersion)))
-    .returning();
-  return removed != null;
+  const rows = await nullOnDataConflict(() =>
+    db
+      .delete(fileNodesTable)
+      .where(and(eq(fileNodesTable.id, id), eq(fileNodesTable.version, expectedVersion)))
+      .returning(),
+  );
+  return rows?.[0] != null;
 }
 
 export type FileNodeSubtree = {

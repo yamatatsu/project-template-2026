@@ -2,7 +2,13 @@ import type { InferRequestType } from 'hono/client';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
 import { seedTask } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -93,6 +99,27 @@ describe('PUT /tasks/:id', () => {
     const [row] = await db.select().from(tasksTable);
     expect(row?.title).toBe('todo task');
     expect(row?.version).toBe(created.version);
+  });
+
+  it('returns 409 when DSQL aborts the update as a data conflict (OC000)', async () => {
+    const task = await seedTask(db, { title: 'original' });
+
+    const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC000' }, () =>
+      client.tasks[':id'].$put({ param: { id: task.id }, json: validBody(task.version) }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Version conflict', entity: 'task', id: task.id });
+  });
+
+  it('does not report a schema conflict (OC001) as an edit conflict', async () => {
+    const task = await seedTask(db, { title: 'original' });
+
+    const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC001' }, () =>
+      client.tasks[':id'].$put({ param: { id: task.id }, json: validBody(task.version) }),
+    );
+
+    expect(res.status).toBe(500);
   });
 
   it('rejects a body without expectedVersion with 400 (optimistic lock required)', async () => {

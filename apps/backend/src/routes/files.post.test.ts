@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
 import { clearFileNodes, seedFileNode } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -86,6 +92,14 @@ describe('POST /files (folder)', () => {
     const res = await client.files.$post({
       json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' },
     });
+
+    expect(res.status).toBe(409);
+  });
+
+  it('returns 409 when DSQL aborts the creation as a data conflict (OC000)', async () => {
+    const res = await withDsqlOccError(db, { table: fileNodesTable, code: 'OC000' }, () =>
+      client.files.$post({ json: { parentId: ROOT_FILE_NODE_ID, name: 'docs', kind: 'folder' } }),
+    );
 
     expect(res.status).toBe(409);
   });
@@ -180,6 +194,31 @@ describe('POST /files (file upload start)', () => {
     const [row] = await db.select().from(fileNodesTable).where(eqId(pending.id));
     expect(row?.version).toBe(pending.version + 1);
     expect(row?.storageKey).not.toBe('files/old/video.mp4');
+  });
+
+  it('returns 409 when DSQL aborts reusing a pending row as a data conflict (OC000)', async () => {
+    await seedFileNode(db, {
+      name: 'video.mp4',
+      kind: 'file',
+      status: 'pending',
+      size: null,
+      contentType: null,
+    });
+
+    const res = await withDsqlOccError(db, { table: fileNodesTable, code: 'OC000' }, () =>
+      client.files.$post({
+        json: {
+          parentId: ROOT_FILE_NODE_ID,
+          name: 'video.mp4',
+          kind: 'file',
+          size: 10,
+          contentType: 'video/mp4',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(createUploadUrl).not.toHaveBeenCalled();
   });
 
   it('returns 409 when a ready file already has that name', async () => {
