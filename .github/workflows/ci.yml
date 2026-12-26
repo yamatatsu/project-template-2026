@@ -6,6 +6,9 @@ on:
   pull_request:
     # ready_for_review / labeled は、draft の間は止めている重いジョブを起動し直すために要る。
     types: [opened, synchronize, reopened, ready_for_review, labeled]
+  # 自動マージの後に auto-merge.yml が main で起動する（GITHUB_TOKEN でのマージでは push が起きないため）。
+  # 差分の基点が無いので、E2E も必ず走る。
+  workflow_dispatch:
 
 # GITHUB_TOKEN はデフォルトで広い権限を持つ。CI は checkout して検査するだけなので読み取りに絞る。
 permissions:
@@ -14,7 +17,7 @@ permissions:
 # 同じ PR に push を重ねたら古い run は取り消す。main は commit ごとに分けて取り消さない（E2E を走らせるかは
 # その push の差分だけで決めるので、取り消した run の分は後の run では確かめられない）。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name != 'pull_request' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +46,9 @@ jobs:
 
       - name: Test
         run: vp run test
+
+      - name: Test (自動マージの判定)
+        run: node --test .github/scripts/*.test.mjs
 
       # vite build / esbuild / Tailwind 固有の失敗は型チェックでは拾えないので build も回す。
       - name: Build

@@ -1,0 +1,274 @@
+// `gh` を偽物に差し替え、PR の状態ごとに、決めた結果と GitHub への書き込みを確かめる。
+// 実行: node --test .github/scripts/*.test.mjs
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('auto-merge.mjs', import.meta.url));
+const BOT = 'github-actions[bot]';
+const RUN_URL = 'https://github.com/o/r/actions/runs/5';
+
+const MERGE = ['PUT pulls/7/merge', 'POST actions/workflows/ci.yml/dispatches'];
+const REVIEW = ['POST actions/workflows/ai-review.yml/dispatches', 'POST statuses/abc'];
+const HAND_OVER = ['POST labels', 'POST issues/7/labels', 'POST issues/7/comments'];
+const UNLABEL = ['DELETE issues/7/labels/needs-human', 'POST issues/7/comments'];
+
+const accepted = status('acceptance-tests', 'success');
+const passed = status('ai-review', 'success');
+
+const root = mkdtempSync(join(tmpdir(), 'auto-merge-'));
+after(() => rmSync(root, { recursive: true }));
+
+describe('マージする', { concurrency: 4 }, () => {
+  check('条件がそろった', {}, 'merge', MERGE);
+  check('AUTO_MERGE が無ければ、決めるだけで何も変えない', { enabled: false }, 'merge', []);
+  check('文書とコードの変更', { files: ['docs/a.md', 'apps/a/x.ts'] }, 'merge', MERGE);
+  check(
+    '変更の要求の後に承認された',
+    { reviews: ['CHANGES_REQUESTED', 'APPROVED'] },
+    'merge',
+    MERGE,
+  );
+  check('衝突の確認が途中で終わる', { mergeable: [null, null, true] }, 'merge', MERGE);
+  check('ジョブが付けた needs-human は、理由が無くなれば外す', { labeledBy: BOT }, 'merge', [
+    ...UNLABEL,
+    ...MERGE,
+  ]);
+});
+
+describe('待つ', { concurrency: 4 }, () => {
+  check('draft', { pr: { draft: true } }, 'wait', []);
+  check('base が main ではない', { pr: { base: { ref: 'feat/x' } } }, 'wait', []);
+  check('ci-gate が失敗', { checks: [ciGate('failure')] }, 'wait', []);
+  check('ci-gate が無い', { checks: [] }, 'wait', []);
+  check(
+    'ci-gate が成功の後に再実行中',
+    { checks: [ciGate('success', 1), ciGate(null, 2)] },
+    'wait',
+    [],
+  );
+  check('別の App が書いた ci-gate', { checks: [ciGate('success', 1, 'other')] }, 'wait', []);
+  check('AI レビュー中', { statuses: [reviewing(), accepted] }, 'wait', []);
+  check(
+    '受け入れテストの承認待ち',
+    { statuses: [passed, status('acceptance-tests', 'pending')] },
+    'wait',
+    [],
+  );
+  check(
+    '手元の token で書いた承認は無視する',
+    { statuses: [passed, status('acceptance-tests', 'success', { login: 'u' })] },
+    'wait',
+    [],
+  );
+  check('人が needs-human を付けた', { labeledBy: 'human' }, 'wait', []);
+  check('main と衝突', { mergeable: [false] }, 'wait', []);
+  check('衝突の確認が終わらない', { mergeable: [null] }, 'wait', []);
+});
+
+describe('AI レビューをやり直す', { concurrency: 4 }, () => {
+  check('今の commit に判定が無い', { statuses: [accepted] }, 'review', REVIEW);
+  check(
+    '手元の token で書いた pass は無視する',
+    { statuses: [status('ai-review', 'success', { login: 'u' }), accepted] },
+    'review',
+    REVIEW,
+  );
+  check(
+    'ジョブが needs-human を付けた後に push された',
+    { labeledBy: BOT, statuses: [accepted] },
+    'review',
+    [...UNLABEL, ...REVIEW],
+  );
+  check(
+    '上限の回数に、ほかの PR のレビューを含めない',
+    { statuses: [accepted], reviewRuns: [...reviewRuns(7, 4), ...reviewRuns(70, 9)] },
+    'review',
+    REVIEW,
+  );
+});
+
+describe('人に渡す', { concurrency: 4 }, () => {
+  check(
+    'AI の判定が needs-human',
+    { statuses: [status('ai-review', 'failure'), accepted] },
+    'human',
+    HAND_OVER,
+  );
+  check(
+    'レビューが判定を残さずに終わった',
+    { statuses: [reviewing(), accepted], runStatus: 'completed' },
+    'human',
+    HAND_OVER,
+  );
+  check(
+    '自動の再レビューが上限に達した',
+    { statuses: [accepted], reviewRuns: reviewRuns(7, 5) },
+    'human',
+    HAND_OVER,
+  );
+  check('fork', { pr: { head: { sha: 'abc', repo: { full_name: 'x/r' } } } }, 'human', HAND_OVER);
+  check('消された fork', { pr: { head: { sha: 'abc', repo: null } } }, 'human', HAND_OVER);
+  check('作成者に書き込み権限が無い', { permission: 'read' }, 'human', HAND_OVER);
+  check(
+    '人が変更を求めた後にコメントした',
+    { reviews: ['CHANGES_REQUESTED', 'COMMENTED'] },
+    'human',
+    HAND_OVER,
+  );
+  check('文書だけの変更', { files: ['docs/a.md', 'README.md'] }, 'human', HAND_OVER);
+  check('ファイルをすべて取得できない', { pr: { changed_files: 9 } }, 'human', HAND_OVER);
+  check(
+    '対象外の領域から外へ移した',
+    { files: [{ filename: 'apps/a/y.ts', previous_filename: 'apps/iac/src/y.ts' }] },
+    'human',
+    HAND_OVER,
+  );
+  for (const path of [
+    'packages/backend-auth/src/route.ts',
+    'apps/backend/src/middleware/auth.ts',
+    'apps/backend/src/authorization.ts',
+    'apps/frontend/src/features/auth/index.ts',
+    'apps/frontend/src/entities/session/api/queries.ts',
+    'packages/db/src/schema.ts',
+    'packages/db/src/migration/ddl/1.sql',
+    'apps/iac/src/x.ts',
+    '.github/workflows/ci.yml',
+    'vite.config.ts',
+    'apps/e2e/playwright.config.ts',
+    '.claude/skills/a/SKILL.md',
+    'apps/frontend/.claude/skills/a/SKILL.md',
+    'apps/e2e/CLAUDE.md',
+    '.mcp.json',
+    'apps/backend/package.json',
+    'pnpm-lock.yaml',
+    '.npmrc',
+  ]) {
+    check(`対象外の領域: ${path}`, { files: ['apps/a/x.ts', path] }, 'human', HAND_OVER);
+  }
+});
+
+test('判定の後に push されていればマージに失敗し、main の CI も起動しない', async () => {
+  const { stdout, code, calls } = await run({ mergeConflict: true });
+  assert.match(stdout, /\*\*失敗\*\*/u);
+  assert.equal(code, 1);
+  assert.deepEqual(calls, ['PUT pulls/7/merge']);
+});
+
+function check(name, state, action, expectedCalls) {
+  test(name, async () => {
+    const { stdout, calls } = await run(state);
+    assert.match(stdout, new RegExp(`- #7: \\*\\*${action}\\*\\*`, 'u'));
+    assert.deepEqual(calls, expectedCalls);
+  });
+}
+
+function run(state) {
+  const dir = mkdtempSync(join(root, 'case-'));
+  const log = join(dir, 'log');
+  writeFileSync(join(dir, 'responses.json'), JSON.stringify(toResponses(state)));
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!${process.execPath}\n(${String(fakeGh)})(${JSON.stringify(dir)})`,
+  );
+  chmodSync(join(dir, 'gh'), 0o755);
+  const env = {
+    ...process.env,
+    PATH: `${dir}${delimiter}${process.env.PATH}`,
+    REPO: 'o/r',
+    DEFAULT_BRANCH: 'main',
+    AUTO_MERGE: state.enabled === false ? '' : 'true',
+    MERGEABLE_RETRY_MS: '1',
+  };
+  return new Promise((resolve) => {
+    execFile(process.execPath, [SCRIPT], { env }, (error, stdout) => {
+      const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+      resolve({ stdout, code: error?.code ?? 0, calls });
+    });
+  });
+}
+
+/** 何も指定しなければ、条件がすべてそろった PR になる。 */
+function toResponses(state) {
+  const files = (state.files ?? ['apps/a/x.ts']).map((file) =>
+    typeof file === 'string' ? { filename: file } : file,
+  );
+  const labels = state.labeledBy ? [{ name: 'needs-human' }] : [];
+  const pr = {
+    draft: false,
+    created_at: '2026-01-01T00:00:00Z',
+    base: { ref: 'main' },
+    head: { sha: 'abc', repo: { full_name: 'o/r' } },
+    user: { login: 'u' },
+    changed_files: files.length,
+    labels,
+    ...state.pr,
+  };
+  return {
+    mergeConflict: state.mergeConflict ?? false,
+    get: {
+      pulls: [[{ number: 7 }]],
+      // 呼ばれるたびに次の応答を返す（最後の応答は繰り返す）。
+      'pulls/7': (state.mergeable ?? [true]).map((mergeable) => ({ ...pr, mergeable })),
+      'pulls/7/files': [files],
+      'pulls/7/reviews': [
+        (state.reviews ?? []).map((name) => ({ state: name, user: { login: 'h' } })),
+      ],
+      'commits/abc/statuses': [state.statuses ?? [passed, accepted]],
+      'commits/abc/check-runs': [{ check_runs: state.checks ?? [ciGate('success')] }],
+      'collaborators/u/permission': [{ permission: state.permission ?? 'write' }],
+      'issues/7/events': [
+        labels.map((label) => ({ event: 'labeled', label, actor: { login: state.labeledBy } })),
+      ],
+      'issues/7/comments': [[]],
+      'actions/runs/5': [{ status: state.runStatus ?? 'in_progress' }],
+      'actions/workflows/ai-review.yml/runs': [{ workflow_runs: state.reviewRuns ?? [] }],
+    },
+  };
+}
+
+/** 文字列にして別のプロセスで動かすので、外の変数は使えない。 */
+function fakeGh(dir) {
+  const fs = require('node:fs');
+  const args = process.argv.slice(2);
+  const method = args.includes('-X') ? args[args.indexOf('-X') + 1] : 'GET';
+  const path = args
+    .find((arg) => arg.startsWith('repos/o/r/'))
+    .slice('repos/o/r/'.length)
+    .split('?')[0];
+  const responses = JSON.parse(fs.readFileSync(`${dir}/responses.json`, 'utf8'));
+  if (method !== 'GET') {
+    fs.appendFileSync(`${dir}/log`, `${method} ${path}\n`);
+    if (method === 'PUT' && responses.mergeConflict) {
+      console.error('gh: Head branch was modified (HTTP 409)');
+      process.exit(1);
+    }
+    console.log(JSON.stringify({ html_url: 'https://github.com/o/r/actions/runs/99' }));
+    return;
+  }
+  const queue = responses.get[path];
+  if (!queue) throw new Error(`用意していない API: ${path}`);
+  const response = queue.length > 1 ? queue.shift() : queue[0];
+  fs.writeFileSync(`${dir}/responses.json`, JSON.stringify(responses));
+  console.log(JSON.stringify(args.includes('--slurp') ? [response] : response));
+}
+
+function status(context, state, { login = BOT, url = null } = {}) {
+  return { context, state, description: '理由', creator: { login }, target_url: url };
+}
+
+function reviewing() {
+  return status('ai-review', 'pending', { url: RUN_URL });
+}
+
+function ciGate(conclusion, id = 1, slug = 'github-actions') {
+  return { id, conclusion, status: conclusion ? 'completed' : 'in_progress', app: { slug } };
+}
+
+function reviewRuns(number, count) {
+  return Array.from({ length: count }, () => ({ display_title: `AI review #${number}` }));
+}
