@@ -49,7 +49,7 @@ export const tasksTable = pgTable(
     status: text('status', { enum: taskStatusValues }).notNull(),
     priority: text('priority', { enum: taskPriorityValues }).notNull(),
     dueDate: timestamp('due_date'),
-    // 作成者。users.id を指すアプリ層の参照（DSQL のため FK は張らず整合性はアプリで担保）。
+    // 作成者。users.id を指すアプリ層の参照（FK は張らず整合性はアプリで担保）。
     // 全 task は作成者を必ず持つため notNull。ただし DSQL は ALTER TABLE ADD COLUMN に NOT NULL を
     // 付けられず SET NOT NULL も不可のため、この列の追加マイグレーション（0002）はテーブル再作成で
     // 行っている（導入時点でローカル・クラウドとも tasks は空のため損失なし）。
@@ -128,7 +128,7 @@ export const fileNodesTable = pgTable(
   'file_nodes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // 親フォルダの id。FK は張らない（DSQL 制約）。ルート行は自分自身を指す。
+    // 親フォルダの id。FK は張らない。ルート行は自分自身を指す。
     parentId: uuid('parent_id').notNull(),
     name: text('name').notNull(),
     kind: text('kind', { enum: fileNodeKindValues }).notNull(),
