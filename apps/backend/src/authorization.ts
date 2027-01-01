@@ -6,6 +6,7 @@ import type { UserRole } from './entities/user.ts';
 export const actionValues = [
   'task:read',
   'task:write',
+  'comment:write',
   'file:read',
   'file:write',
   'user:read',
@@ -14,8 +15,16 @@ export const actionValues = [
 export type Action = (typeof actionValues)[number];
 
 const rolePermissions: Record<UserRole, readonly Action[]> = {
-  member: ['task:read', 'file:read', 'file:write'],
-  admin: ['task:read', 'task:write', 'file:read', 'file:write', 'user:read', 'user:write'],
+  member: ['task:read', 'comment:write', 'file:read', 'file:write'],
+  admin: [
+    'task:read',
+    'task:write',
+    'comment:write',
+    'file:read',
+    'file:write',
+    'user:read',
+    'user:write',
+  ],
 };
 
 export function permissionsForRole(role: UserRole): readonly Action[] {
