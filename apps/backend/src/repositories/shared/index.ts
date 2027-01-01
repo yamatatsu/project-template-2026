@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { dbPoolMax } from '@icasu/db/client';
+import { logger } from '@icasu/logger';
 import { err, ok, type Result } from '@icasu/simple-result';
 import { type Column, sql } from 'drizzle-orm';
 
@@ -44,7 +46,7 @@ type RecordColumns = { version: number; createdAt: Date; updatedAt: Date };
  */
 export async function nullOnDataConflict<T>(write: () => Promise<T>): Promise<T | null> {
   try {
-    return await write();
+    return await retryOnTransientAbort(write);
   } catch (cause) {
     if (isDataConflictError(cause)) return null;
     throw cause;
@@ -52,32 +54,74 @@ export async function nullOnDataConflict<T>(write: () => Promise<T>): Promise<T 
 }
 
 /**
- * トランザクションが直列化の失敗（SQLSTATE 40001）で中断されたら、全体を最初からやり直す。回数を使い切ったら
- * `'conflict'` を返す。`run` は毎回読み直すので、何度実行してもよい操作だけを渡す。使ってよい操作は
- * docs/specs/optimistic-lock.md「DSQL の OCC abort」で決めている。
+ * データの競合（OC000）以外の理由で DSQL に中断された処理を、最初からやり直す。使い切ったら投げる。読み取りも
+ * 中断されるので、DB を使う処理はすべてこれか `nullOnDataConflict` / `retryOnSerializationFailure` に通す。
  *
- * 判定に OC コードを使わない。DSQL のコードは調査用で、今後増えうる。どの種類でもやり直せばよい。
+ * `run` にはトランザクション全体か、トランザクションの外の 1 文を渡す。中断されたトランザクションの中の文だけを
+ * やり直しても成功しない。
+ */
+export function retryOnTransientAbort<T>(run: () => Promise<T>): Promise<T> {
+  return retryOnAbort(run, { maxConflicts: 1 });
+}
+
+/**
+ * `retryOnTransientAbort` に加えて、データの競合（OC000）もやり直す。競合したまま使い切ったら `'conflict'` を返す。
+ * 競合をやり直してよい操作は docs/specs/optimistic-lock.md「競合も再試行する 2 つの操作」で決めている。
  */
 export async function retryOnSerializationFailure<T>(
   run: () => Promise<T>,
 ): Promise<Result<T, 'conflict'>> {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  try {
+    return ok(await retryOnAbort(run, { maxConflicts: 3 }));
+  } catch (cause) {
+    if (isDataConflictError(cause)) return err('conflict');
+    throw cause;
+  }
+}
+
+/** `maxConflicts` 回目の競合（OC000）か、`MAX_TRANSIENT_ABORTS` 回目のそのほかの中断で、やり直すのをやめて投げる。 */
+async function retryOnAbort<T>(
+  run: () => Promise<T>,
+  { maxConflicts }: { maxConflicts: number },
+): Promise<T> {
+  let conflicts = 0;
+  let transientAborts = 0;
+  for (;;) {
     try {
       // 前の試行が失敗したときだけ次を始めるので、並行にはできない。
       // oxlint-disable-next-line no-await-in-loop
-      return ok(await run());
+      return await run();
     } catch (cause) {
       if (!isSerializationFailure(cause)) throw cause;
+      if (isDataConflictError(cause)) {
+        conflicts++;
+        if (conflicts === maxConflicts) throw cause;
+      } else {
+        transientAborts++;
+        if (transientAborts === MAX_TRANSIENT_ABORTS) {
+          logger.warn({ ocCode: findOcCode(cause), transientAborts }, 'dsql retries exhausted');
+          throw cause;
+        }
+      }
     }
-    // ぶつかった相手と同じ間隔でやり直すと、またぶつかる。待ち時間を散らす。
     // oxlint-disable-next-line no-await-in-loop
-    if (attempt < MAX_ATTEMPTS) await sleep(Math.random() * RETRY_BASE_DELAY_MS * 2 ** attempt);
+    await sleep(retryDelayMs(conflicts + transientAborts));
   }
-  return err('conflict');
 }
 
-const MAX_ATTEMPTS = 3;
-const RETRY_BASE_DELAY_MS = 25;
+/**
+ * スキーマや設定の変更は接続ごとに 1 回ずつ中断を起こし、やり直しが別の接続に当たることもある。プールの接続が
+ * すべて古くても、その次の試行で成功するようにする（docs/specs/optimistic-lock.md）。
+ */
+const MAX_TRANSIENT_ABORTS = dbPoolMax + 1;
+
+/** ぶつかった相手と同じ間隔でやり直すと、またぶつかる。待ち時間を散らす。 */
+function retryDelayMs(failures: number): number {
+  return Math.random() * Math.min(25 * 2 ** failures, MAX_RETRY_DELAY_MS);
+}
+
+// 回数の上限がプールの大きさで増えても、待ち時間の合計が API の実行タイムアウト（30 秒。apps/iac）に近づかないよう抑える。
+const MAX_RETRY_DELAY_MS = 100;
 
 function isSerializationFailure(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_SERIALIZATION_FAILURE_CODE;
@@ -85,12 +129,14 @@ function isSerializationFailure(cause: unknown): boolean {
 
 /**
  * Aurora DSQL の OCC が、同じ行への同時書き込みを検出して中断したか（docs/specs/optimistic-lock.md
- * 「DSQL の OCC abort」）。SQLSTATE はスキーマ変更との競合（OC001）と共通の 40001 で、区別はメッセージに
- * しか出ない。
+ * 「DSQL の OCC abort」）。SQLSTATE はほかの理由の中断と共通の 40001 で、区別はメッセージにしか出ない。
  */
 export function isDataConflictError(cause: unknown): boolean {
-  const error = findDriverError(cause);
-  return error?.code === PG_SERIALIZATION_FAILURE_CODE && /\bOC000\b/.test(error.message);
+  return isSerializationFailure(cause) && findOcCode(cause) === 'OC000';
+}
+
+function findOcCode(cause: unknown): string | undefined {
+  return findDriverError(cause)?.message.match(/\bOC\d+\b/)?.[0];
 }
 
 /**

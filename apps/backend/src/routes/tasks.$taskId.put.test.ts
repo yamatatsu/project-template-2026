@@ -112,6 +112,21 @@ describe('PUT /tasks/:id', () => {
     expect(await res.json()).toEqual({ error: 'Version conflict', entity: 'task', id: task.id });
   });
 
+  it.each(['OC001', 'OC002', 'OC999'] as const)(
+    'retries and updates once when DSQL aborts the update with %s',
+    async (code) => {
+      const task = await seedTask(db, { title: 'original' });
+
+      const res = await withDsqlOccError(db, { table: tasksTable, code, times: 1 }, () =>
+        client.tasks[':id'].$put({ param: { id: task.id }, json: validBody(task.version) }),
+      );
+
+      expect(res.status).toBe(200);
+      const [row] = await db.select().from(tasksTable);
+      expect(row?.version).toBe(task.version + 1);
+    },
+  );
+
   it('does not report a schema conflict (OC001) as an edit conflict', async () => {
     const task = await seedTask(db, { title: 'original' });
 

@@ -24,7 +24,7 @@ vi.mock('@icasu/logger', async (importOriginal) => ({
 const client = testClient(
   withSession((await import('./tasks.$taskId.delete.ts')).default, testSession()),
 );
-const { db } = await import('@icasu/db/client');
+const { db, dbPoolMax } = await import('@icasu/db/client');
 const { taskCommentsTable, tasksTable, usersTable } = await import('@icasu/db/schema');
 const { auditLog } = await import('@icasu/logger');
 
@@ -102,7 +102,6 @@ describe('DELETE /tasks/:id', () => {
   });
 
   describe('when DSQL aborts the transaction (SQLSTATE 40001)', () => {
-    // OC001 でも再試行することで、判定が OC コードに依らないことも確かめる。
     it.each(['OC000', 'OC001'] as const)(
       'retries on %s, then deletes the task and records one audit event',
       async (code) => {
@@ -153,6 +152,19 @@ describe('DELETE /tasks/:id', () => {
       expect(transaction).toHaveBeenCalledTimes(3);
       expect(await db.select().from(tasksTable)).toHaveLength(1);
       expect(await db.select().from(taskCommentsTable)).toHaveLength(1);
+      expect(auditLog).not.toHaveBeenCalled();
+    });
+
+    it('returns 500, not 409, when every attempt fails for a schema change (OC001)', async () => {
+      const task = await seedTask(db, { title: 'target' });
+      const transaction = vi.spyOn(db, 'transaction');
+
+      const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC001' }, () =>
+        client.tasks[':id'].$delete({ param: { id: task.id } }),
+      );
+
+      expect(res.status).toBe(500);
+      expect(transaction).toHaveBeenCalledTimes(dbPoolMax + 1);
       expect(auditLog).not.toHaveBeenCalled();
     });
   });

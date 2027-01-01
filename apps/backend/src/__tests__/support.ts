@@ -11,9 +11,11 @@
 
 import { randomUUID } from 'node:crypto';
 
+import type { PGlite } from '@electric-sql/pglite';
 import type { AuthEnv, SessionContext } from '@icasu/backend-auth';
 import type { Table } from 'drizzle-orm';
 import { type Env, Hono, type Schema } from 'hono';
+import { vi } from 'vite-plus/test';
 
 // 差し替え前の実クライアントの型（ランタイムは PGlite にモックされるが型はこれに合わせる）。
 type TestDb = (typeof import('@icasu/db/client'))['db'];
@@ -23,7 +25,10 @@ export async function createTestDbModule() {
   const { PGlite } = await import('@electric-sql/pglite');
   const { drizzle } = await import('drizzle-orm/pglite');
   const schema = await import('@icasu/db/schema');
-  return { db: drizzle(new PGlite(), { schema }) };
+  // 実物の定数を使う（実物の pg のプールも作られるが、クエリを投げなければ接続しない）。
+  const { dbPoolMax } =
+    await vi.importActual<typeof import('@icasu/db/client')>('@icasu/db/client');
+  return { db: drizzle(new PGlite(), { schema }), dbPoolMax };
 }
 
 /** マイグレーションを適用する（各テストの `beforeAll` で呼ぶ）。 */
@@ -42,10 +47,12 @@ export function newRowColumns() {
   return { id: randomUUID(), version: 1, createdAt: now, updatedAt: now };
 }
 
-/** Aurora DSQL が競合で返すエラー（SQLSTATE はどちらも 40001 で、種類はメッセージにしか出ない）。 */
+/** Aurora DSQL が中断で返すエラー（SQLSTATE はどれも 40001 で、種類はメッセージにしか出ない）。 */
 const DSQL_OCC_MESSAGES = {
   OC000: 'change conflicts with another transaction (OC000)',
   OC001: 'schema has been updated by another transaction (OC001)',
+  OC002: 'system setting has been updated (OC002)',
+  OC999: 'a code that does not exist yet (OC999)',
 };
 
 /**
@@ -83,6 +90,51 @@ export async function withDsqlOccError<T>(
   } finally {
     await db.execute(sql`DROP FUNCTION raise_occ_error CASCADE`);
     await db.execute(sql`DROP SEQUENCE occ_error_count`);
+  }
+}
+
+/**
+ * `run` の間、トランザクションとその外の文のそれぞれを、最初の `times` 回だけ DSQL の中断と同じエラーで
+ * 失敗させる。
+ * トリガーを使う `withDsqlOccError` では起こせない、読み取りの中断も含む。中断した回数も返す。
+ */
+export async function withDsqlAborts<T>(
+  db: TestDb,
+  { code, times = 1 }: { code: keyof typeof DSQL_OCC_MESSAGES; times?: number },
+  run: () => Promise<T>,
+): Promise<{ result: T; abortCount: number }> {
+  // 実体は PGlite。トランザクションの中の文は `query` を通らないので、外の文だけを失敗させられる。
+  const client = (db as unknown as { $client: PGlite }).$client;
+  const original = {
+    query: client.query.bind(client),
+    transaction: client.transaction.bind(client),
+  };
+  const abortsByUnit = new Map<string, number>();
+  let abortCount = 0;
+  const abortIfDue = (unit: string) => {
+    const aborts = abortsByUnit.get(unit) ?? 0;
+    if (aborts >= times) return;
+    abortsByUnit.set(unit, aborts + 1);
+    abortCount++;
+    throw Object.assign(new Error(DSQL_OCC_MESSAGES[code]), { code: '40001' });
+  };
+
+  client.query = async <R>(...args: Parameters<PGlite['query']>) => {
+    abortIfDue(JSON.stringify(args.slice(0, 2)));
+    return original.query<R>(...args);
+  };
+  client.transaction = (callback) =>
+    original.transaction(async (tx) => {
+      const result = await callback(tx);
+      // DSQL と同じく、中の文をすべて実行した後の commit で失敗させる。
+      abortIfDue('transaction');
+      return result;
+    });
+  try {
+    const result = await run();
+    return { result, abortCount };
+  } finally {
+    Object.assign(client, original);
   }
 }
 

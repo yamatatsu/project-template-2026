@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { rowToTaskResponse, taskIdParamSchema } from '../wire/task.ts';
 
 // 読み取り系はドメイン層（entities/repo）を経由せず drizzle を直書きする（mini-CQRS。詳細は CLAUDE.md）。
@@ -16,7 +17,9 @@ export default new Hono().get(
   async (c) => {
     const { id } = c.req.valid('param');
 
-    const [task] = await db.select().from(tasksTable).where(eq(tasksTable.id, id));
+    const [task] = await retryOnTransientAbort(() =>
+      db.select().from(tasksTable).where(eq(tasksTable.id, id)),
+    );
     if (!task) {
       return c.json({ error: 'Task not found' }, 404);
     }

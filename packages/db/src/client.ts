@@ -4,6 +4,9 @@ import { Pool, type PoolConfig } from 'pg';
 
 import * as schema from './schema.ts';
 
+/** DSQL へのプールが持つ接続の最大数。 */
+export const dbPoolMax = 10;
+
 /**
  * pg のプール設定を組み立てる。
  *
@@ -45,7 +48,7 @@ function buildPoolConfig(): PoolConfig {
     },
     // 1 プロセスが並行にクエリを投げると、接続 1 本では DB 待ちで直列化する。DSQL 側の接続数は
     // 「プロセス数 × max」になる。
-    max: 10,
+    max: dbPoolMax,
     maxLifetimeSeconds: dsqlMaxLifetimeSeconds(),
     // DSQL のアイドル接続には費用がかからない。pg の既定（10 秒）で捨てると、少し間が空くたびに
     // TLS ハンドシェイクと IAM 認証をやり直すことになる。

@@ -10,26 +10,31 @@ import {
   nullOnDataConflict,
   type Persisted,
   retryOnSerializationFailure,
+  retryOnTransientAbort,
   toPersisted,
 } from './shared/index.ts';
 
 export async function findTask(id: string): Promise<Persisted<Task> | null> {
-  const [existing] = await db.select().from(tasksTable).where(eq(tasksTable.id, id));
+  const [existing] = await retryOnTransientAbort(() =>
+    db.select().from(tasksTable).where(eq(tasksTable.id, id)),
+  );
   return existing ? toPersisted(existing) : null;
 }
 
 /** 新規 Task を追加する。記録メタデータ（版の起点・タイムスタンプ）はここで打つ。 */
 export async function addTask(task: Task): Promise<Persisted<Task>> {
   const now = new Date();
-  const [created] = await db
-    .insert(tasksTable)
-    .values({
-      ...task,
-      version: INITIAL_VERSION,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
+  const [created] = await retryOnTransientAbort(() =>
+    db
+      .insert(tasksTable)
+      .values({
+        ...task,
+        version: INITIAL_VERSION,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+  );
   // insert が行を返さないのは不変条件違反（到達しない）。回復させず throw。
   if (!created) {
     throw new Error(`failed to insert task: ${task.id}`);

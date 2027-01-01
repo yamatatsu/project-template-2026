@@ -1,14 +1,19 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { dbPoolMax } from '@icasu/db/client';
+import { logger } from '@icasu/logger';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
   isDataConflictError,
   isUniqueViolationError,
   retryOnSerializationFailure,
+  retryOnTransientAbort,
 } from './index.ts';
 
 // drizzle-orm はクエリ失敗を必ず DrizzleQueryError でラップし、ドライバの生エラー（code を持つ）
 // は .cause に入る（node-postgres・PGlite どちらも実測確認済み）。トップレベルの code だけを
 // 見ると検出できないことの回帰テスト。
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('isDataConflictError', () => {
   it('detects SQLSTATE 40001 with OC000 nested one level in .cause (drizzle のラップ形)', () => {
@@ -51,12 +56,72 @@ describe('isUniqueViolationError', () => {
   });
 });
 
+describe('retryOnTransientAbort', () => {
+  it.each(['(OC001)', '(OC002)', '(OC999)', 'no code'])(
+    'retries SQLSTATE 40001 with %s until it succeeds',
+    async (message) => {
+      const run = vi
+        .fn()
+        .mockRejectedValueOnce(abortedBy(message))
+        .mockRejectedValueOnce(abortedBy(message))
+        .mockResolvedValue('done');
+
+      await expect(retryOnTransientAbort(run)).resolves.toBe('done');
+      expect(run).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('throws the last error and logs its OC code when every attempt fails', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const error = abortedBy('(OC002)');
+    const run = vi.fn().mockRejectedValue(error);
+
+    await expect(retryOnTransientAbort(run)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(dbPoolMax + 1);
+    expect(warn.mock.calls).toEqual([
+      [{ ocCode: 'OC002', transientAborts: dbPoolMax + 1 }, 'dsql retries exhausted'],
+    ]);
+  });
+
+  it.each([
+    { name: 'a data conflict (OC000)', error: abortedBy('(OC000)') },
+    { name: 'another SQLSTATE', error: abortedBy('(OC001)', 'XX000') },
+  ])('does not retry $name', async ({ error }) => {
+    const run = vi.fn().mockRejectedValue(error);
+
+    await expect(retryOnTransientAbort(run)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('retryOnSerializationFailure', () => {
   it('does not retry an error other than SQLSTATE 40001', async () => {
-    const error = Object.assign(new Error('Failed query'), { cause: { code: '23505' } });
+    const error = abortedBy('duplicate key value', '23505');
     const run = vi.fn().mockRejectedValue(error);
 
     await expect(retryOnSerializationFailure(run)).rejects.toBe(error);
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it('returns a conflict without logging when every attempt hits a data conflict (OC000)', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const run = vi.fn().mockRejectedValue(abortedBy('(OC000)'));
+
+    expect(await retryOnSerializationFailure(run)).toEqual({ ok: false, error: 'conflict' });
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('throws when every attempt is aborted for another reason', async () => {
+    const error = abortedBy('(OC001)');
+    const run = vi.fn().mockRejectedValue(error);
+
+    await expect(retryOnSerializationFailure(run)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(dbPoolMax + 1);
+  });
 });
+
+/** drizzle がラップした形の、DSQL のエラー。 */
+function abortedBy(message: string, code = '40001') {
+  return Object.assign(new Error('Failed query'), { cause: { code, message } });
+}
