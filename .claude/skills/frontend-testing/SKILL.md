@@ -23,7 +23,8 @@ Vitest + React Testing Library（jsdom）で、**画面や部品が API の応�
 ## 共通の道具（`src/__tests__/`）
 
 - `setup.ts`: jest-dom の matcher、`matchMedia` の stub、テストごとの `cleanup`。自動で読まれる。
-- `fixtures.ts`: `makeTask(overrides)`・`makeTaskList(items, total)`・`rpcResponse(body, { ok, status })`。
+- `fixtures.ts`: `makeTask(overrides)`・`makeTaskList(items, total)`・`makeTaskComment(overrides)`・
+  `makeUser(overrides)`・`makeUserList(items, total)`・`rpcResponse(body, { ok, status })`。
   RPC の応答は `rpcResponse` で作る（`client` の戻り値と同じ形になる）。エンティティを足したら、ここに
   `makeXxx` を足す。
 - `render-route.tsx`: `renderAt(path)` が本物のルートツリーをインメモリ履歴で描画する。ルートの
@@ -62,6 +63,33 @@ beforeEach(() => {
   ルーターに依存する部品は `renderAt` で画面ごと描く。
 - 操作は `userEvent.setup()` を使う（`fireEvent` より実際の操作に近い）。
 - 非同期の表示は `findBy*` か `waitFor` で待つ。`setTimeout` で待たない。
+
+### 取得に失敗したときの表示
+
+`useQuery` は失敗を既定で 3 回再試行し、エラーの表示まで約 7 秒かかる。`findBy*` の既定の待ち時間（1 秒）にも、
+テストの既定の制限時間（5 秒）にも間に合わない。
+
+- 部品だけを描くときは、再試行を切る。待ち時間は既定のままでよい（`widgets/file-manager/ui/file-manager.test.tsx`・
+  `pages/tasks/ui/task-comments.test.tsx` が実例）。
+
+  ```tsx
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  ```
+
+- `renderAt` で描くときは、QueryClient を差し替えられない。`findBy*` の待ち時間と、テストの制限時間（`it` の第 3 引数）の
+  両方を延ばす（`pages/users/ui/users-page.test.tsx` が実例）。
+
+  ```tsx
+  it('shows the error state when the request fails', async () => {
+    usersGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+
+    renderAt('/users');
+
+    expect(
+      await screen.findByText('ユーザー一覧の取得に失敗しました', {}, { timeout: 15000 }),
+    ).toBeInTheDocument();
+  }, 20000);
+  ```
 
 ## 要素の引き方
 
