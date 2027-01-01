@@ -1,3 +1,4 @@
+import type { FileNodeRow } from '@icasu/db/schema';
 import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -218,6 +219,72 @@ describe('PUT /files/:id — rename / move', () => {
     expect(await rowById(file.id)).toEqual(file);
   });
 
+  // PGlite は接続が 1 つで、2 つのトランザクションを重ねられない。循環の判定とトランザクションの間に、ほかの移動が
+  // コミットされた場合を再現する。コミットまで重なった場合は、祖先を固定する読み取り（file-node-db-repo.test.ts で
+  // 確かめる）が競合させる。
+  describe('when other folder moves are committed right after the cycle check', () => {
+    it('returns 409 instead of creating a cycle with one other move', async () => {
+      const [x, y] = [await seedFolderWithChild('x'), await seedFolderWithChild('y')];
+      runBeforeNextTransaction(() => moveFolder(x.folder, y.child));
+
+      const res = await moveFolder(y.folder, x.child);
+
+      expect(res.status).toBe(409);
+      expect(await rowById(x.folder.id)).toMatchObject({ parentId: y.child.id });
+      expect(await rowById(y.folder.id)).toEqual(y.folder);
+    });
+
+    it('returns 409 instead of creating a cycle with two other moves', async () => {
+      const x = await seedFolderWithChild('x');
+      const y = await seedFolderWithChild('y');
+      const z = await seedFolderWithChild('z');
+      runBeforeNextTransaction(async () => {
+        expect((await moveFolder(x.folder, y.child)).status).toBe(200);
+        expect((await moveFolder(y.folder, z.child)).status).toBe(200);
+      });
+
+      const res = await moveFolder(z.folder, x.child);
+
+      expect(res.status).toBe(409);
+      expect(await rowById(z.folder.id)).toEqual(z.folder);
+    });
+
+    it('returns 409 when the cycle is found by a retry after a schema conflict (OC001)', async () => {
+      const [x, y] = [await seedFolderWithChild('x'), await seedFolderWithChild('y')];
+      runBeforeNextTransaction(async () => {
+        await moveFolder(x.folder, y.child);
+        throw Object.assign(new Error('schema has been updated (OC001)'), { code: '40001' });
+      });
+
+      const res = await moveFolder(y.folder, x.child);
+
+      expect(res.status).toBe(409);
+      expect(await rowById(y.folder.id)).toEqual(y.folder);
+    });
+
+    it('still moves the folder when the other move is elsewhere', async () => {
+      const [x, y] = [await seedFolderWithChild('x'), await seedFolderWithChild('y')];
+      const other = await seedFileNode(db, { name: 'other', kind: 'folder' });
+      runBeforeNextTransaction(() => moveFolder(x.folder, other));
+
+      const res = await moveFolder(y.folder, x.child);
+
+      expect(res.status).toBe(200);
+      expect(await rowById(y.folder.id)).toMatchObject({ parentId: x.child.id });
+    });
+  });
+
+  it('returns 409 when Postgres aborts the move as a deadlock', async () => {
+    const [x, y] = [await seedFolderWithChild('x'), await seedFolderWithChild('y')];
+    runBeforeNextTransaction(async () => {
+      throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    });
+
+    const res = await moveFolder(y.folder, x.child);
+
+    expect(res.status).toBe(409);
+  });
+
   it('returns 400 when targeting the root row', async () => {
     const res = await client.files[':id'].$put({
       param: { id: ROOT_FILE_NODE_ID },
@@ -239,3 +306,25 @@ describe('PUT /files/:id — rename / move', () => {
     expect(res.status).toBe(400);
   });
 });
+
+async function seedFolderWithChild(name: string) {
+  const folder = await seedFileNode(db, { name, kind: 'folder' });
+  const child = await seedFileNode(db, { name: `${name}2`, kind: 'folder', parentId: folder.id });
+  return { folder, child };
+}
+
+function moveFolder(folder: FileNodeRow, destination: FileNodeRow) {
+  return client.files[':id'].$put({
+    param: { id: folder.id },
+    json: { parentId: destination.id, name: folder.name, expectedVersion: folder.version },
+  });
+}
+
+/** 次に始まるトランザクションの直前に 1 回だけ `run` を実行する。`run` が投げれば、そのトランザクションの失敗になる。 */
+function runBeforeNextTransaction(run: () => Promise<unknown>) {
+  const transaction = db.transaction.bind(db);
+  vi.spyOn(db, 'transaction').mockImplementationOnce(async (callback) => {
+    await run();
+    return transaction(callback);
+  });
+}
