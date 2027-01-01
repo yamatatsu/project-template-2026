@@ -47,10 +47,11 @@ export function UserRoleForm({ user }: { user: User }) {
   });
 
   const form = useForm({
-    defaultValues: { role: user.role },
-    // 楽観ロック: 編集開始時に読み込んだ版を、編集の土台にした前提として送る。
-    onSubmit: ({ value }) =>
-      updateMutation.mutate({ role: value.role, expectedVersion: user.meta.version }),
+    // 楽観ロックの版もフォームの値に含める。再取得で props が新しくなったとき、TanStack Form は未操作なら値を
+    // すべて入れ替え、操作した後ならすべて残すので、選択の土台と版がずれない。送信時に props から版を取ると、
+    // 古い選択に新しい版が付き、他の人の変更を競合なしに上書きしてしまう。
+    defaultValues: { role: user.role, expectedVersion: user.meta.version },
+    onSubmit: ({ value }) => updateMutation.mutate(value),
   });
 
   return (
