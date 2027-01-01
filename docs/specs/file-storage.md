@@ -30,7 +30,7 @@
 
 ルートは固定 uuid（`ROOT_FILE_NODE_ID`）を持つ実体行で、マイグレーションで投入する。この行の制約
 （`entities/file-node.ts` と `packages/db/src/schema.ts` に同じリテラルを複製している負債・
-`created_by` が参照整合性の唯一の例外になる事情）は `packages/db/src/schema.ts` のコメントにある。
+`created_by` がこの行だけ null になる事情）は `packages/db/src/schema.ts` のコメントにある。
 ルート行は一覧・検索・書き込みの対象から常に除外する。
 
 ### ルートの uuid をクライアントへ配る
@@ -84,15 +84,18 @@ backend の 2 endpoint・S3 に跨る手順になる。
 ## 並行制御
 
 `file_nodes` は親子関係を持つため、`expectedVersion` の CAS（＝同じ行への lost update）だけでは
-守れない不変条件がある —— 並行するフォルダ移動 2 本による循環、フォルダ削除と削除対象サブツリー
-への作成・移動が競合したときの孤児行。
+守れない不変条件がある。
 
-対策の一般則は [`optimistic-lock.md`](optimistic-lock.md) にある（親の行の版を意図的に増分して DSQL の OCC に
-拾わせる: 「複数行に跨る不変条件と OCC」、OCC abort と unique 制約違反を CAS ミスと同じ 409 に写す:
-「DSQL の OCC abort」）。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
+- **孤児行を作らない**（フォルダ削除と、削除対象サブツリーへの作成・移動の競合）—— `parent_id` の外部キーが防ぐ。
+- **循環を作らない**（並行するフォルダ移動 2 本）—— 外部キーでは防げない。親の行の版を意図的に増分して、DSQL の
+  OCC に拾わせる。
+
+どちらの競合も、CAS ミスと同じ 409 に写す。一般則は [`optimistic-lock.md`](optimistic-lock.md) の「複数行に跨る
+不変条件と OCC」と「DSQL の OCC abort」。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
 `saveFileNode`）のコメント。
 
-フォルダ削除は子孫を再帰 CTE で集めて 1 トランザクションで削除する。**DB を消してから S3 の実体を
+フォルダ削除は子孫を再帰 CTE で集めて 1 トランザクションで削除する。外部キーの `CASCADE` に任せないのは、件数と深さの
+上限を確かめ、消す S3 のキーを集めるため。**DB を消してから S3 の実体を
 消す**（逆順にすると実体の無い行が一覧に残る）。
 
 ## 走査の上限 —— 作れる木は必ず消せる

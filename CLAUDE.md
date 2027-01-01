@@ -30,7 +30,7 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 | `apps/frontend`         | React SPA。Feature-Sliced Design (FSD v2.1)。backend の `AppType` を Hono RPC で型として取り込む → [`CLAUDE.md`](apps/frontend/CLAUDE.md)                                     |
 | `apps/e2e`              | Playwright の E2E。本物の backend に対して流し、実行の最初に DB を作り直す → [`CLAUDE.md`](apps/e2e/CLAUDE.md)                                                                |
 | `apps/iac`              | AWS CDK。設定は環境変数 `STAGE` のみ・CDK context 不使用・`CfnOutput` 不使用 → [`CLAUDE.md`](apps/iac/CLAUDE.md)                                                              |
-| `@icasu/db`             | Drizzle のスキーマ / DB クライアント。スキーマルール（DSQL 互換。`pgEnum`/FK/連番 PK は使わない）・マイグレーション適用フロー → [`CLAUDE.md`](packages/db/CLAUDE.md)          |
+| `@icasu/db`             | Drizzle のスキーマ / DB クライアント。スキーマルール（DSQL 互換。`pgEnum`/連番 PK 不使用・外部キー必須）・マイグレーション適用フロー → [`CLAUDE.md`](packages/db/CLAUDE.md)   |
 | `@icasu/backend-auth`   | 認証（RFC 10017 の BFF パターン。OIDC 認可コード + PKCE）の Hono app。`createAuth(config)` / `loadAuthConfigFromEnv` を公開 → [`CLAUDE.md`](packages/backend-auth/CLAUDE.md)  |
 | `@icasu/logger`         | 構造化ログと監査ログ（pino のラッパ） → [`CLAUDE.md`](packages/logger/CLAUDE.md)                                                                                              |
 | `@icasu/object-storage` | S3 アクセス（presign・`headObject`・`deleteObjects`）を閉じ込める。`@icasu/db/client` と同じく静的 import・env 直読み可 → [ADR 0005](docs/adr/0005-object-storage-package.md) |

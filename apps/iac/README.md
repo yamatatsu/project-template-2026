@@ -103,7 +103,7 @@ STAGE=prod cdk deploy --all
 - `WebStack` は `DbStack` に依存するため、新しいアプリコードが公開される前にスキーマ適用が
   完了する。
 
-スキーマのルール（DSQL 互換。`pgEnum` と FK は使わない・1 トランザクション 1 DDL など）と
+スキーマのルール（DSQL 互換。`pgEnum` は使わない・参照には外部キーを張る・1 トランザクション 1 DDL など）と
 ランナーの設計は [`packages/db/CLAUDE.md`](../../packages/db/CLAUDE.md) を参照。
 ランタイムの接続自体（IAM トークン認証、SSL）は `DSQL_ENDPOINT` が設定されていれば
 `packages/db/src/client.ts` が処理する。
