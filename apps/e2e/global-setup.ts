@@ -55,7 +55,7 @@ function failOnLeftovers(titles: string[]): void {
     [
       `E2E が作ったタスクが ${titles.length} 件残っている:`,
       ...titles.map((title) => `- ${title}`),
-      '作ったテストの後片付けを直す（apps/e2e/CLAUDE.md「テストの書き方」）。',
+      'タスクを作ったテストの後片付けを直す（apps/e2e/CLAUDE.md「テストの書き方」）。',
       'ほかに落ちたテストがあれば、途中で落ちたために残ったか、残ったタスクが画面に写って落ちた可能性がある。',
     ].join('\n'),
   );
