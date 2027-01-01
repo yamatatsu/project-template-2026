@@ -14,7 +14,7 @@ export const sessionKeys = {
  *
  * 401 だけを `UnauthorizedError` にし、auth guard がログインへリダイレクトできるようにする。
  * それ以外の non-OK（dev proxy の 502 や 5xx）は API に届いていないだけなので、ログインへ
- * 飛ばしても遷移先が同じく失敗する。別のエラーとして auth guard にエラー画面を出させる。
+ * 飛ばしても遷移先が同じく失敗する。別のエラーにして、auth guard に見分けさせる。
  * どちらもリトライで直る見込みが薄く、全画面を待たせるだけなので `retry: false`。
  */
 export function sessionQuery() {
