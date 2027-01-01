@@ -1,3 +1,4 @@
+import { dbPoolMax } from '@icasu/db/client';
 import { logger } from '@icasu/logger';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -76,8 +77,10 @@ describe('retryOnTransientAbort', () => {
     const run = vi.fn().mockRejectedValue(error);
 
     await expect(retryOnTransientAbort(run)).rejects.toBe(error);
-    expect(run).toHaveBeenCalledTimes(3);
-    expect(warn.mock.calls).toEqual([[{ ocCode: 'OC002', attempts: 3 }, 'dsql retries exhausted']]);
+    expect(run).toHaveBeenCalledTimes(dbPoolMax + 1);
+    expect(warn.mock.calls).toEqual([
+      [{ ocCode: 'OC002', transientAborts: dbPoolMax + 1 }, 'dsql retries exhausted'],
+    ]);
   });
 
   it.each([
@@ -114,7 +117,7 @@ describe('retryOnSerializationFailure', () => {
     const run = vi.fn().mockRejectedValue(error);
 
     await expect(retryOnSerializationFailure(run)).rejects.toBe(error);
-    expect(run).toHaveBeenCalledTimes(3);
+    expect(run).toHaveBeenCalledTimes(dbPoolMax + 1);
   });
 });
 

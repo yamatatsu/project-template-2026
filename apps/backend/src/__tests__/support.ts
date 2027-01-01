@@ -15,6 +15,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { AuthEnv, SessionContext } from '@icasu/backend-auth';
 import type { Table } from 'drizzle-orm';
 import { type Env, Hono, type Schema } from 'hono';
+import { vi } from 'vite-plus/test';
 
 // 差し替え前の実クライアントの型（ランタイムは PGlite にモックされるが型はこれに合わせる）。
 type TestDb = (typeof import('@icasu/db/client'))['db'];
@@ -24,7 +25,10 @@ export async function createTestDbModule() {
   const { PGlite } = await import('@electric-sql/pglite');
   const { drizzle } = await import('drizzle-orm/pglite');
   const schema = await import('@icasu/db/schema');
-  return { db: drizzle(new PGlite(), { schema }) };
+  // 実物の定数を使う（実物の pg のプールも作られるが、クエリを投げなければ接続しない）。
+  const { dbPoolMax } =
+    await vi.importActual<typeof import('@icasu/db/client')>('@icasu/db/client');
+  return { db: drizzle(new PGlite(), { schema }), dbPoolMax };
 }
 
 /** マイグレーションを適用する（各テストの `beforeAll` で呼ぶ）。 */
@@ -90,13 +94,13 @@ export async function withDsqlOccError<T>(
 }
 
 /**
- * `run` の間、トランザクションとその外の文のそれぞれを、初回だけ DSQL の中断と同じエラーで失敗させる。
- * トリガーを使う `withDsqlOccError` では起こせない、読み取りの中断も含む。`every` を渡すと毎回失敗させる。
- * 中断した回数も返す。
+ * `run` の間、トランザクションとその外の文のそれぞれを、最初の `times` 回だけ DSQL の中断と同じエラーで
+ * 失敗させる。
+ * トリガーを使う `withDsqlOccError` では起こせない、読み取りの中断も含む。中断した回数も返す。
  */
 export async function withDsqlAborts<T>(
   db: TestDb,
-  { code, every = false }: { code: keyof typeof DSQL_OCC_MESSAGES; every?: boolean },
+  { code, times = 1 }: { code: keyof typeof DSQL_OCC_MESSAGES; times?: number },
   run: () => Promise<T>,
 ): Promise<{ result: T; abortCount: number }> {
   // 実体は PGlite。トランザクションの中の文は `query` を通らないので、外の文だけを失敗させられる。
@@ -105,11 +109,12 @@ export async function withDsqlAborts<T>(
     query: client.query.bind(client),
     transaction: client.transaction.bind(client),
   };
-  const aborted = new Set<string>();
+  const abortsByUnit = new Map<string, number>();
   let abortCount = 0;
   const abortIfDue = (unit: string) => {
-    if (!every && aborted.has(unit)) return;
-    aborted.add(unit);
+    const aborts = abortsByUnit.get(unit) ?? 0;
+    if (aborts >= times) return;
+    abortsByUnit.set(unit, aborts + 1);
     abortCount++;
     throw Object.assign(new Error(DSQL_OCC_MESSAGES[code]), { code: '40001' });
   };

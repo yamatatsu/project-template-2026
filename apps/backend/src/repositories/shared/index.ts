@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { dbPoolMax } from '@icasu/db/client';
 import { logger } from '@icasu/logger';
 import { err, ok, type Result } from '@icasu/simple-result';
 import { type Column, sql } from 'drizzle-orm';
@@ -60,7 +61,7 @@ export async function nullOnDataConflict<T>(write: () => Promise<T>): Promise<T 
  * やり直しても成功しない。
  */
 export function retryOnTransientAbort<T>(run: () => Promise<T>): Promise<T> {
-  return retryWhile((cause) => isSerializationFailure(cause) && !isDataConflictError(cause), run);
+  return retryOnAbort(run, { maxConflicts: 1 });
 }
 
 /**
@@ -71,40 +72,56 @@ export async function retryOnSerializationFailure<T>(
   run: () => Promise<T>,
 ): Promise<Result<T, 'conflict'>> {
   try {
-    return ok(await retryWhile(isSerializationFailure, run));
+    return ok(await retryOnAbort(run, { maxConflicts: 3 }));
   } catch (cause) {
     if (isDataConflictError(cause)) return err('conflict');
     throw cause;
   }
 }
 
-async function retryWhile<T>(
-  isRetryable: (cause: unknown) => boolean,
+/** `maxConflicts` 回目の競合（OC000）か、`MAX_TRANSIENT_ABORTS` 回目のそのほかの中断で、やり直すのをやめて投げる。 */
+async function retryOnAbort<T>(
   run: () => Promise<T>,
+  { maxConflicts }: { maxConflicts: number },
 ): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
+  let conflicts = 0;
+  let transientAborts = 0;
+  for (;;) {
     try {
       // 前の試行が失敗したときだけ次を始めるので、並行にはできない。
       // oxlint-disable-next-line no-await-in-loop
       return await run();
     } catch (cause) {
-      if (!isRetryable(cause)) throw cause;
-      if (attempt === MAX_ATTEMPTS) {
-        // 競合（409 になる）は正常系なので残さない。
-        if (!isDataConflictError(cause)) {
-          logger.warn({ ocCode: findOcCode(cause), attempts: attempt }, 'dsql retries exhausted');
+      if (!isSerializationFailure(cause)) throw cause;
+      if (isDataConflictError(cause)) {
+        conflicts++;
+        if (conflicts === maxConflicts) throw cause;
+      } else {
+        transientAborts++;
+        if (transientAborts === MAX_TRANSIENT_ABORTS) {
+          logger.warn({ ocCode: findOcCode(cause), transientAborts }, 'dsql retries exhausted');
+          throw cause;
         }
-        throw cause;
       }
     }
-    // ぶつかった相手と同じ間隔でやり直すと、またぶつかる。待ち時間を散らす。
     // oxlint-disable-next-line no-await-in-loop
-    await sleep(Math.random() * RETRY_BASE_DELAY_MS * 2 ** attempt);
+    await sleep(retryDelayMs(conflicts + transientAborts));
   }
 }
 
-const MAX_ATTEMPTS = 3;
-const RETRY_BASE_DELAY_MS = 25;
+/**
+ * スキーマや設定の変更は接続ごとに 1 回ずつ中断を起こし、やり直しが別の接続に当たることもある。プールの接続が
+ * すべて古くても、その次の試行で成功するようにする（docs/specs/optimistic-lock.md）。
+ */
+const MAX_TRANSIENT_ABORTS = dbPoolMax + 1;
+
+/** ぶつかった相手と同じ間隔でやり直すと、またぶつかる。待ち時間を散らす。 */
+function retryDelayMs(failures: number): number {
+  return Math.random() * Math.min(25 * 2 ** failures, MAX_RETRY_DELAY_MS);
+}
+
+// 回数の上限がプールの大きさで増えても、待ち時間の合計が API の実行タイムアウト（30 秒。apps/iac）に近づかないよう抑える。
+const MAX_RETRY_DELAY_MS = 100;
 
 function isSerializationFailure(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_SERIALIZATION_FAILURE_CODE;

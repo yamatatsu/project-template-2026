@@ -54,7 +54,7 @@ const { createApp } = await import('./app.ts');
 // 認証は差し替えてあるので、設定は読まれない。
 const app = createApp({ auth: {} as AuthConfig });
 const client = testClient(app);
-const { db } = await import('@icasu/db/client');
+const { db, dbPoolMax } = await import('@icasu/db/client');
 const { ROOT_FILE_NODE_ID, taskCommentsTable, tasksTable, usersTable } =
   await import('@icasu/db/schema');
 const { auditLog, logger } = await import('@icasu/logger');
@@ -274,15 +274,46 @@ it('provisions a first-time user once when DSQL aborts every query once', async 
   expect(auditLog).toHaveBeenCalledTimes(1);
 });
 
+// 本番では、スキーマの変更の後、プールのすべての接続が 1 回ずつ中断される。やり直しが毎回別の古い接続に当たる、
+// 最悪の場合を再現する（PGlite の接続は 1 本なので、同じ処理を接続の数だけ続けて中断させる）。
+describe('when every connection in the pool is stale', () => {
+  it('succeeds in a query outside a transaction', async () => {
+    await seedSessionUser(db, 'admin');
+
+    const { result: res, abortCount } = await withDsqlAborts(
+      db,
+      { code: 'OC001', times: dbPoolMax },
+      () => client.me.$get(),
+    );
+
+    expect(res.status).toBe(200);
+    expect(abortCount).toBe(dbPoolMax);
+  });
+
+  it('succeeds in a transaction', async () => {
+    await seedSessionUser(db, 'admin');
+    const folder = await seedFileNode(db, { name: 'docs' });
+
+    const { result: res } = await withDsqlAborts(db, { code: 'OC001', times: dbPoolMax }, () =>
+      client.files[':id'].$delete({ param: { id: folder.id } }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(auditLog).toHaveBeenCalledTimes(1);
+  });
+});
+
 it('returns 500 and logs the OC code when a read keeps being aborted', async () => {
   const warn = vi.spyOn(logger, 'warn');
 
-  const { result: res, abortCount } = await withDsqlAborts(db, { code: 'OC001', every: true }, () =>
-    client.me.$get(),
+  const { result: res, abortCount } = await withDsqlAborts(
+    db,
+    { code: 'OC001', times: Infinity },
+    () => client.me.$get(),
   );
 
   expect(res.status).toBe(500);
-  expect(abortCount).toBe(3);
+  expect(abortCount).toBe(dbPoolMax + 1);
   expect(warn).toHaveBeenCalledWith(
     expect.objectContaining({ ocCode: 'OC001' }),
     expect.any(String),

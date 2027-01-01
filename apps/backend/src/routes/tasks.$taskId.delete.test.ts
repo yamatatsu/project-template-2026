@@ -24,7 +24,7 @@ vi.mock('@icasu/logger', async (importOriginal) => ({
 const client = testClient(
   withSession((await import('./tasks.$taskId.delete.ts')).default, testSession()),
 );
-const { db } = await import('@icasu/db/client');
+const { db, dbPoolMax } = await import('@icasu/db/client');
 const { taskCommentsTable, tasksTable, usersTable } = await import('@icasu/db/schema');
 const { auditLog } = await import('@icasu/logger');
 
@@ -164,7 +164,7 @@ describe('DELETE /tasks/:id', () => {
       );
 
       expect(res.status).toBe(500);
-      expect(transaction).toHaveBeenCalledTimes(3);
+      expect(transaction).toHaveBeenCalledTimes(dbPoolMax + 1);
       expect(auditLog).not.toHaveBeenCalled();
     });
   });
