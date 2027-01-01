@@ -153,7 +153,6 @@
       .lead {
         color: var(--muted);
       }
-      .who,
       .result {
         display: inline-block;
         padding: 0.05rem 0.55rem;
@@ -166,10 +165,6 @@
         background: var(--human-bg);
         color: var(--human);
       }
-      .agent {
-        background: var(--agent-bg);
-        color: var(--agent);
-      }
       .auto {
         background: var(--auto-bg);
         color: var(--auto);
@@ -178,27 +173,82 @@
         background: var(--code);
         color: var(--muted);
       }
-      .flow {
+      figure {
         margin: 1.5rem 0;
-        padding: 0;
-        list-style: none;
+        overflow-x: auto;
       }
-      .flow li {
-        display: grid;
-        grid-template-columns: 7.5rem minmax(0, 1fr);
-        gap: 1rem;
-        padding: 0.85rem 0;
-        border-bottom: 1px solid var(--line);
+      figure svg {
+        display: block;
+        width: 100%;
+        min-width: 42rem;
+        font-family: inherit;
       }
-      .flow li:first-child {
-        border-top: 1px solid var(--line);
-      }
-      .flow p {
-        margin: 0;
-      }
-      .flow p + p {
+      figcaption {
+        margin-top: 0.5rem;
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.875rem;
+      }
+      svg text {
+        fill: var(--text);
+        font-size: 13px;
+      }
+      svg .name,
+      svg .lane-name {
+        font-size: 15px;
+        font-weight: 600;
+        text-anchor: middle;
+      }
+      svg .sub {
+        fill: var(--muted);
+        font-size: 12px;
+        text-anchor: middle;
+      }
+      svg .lane {
+        fill: var(--surface);
+        stroke: var(--line);
+      }
+      svg .box {
+        stroke-width: 1.5;
+      }
+      svg .human-box {
+        fill: var(--human-bg);
+        stroke: var(--human);
+      }
+      svg .agent-box {
+        fill: var(--agent-bg);
+        stroke: var(--agent);
+      }
+      svg .auto-box {
+        fill: var(--auto-bg);
+        stroke: var(--auto);
+      }
+      svg .wait-box {
+        fill: var(--code);
+        stroke: var(--muted);
+      }
+      svg .human-text {
+        fill: var(--human);
+      }
+      svg .agent-text {
+        fill: var(--agent);
+      }
+      svg .auto-text {
+        fill: var(--auto);
+      }
+      svg .arrow {
+        fill: none;
+        stroke: var(--muted);
+        stroke-width: 1.5;
+        marker-end: var(--head);
+      }
+      svg .dashed {
+        stroke-dasharray: 5 4;
+      }
+      svg .plain {
+        marker-end: none;
+      }
+      svg .head {
+        fill: var(--muted);
       }
       @media (max-width: 60rem) {
         .layout {
@@ -214,12 +264,6 @@
         }
         h1 {
           font-size: 1.6rem;
-        }
-      }
-      @media (max-width: 36rem) {
-        .flow li {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 0.35rem;
         }
       }
       @media print {
@@ -280,55 +324,102 @@
 
         <section id="flow">
           <h2>Issue からマージまで</h2>
-          <ol class="flow">
+          <figure>
+            <svg
+              viewBox="0 0 800 640"
+              role="img"
+              aria-labelledby="flow-figure-title flow-figure-desc"
+            >
+              <title id="flow-figure-title">Issue からマージまでの流れ</title>
+              <desc id="flow-figure-desc">
+                人が Issue に受け入れ条件を書き、エージェントが受け入れテストを書いて draft の PR
+                を出す。その後、人による受け入れテストの承認と、エージェントによる実装が同時に進む。実装が終わると
+                GitHub Actions が CI、E2E、AI
+                レビューを行い、指摘があればエージェントが直して再レビューに戻る。受け入れテストを変えたら、人が承認し直す。検査の合格と承認がそろうと
+                main にマージし、人がマージする領域に触れているときなどは人に渡す。
+              </desc>
+              <defs>
+                <marker
+                  id="flow-figure-head"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path class="head" d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+              <g style="--head: url(#flow-figure-head)">
+                <rect class="lane" x="0" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name human-text" x="125" y="28">人</text>
+                <rect class="lane" x="275" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name agent-text" x="400" y="28">エージェント</text>
+                <rect class="lane" x="550" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name auto-text" x="675" y="28">GitHub Actions</text>
+                <rect class="box human-box" x="20" y="50" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="74">受け入れ条件を書く</text>
+                <text class="sub" x="125" y="93">Issue</text>
+                <rect class="box agent-box" x="295" y="50" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="74">受け入れテストを書く</text>
+                <text class="sub" x="400" y="93">draft の PR を出す</text>
+                <rect class="box human-box" x="20" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="204">受け入れテストを承認</text>
+                <text class="sub" x="125" y="223">実装の途中でも後でもよい</text>
+                <rect class="box agent-box" x="295" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="204">実装する</text>
+                <text class="sub" x="400" y="223">終えたら ready にする</text>
+                <rect class="box auto-box" x="570" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="213">CI・E2E・AI レビュー</text>
+                <rect class="box agent-box" x="295" y="310" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="343">直して push する</text>
+                <rect class="box auto-box" x="570" y="430" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="454">マージの判定</text>
+                <text class="sub" x="675" y="473">検査の合格と承認がそろったか</text>
+                <rect class="box human-box" x="20" y="560" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="593">確かめてマージする</text>
+                <rect class="box auto-box" x="570" y="560" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="584">main にマージする</text>
+                <text class="sub" x="675" y="603">Issue とブランチも片付ける</text>
+                <path class="arrow" d="M230 78H293" />
+                <path class="arrow" d="M400 106V178" />
+                <path class="arrow" d="M340 106V143H125V178" />
+                <text class="label" x="232" y="135" text-anchor="middle">同時に進む</text>
+                <path class="arrow" d="M505 208H568" />
+                <path class="arrow" d="M625 236V338H507" />
+                <text class="label" x="617" y="330" text-anchor="end">指摘あり</text>
+                <path class="arrow" d="M450 310V274H597V238" />
+                <text class="label" x="523" y="266" text-anchor="middle">再レビュー</text>
+                <path class="arrow dashed" d="M295 338H165V238" />
+                <text class="label" x="172" y="312" text-anchor="start">テストを変えたら</text>
+                <text class="label" x="172" y="330" text-anchor="start">承認し直す</text>
+                <path class="arrow" d="M740 236V428" />
+                <text class="label" x="732" y="395" text-anchor="end">合格</text>
+                <path class="arrow" d="M70 236V458H568" />
+                <text class="label" x="80" y="450" text-anchor="start">承認済み</text>
+                <path class="arrow" d="M675 486V558" />
+                <text class="label" x="685" y="538" text-anchor="start">そろった</text>
+                <path class="arrow" d="M610 486V522H125V558" />
+                <text class="label" x="400" y="514" text-anchor="middle">
+                  人がマージする領域に触れているなど
+                </text>
+              </g>
+            </svg>
+            <figcaption>承認と実装は並行して進み、指摘とテストの変更で前の段階に戻る。</figcaption>
+          </figure>
+          <ul>
             <li>
-              <div><span class="who human">人</span></div>
-              <div>
-                <p>Issue に受け入れ条件を書き、エージェントに実装を頼む。</p>
-                <p>下書きをエージェントに任せてもよい。</p>
-              </div>
+              受け入れテストは <code>apps/e2e/tests/acceptance/</code> に置く。これを変えない PR
+              では、承認は要らない。
             </li>
             <li>
-              <div><span class="who agent">エージェント</span></div>
-              <div>
-                <p>受け入れ条件を E2E にして draft の PR を出し、そのまま実装を続ける。</p>
-                <p>テストは <code>apps/e2e/tests/acceptance/</code> に置く。承認は待たない。</p>
-              </div>
+              マージした後は、<code>Closes #番号</code> の Issue を閉じ、ブランチを消し、<code
+                >main</code
+              >
+              の CI を起動する。
             </li>
-            <li>
-              <div><span class="who human">人</span></div>
-              <div>
-                <p>PR に届いたコメントで受け入れテストを読み、承認する。</p>
-                <p>実装より前でも後でもよい。受け入れテストを変えない PR では要らない。</p>
-              </div>
-            </li>
-            <li>
-              <div><span class="who agent">エージェント</span></div>
-              <div><p>実装を終え、PR を ready for review にする。</p></div>
-            </li>
-            <li>
-              <div><span class="who auto">Actions</span></div>
-              <div>
-                <p>CI と E2E を流し、AI が差分をレビューする。</p>
-                <p>
-                  指摘が出たらエージェントが直して push する。CI が通ると、AI
-                  レビューは自動でやり直される。
-                </p>
-              </div>
-            </li>
-            <li>
-              <div><span class="who auto">Actions</span></div>
-              <div>
-                <p>条件がそろえばマージする。そろわなければ待つか、人に渡す。</p>
-                <p>
-                  マージした後は、<code>Closes #番号</code> の Issue を閉じ、ブランチを消し、<code
-                    >main</code
-                  >
-                  の CI を起動する。
-                </p>
-              </div>
-            </li>
-          </ol>
+          </ul>
           <p>
             エージェントは自分ではマージも承認もしない。<code>gh pr merge</code> は設定で、<code
               >/approve-tests</code
@@ -421,6 +512,81 @@
 
         <section id="decision">
           <h2>マージの判定</h2>
+          <p>
+            PR は次のように状態が移る。<strong
+              >AI レビューの指摘で人の番になっても、直して合格すれば自動マージに戻る。</strong
+            >人がマージする領域に触れている PR は、直しても人の番のままになる。
+          </p>
+          <figure>
+            <svg
+              viewBox="0 0 800 340"
+              role="img"
+              aria-labelledby="state-figure-title state-figure-desc"
+            >
+              <title id="state-figure-title">PR の状態の移り変わり</title>
+              <desc id="state-figure-desc">
+                PR は CI 待ち、AI レビュー、承認待ちの順に進み、すべて通るとマージされる。途中で
+                push すると CI からやり直す。CI が通った後、人がマージする領域に触れている PR と、AI
+                レビューが合格ではない PR は人の番になる。直して push すると CI
+                待ちに戻り、人が確かめてマージすることもできる。
+              </desc>
+              <defs>
+                <marker
+                  id="state-figure-head"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path class="head" d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+              <g style="--head: url(#state-figure-head)">
+                <rect class="box wait-box" x="10" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="90" y="94">CI 待ち</text>
+                <text class="sub" x="90" y="113">ci-gate</text>
+                <rect class="box auto-box" x="220" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="300" y="94">AI レビュー</text>
+                <text class="sub" x="300" y="113">ai-review</text>
+                <rect class="box human-box" x="430" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="510" y="94">承認待ち</text>
+                <text class="sub" x="510" y="113">needs-approval</text>
+                <rect class="box auto-box" x="640" y="70" width="150" height="56" rx="6" />
+                <text class="name" x="715" y="103">マージ済み</text>
+                <rect class="box human-box" x="220" y="260" width="370" height="56" rx="6" />
+                <text class="name" x="405" y="284">人の番</text>
+                <text class="sub" x="405" y="303">needs-human</text>
+                <path class="arrow" d="M170 98H218" />
+                <text class="label" x="194" y="90" text-anchor="middle">通過</text>
+                <path class="arrow" d="M380 98H428" />
+                <text class="label" x="404" y="90" text-anchor="middle">合格</text>
+                <path class="arrow" d="M590 98H638" />
+                <text class="label" x="614" y="90" text-anchor="middle">承認</text>
+                <path class="arrow dashed" d="M510 70V32H90V68" />
+                <path class="arrow dashed plain" d="M300 70V34" />
+                <text class="label" x="300" y="22" text-anchor="middle">
+                  push すると、CI からやり直す
+                </text>
+                <path class="arrow" d="M130 126V275H218" />
+                <text class="label" x="140" y="185" text-anchor="start">人がマージする</text>
+                <text class="label" x="140" y="203" text-anchor="start">領域に触れている</text>
+                <path class="arrow" d="M300 126V258" />
+                <text class="label" x="310" y="194" text-anchor="start">合格ではない</text>
+                <path class="arrow" d="M220 302H50V128" />
+                <text class="label" x="60" y="322" text-anchor="start">直して push する</text>
+                <path class="arrow" d="M590 288H715V128" />
+                <text class="label" x="600" y="310" text-anchor="start">人が確かめて</text>
+                <text class="label" x="600" y="328" text-anchor="start">マージする</text>
+              </g>
+            </svg>
+            <figcaption>
+              承認が済んでいる PR と、受け入れテストを変えない PR は、承認待ちを通らない。
+            </figcaption>
+          </figure>
+          <h3>判定の順序</h3>
+
           <p>
             <code>Auto merge</code> ワークフローが、CI・AI
             レビュー・承認のどれかが終わるたびに、開いている PR
