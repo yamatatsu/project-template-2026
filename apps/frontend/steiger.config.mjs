@@ -10,17 +10,8 @@ export default defineConfig([
       'fsd/public-api': 'off',
     },
   },
-  // tasks-table は複数の entity/feature を束ねる一覧ブロックとして意図的に widget 化している。
-  // 現状の参照元が pages/tasks のみのため insignificant-slice が誤検出するので緩和する。
-  {
-    files: ['./src/widgets/tasks-table/**'],
-    rules: {
-      'fsd/insignificant-slice': 'off',
-    },
-  },
-  // delete-task は一覧（widgets/tasks-table）と詳細（pages/task-detail）の両方から
-  // 再利用するユースケース。insignificant-slice のヒューリスティックでは参照数が
-  // 過小評価されるため緩和する。
+  // delete-task の参照元は pages/tasks（詳細）だけだが、確認ダイアログと削除の API 呼び出しまでを含む
+  // ユーザー操作なので、task-form と同じく features に置いている。意図した構成として緩和する。
   {
     files: ['./src/features/delete-task/**'],
     rules: {

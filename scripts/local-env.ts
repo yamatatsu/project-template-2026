@@ -23,7 +23,8 @@ const PORT_KEYS = [
 type PortKey = (typeof PORT_KEYS)[number];
 type Ports = Record<PortKey, number>;
 
-// 既定値どうしの差がどれも 100 の倍数ではないので、全キーを同じ幅でずらしても組の間で衝突しない。
+// 既定値の差が 100 の倍数のキーがある（PORT と DEV_PORT、S3_PORT と DYNAMODB_PORT）ので、離れた組どうしでは
+// 別のキーが同じポートになりうる。その重なりは、pickPorts がキーを問わず使用中のポートを避けることで防ぐ。
 const SLOT_STRIDE = 100;
 const MAX_SLOTS = 50;
 

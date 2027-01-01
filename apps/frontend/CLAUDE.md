@@ -33,7 +33,7 @@ shared/     # 横断的に再利用する基盤（ui/ lib/ api/ など、ビジ�
 
 **flat routes 命名規約**（`.` 区切りでパスを表現。子を持つ葉は `*.index.tsx`、`tasks.tsx` のような中間レイアウトは作らない。同じ画面を複数の URL で共有するときは、下記 `_app._tasks` のように pathless レイアウトにする）
 
-pathless レイアウト（`_` 始まり）を重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。**`_app._tasks` は一覧と詳細を並べるタスク画面そのもの**で、選択を切り替えても一覧の状態（ページ・スクロール）を保つために親が描画し、子の葉は URL の宣言だけを持つ。URL には `_app` / `_admin` / `_tasks` は現れない。
+pathless レイアウト（`_` 始まり）を重ねてある。**`_app` が全認証ユーザー共通のシェル**（サイドナビ + ヘッダー）で、**`_app._admin` は `AdminGuard` だけを持つ内側のゲート**。member も入れる画面は `_app` 直下に置く。**`_app._tasks` は一覧と詳細を並べるタスク画面そのもの**で、選択を切り替えても一覧の状態（ページと、広い画面ではスクロール位置）を保つために親が描画し、子の葉は URL の宣言だけを持つ。URL には `_app` / `_admin` / `_tasks` は現れない。
 
 | URL                   | ファイル                                     | route id                          |
 | --------------------- | -------------------------------------------- | --------------------------------- |
@@ -77,7 +77,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 ### ルール
 
 - **import は下位レイヤー方向のみ**（例: `pages` → `features`/`entities`/`shared`。逆流禁止）。違反は `vp run steiger` が検出する。
-- **slice は public API 経由で import する**。slice 直下の `index.ts` で公開し、`@/pages/home` のように index から import する（深い相対 import を slice 外から行わない）。
+- **slice は public API 経由で import する**。slice 直下の `index.ts` で公開し、`@/pages/tasks` のように index から import する（深い相対 import を slice 外から行わない）。
 - `shared` はセグメント単位（`@/shared/ui/button`, `@/shared/lib/utils`, `@/shared/api`）で import する（`steiger.config.mjs` で `shared` の public-api ルールは緩和済み）。
 - パスエイリアスは `@/*` → `src/*`（`tsconfig.json` / `vite.config.ts`）。
 - shadcn コンポーネントは `src/shared/ui/` に置く（`components.json` の alias 設定済み。`shadcn add` の出力先も `shared/ui`）。追加は `vp dlx shadcn@latest add <component>`。プリミティブは **Base UI** を使う（`components.json` で設定済み）。
