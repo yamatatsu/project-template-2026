@@ -44,6 +44,11 @@ describe('GET /users/:id', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'User not found' });
   });
+
+  it('returns 400 for a param that is not a uuid', async () => {
+    const res = await client.users[':id'].$get({ param: { id: 'not-a-uuid' } });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('GET /users/:id as a member', () => {
