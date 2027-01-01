@@ -19,8 +19,11 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 - ロケーターは `getByRole` / `getByLabel` を使う。CSS セレクタや `data-testid` は、名前で引けない要素だけにする。
 - 前提にしてよいデータは seed が入れるもの（`packages/db/src/seed.ts`）と、そのテスト自身が作ったものだけ。
   他のテストが作ったデータに依存しない。
-- **テストで作ったデータは、そのテストの中で消す**（fixture の後始末に書く）。DB は実行の最初にしか戻らないので、残すと
-  後に流れる `visual.spec.ts` の画像に写る。
+- **テストで作ったデータは、作成の途中で落ちても消えるようにする。** 残すと、後に流れる `visual.spec.ts` の画像に写る。
+  - 後始末は、作成より先に準備が終わる fixture に書く（例: `tests/tasks.spec.ts` の `titles`）。fixture の準備の中で
+    作ると、そこで落ちたときに `use` の後ろが動かない。
+  - 全テストの後に seed に無いタスクが残っていると、`global-setup.ts` の検査で実行全体が失敗する。タスク以外は
+    検査しない。
 - **一覧の中身は `toHaveCount` で件数も確かめる。** 配列を渡した `toContainText` は、余分な項目があっても通る。
 - テストは 1 worker で順に流れる（DB を作り直すのは実行の最初の 1 回だけのため）。並列化するなら DB の分け方から
   考え直す。
