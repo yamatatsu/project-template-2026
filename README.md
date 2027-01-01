@@ -84,24 +84,16 @@ Vite はポートが使用中なら別ポートに逃げずに起動を失敗さ
 
 `COMPOSE_PROJECT_NAME` の無い `.env` はそのまま使えるが、プロジェクト名はディレクトリ名のままになる。同じ名前の
 ディレクトリに別の worktree や clone があると DB を共有し、片方の `vp run e2e` がもう片方の DB を消す。
-当てはまるなら、次の手順で `.env` を作り直す。**DB とファイルの中身は引き継がれず、空から始まる。**
+当てはまるなら、片方の `.env` を次の順で作り直す。**作り直した側の DB とファイルの中身は引き継がれず、空から始まる。**
 
-```bash
-docker compose --profile e2e down                  # 先に、今の .env のまま古いコンテナを止める
-rm .env                                            # 手で変えた値があれば控えておく（ポートも選び直される）
-vp run local:env
-vp run local:up
-vp run db:migrate
-```
+1. 作り直す側で `docker compose --profile e2e down` を流す（共有しているので、相手側のコンテナも止まる）。
+2. **相手側で `vp run local:up` を流し、起動したままにする。** 別の clone の `.env` は `local:env` から見えず、
+   止まっていると同じポートを選んで、また DB を取り違えることがある。
+3. 作り直す側で `.env` を消し（手で変えた値は控えておく）、`vp run local:env` → `vp run local:up` →
+   `vp run db:migrate` を流す。
 
-- 最初の `down` は、同じ名前を使っている別の worktree のコンテナも止める。止められた側は `vp run local:up` で戻る。
-- 止める前に `.env` を作り直すと、古いコンテナが残ってポートをふさぎ続ける。
-  `docker compose -p <古いプロジェクト名> --profile e2e down` で止める。名前はディレクトリ名を小文字にしたもので、
-  `docker volume ls` に出る `<プロジェクト名>_db_data` でも分かる。
-- 古いボリュームは残る。同じ名前を使う worktree がほかに無く、中身も要らないなら、
-  `docker compose -p <古いプロジェクト名> --profile e2e down -v` で消す。
-- `.env` を作り直さず、`COMPOSE_PROJECT_NAME=<マシンの中で重ならない名前>` の行を足してもよい（ポートは変わらない）。
-  古いコンテナを先に止めることと、DB が空から始まることは同じ。
+1 を忘れると、古いコンテナがポートをふさぎ続ける。`docker compose -p <古いプロジェクト名> --profile e2e down` で止めて、
+2 からやり直す（古い名前は、ディレクトリ名を小文字にしたもの）。古いボリュームは、相手側が使っているので消さない。
 
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても
