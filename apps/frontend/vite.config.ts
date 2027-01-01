@@ -35,6 +35,11 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
+    build: {
+      // 配信側（apps/iac の cdn.ts）は dist/assets/ を 1 年の immutable で配る。ブラウザに残ったものは
+      // 後から消せないので、ハッシュの付かないファイルをここに出さない（public/assets/ も作らない）。
+      assetsDir: 'assets',
+    },
     server: {
       // 他の開発者・worktree とポートが衝突する環境向けに .env で上書きできる。
       // 使用中なら黙って別ポートに逃げない（AUTH_REDIRECT_URI / APP_BASE_URL とずれてログインが壊れる）。
