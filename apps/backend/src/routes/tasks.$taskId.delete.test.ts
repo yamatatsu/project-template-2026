@@ -107,14 +107,14 @@ describe('DELETE /tasks/:id', () => {
       async (code) => {
         const created = await seedTask(db, { title: 'delete me' });
         await seedTaskComment(db, { taskId: created.id });
-        const transaction = vi.spyOn(db, 'transaction');
+        const deletion = vi.spyOn(db, 'delete');
 
         const res = await withDsqlOccError(db, { table: tasksTable, code, times: 2 }, () =>
           client.tasks[':id'].$delete({ param: { id: created.id } }),
         );
 
         expect(res.status).toBe(200);
-        expect(transaction).toHaveBeenCalledTimes(3);
+        expect(deletion).toHaveBeenCalledTimes(3);
         expect(await db.select().from(tasksTable)).toHaveLength(0);
         expect(await db.select().from(taskCommentsTable)).toHaveLength(0);
         expect(auditLog).toHaveBeenCalledTimes(1);
@@ -123,10 +123,11 @@ describe('DELETE /tasks/:id', () => {
 
     it('deletes a comment that was added by the transaction it conflicted with', async () => {
       const created = await seedTask(db, { title: 'delete me' });
-      vi.spyOn(db, 'transaction').mockImplementationOnce(async () => {
+      const returning = async () => {
         await seedTaskComment(db, { taskId: created.id });
-        throw Object.assign(new Error('conflict'), { code: '40001' });
-      });
+        throw Object.assign(new Error('(OC000)'), { code: '40001' });
+      };
+      vi.spyOn(db, 'delete').mockReturnValueOnce({ where: () => ({ returning }) } as never);
 
       const res = await client.tasks[':id'].$delete({ param: { id: created.id } });
 
@@ -137,7 +138,7 @@ describe('DELETE /tasks/:id', () => {
     it('returns 409 and deletes nothing when every attempt fails', async () => {
       const created = await seedTask(db, { title: 'delete me' });
       await seedTaskComment(db, { taskId: created.id });
-      const transaction = vi.spyOn(db, 'transaction');
+      const deletion = vi.spyOn(db, 'delete');
 
       const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC000' }, () =>
         client.tasks[':id'].$delete({ param: { id: created.id } }),
@@ -149,7 +150,7 @@ describe('DELETE /tasks/:id', () => {
         entity: 'task',
         id: created.id,
       });
-      expect(transaction).toHaveBeenCalledTimes(3);
+      expect(deletion).toHaveBeenCalledTimes(3);
       expect(await db.select().from(tasksTable)).toHaveLength(1);
       expect(await db.select().from(taskCommentsTable)).toHaveLength(1);
       expect(auditLog).not.toHaveBeenCalled();
@@ -157,14 +158,14 @@ describe('DELETE /tasks/:id', () => {
 
     it('returns 500, not 409, when every attempt fails for a schema change (OC001)', async () => {
       const task = await seedTask(db, { title: 'target' });
-      const transaction = vi.spyOn(db, 'transaction');
+      const deletion = vi.spyOn(db, 'delete');
 
       const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC001' }, () =>
         client.tasks[':id'].$delete({ param: { id: task.id } }),
       );
 
       expect(res.status).toBe(500);
-      expect(transaction).toHaveBeenCalledTimes(dbPoolMax + 1);
+      expect(deletion).toHaveBeenCalledTimes(dbPoolMax + 1);
       expect(auditLog).not.toHaveBeenCalled();
     });
   });

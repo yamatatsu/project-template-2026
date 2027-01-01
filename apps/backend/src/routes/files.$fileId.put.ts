@@ -50,7 +50,7 @@ export default new Hono().put(
       return c.json({ error: 'File not found' }, 404);
     }
 
-    // parentId は形式（uuid）が正しいだけでは足りない —— 実在確認しないと到達不能な孤児行を作れる。
+    // 外部キーは、親が無いことは拒むが、親がフォルダかどうかは確かめない。404 を返すためにも先に確かめる。
     const parent = await findParentFolder(parentId);
     if (!parent) {
       return c.json({ error: 'Parent folder not found' }, 404);

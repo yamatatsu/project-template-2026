@@ -1,4 +1,6 @@
-import { eq, inArray, ne } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+
+import { eq, inArray, ne, type SQL } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -130,6 +132,35 @@ describe('DELETE /files/:id', () => {
     );
 
     expect(res.status).toBe(409);
+    expect(deleteObjects).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 and deletes nothing when a child is added after the descendants are collected', async () => {
+    const folder = await seedFileNode(db, { name: 'parent', kind: 'folder' });
+    const transaction = db.transaction.bind(db);
+    vi.spyOn(db, 'transaction').mockImplementationOnce((run) =>
+      transaction(async (tx) => {
+        const execute = tx.execute.bind(tx);
+        vi.spyOn(tx, 'execute').mockImplementationOnce((async (query: SQL) => {
+          const collected = await execute(query);
+          await tx.insert(fileNodesTable).values({
+            ...folder,
+            id: randomUUID(),
+            parentId: folder.id,
+            name: 'late',
+          });
+          return collected;
+        }) as never);
+        return run(tx);
+      }),
+    );
+
+    const res = await client.files[':id'].$delete({ param: { id: folder.id } });
+
+    expect(res.status).toBe(409);
+    expect(
+      await db.select().from(fileNodesTable).where(eq(fileNodesTable.id, folder.id)),
+    ).toHaveLength(1);
     expect(deleteObjects).not.toHaveBeenCalled();
   });
 

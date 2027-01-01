@@ -13,6 +13,7 @@ import {
   removeFileNodeSubtree,
   reuseUploadTarget,
   rowToFileNode,
+  saveFileNode,
 } from './file-node-db-repo.ts';
 
 vi.mock('@icasu/db/client', () =>
@@ -121,6 +122,10 @@ describe('rowToFileNode', () => {
     expect(res.ok).toBe(false);
   });
 
+  it('rejects a row without a creator', () => {
+    expect(rowToFileNode(baseRow({ createdBy: null })).ok).toBe(false);
+  });
+
   it('rejects a ready file row missing size/contentType', () => {
     const res = rowToFileNode(
       baseRow({ kind: 'file', status: 'ready', storageKey: 'files/id-1/a', size: null }),
@@ -196,7 +201,6 @@ describe('addFileNode', () => {
     );
 
     expect(created).toBeNull();
-    // 親の版増分が 0 行でも insert だけが残らないこと（＝トランザクションが効いていること）。
     expect(await rowById(id)).toBeUndefined();
   });
 
@@ -212,6 +216,23 @@ describe('addFileNode', () => {
 
     expect(created?.version).toBe(1);
     expect((await rowById(parent.id))?.version).toBe(parent.version + 1);
+  });
+});
+
+describe('saveFileNode', () => {
+  it('移動先の親が存在しないときは null を返し、行を動かさない', async () => {
+    const folder = await seedFileNode(db, { name: 'moved', kind: 'folder' });
+    const parsed = rowToFileNode(folder);
+    if (!parsed.ok) throw new Error('unreachable');
+
+    const saved = await saveFileNode(
+      { ...parsed.value, parentId: '11111111-1111-4111-8111-111111111111' },
+      folder.version,
+      { previousParentId: folder.parentId },
+    );
+
+    expect(saved).toBeNull();
+    expect(await rowById(folder.id)).toEqual(folder);
   });
 });
 

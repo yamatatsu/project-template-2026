@@ -15,6 +15,7 @@ src/
     cli.ts           # `vp run db:migrate` のエントリ
     handler.ts       # CDK Trigger 用の Lambda ハンドラ
     folder.ts        # ddl/ の絶対パス
+    ddl.test.ts      # DSQL が受け付けない制約の追加が ddl/ に無いことの検査
     ddl/             # drizzle-kit が生成する SQL とスナップショット
 ```
 
@@ -45,9 +46,10 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
   `check()` で表現する。値配列（`taskStatusValues` 等）は列型と `check()` 制約を組むために
   `schema.ts` が持つ。**app 側の単一定義源は `apps/backend/src/entities/` で、こちらはその複製**
   （package は app を import できないため。値を足すときは両方を揃える）。
-- **FOREIGN KEY は張らず、参照整合性はアプリ層で担保する。** DSQL は対応しているが、参照元と参照先の書き込みのたびに
-  余分な読み取りが加わる。同時の書き込みで親の無い行を残さない方法は
-  [`docs/specs/optimistic-lock.md`](../../docs/specs/optimistic-lock.md)「複数行に跨る不変条件と OCC」。
+- **テーブル間の参照には外部キーを張る**（足し方は後述。根拠は
+  [ADR 0021](../../docs/adr/0021-foreign-keys.md)）。`ON DELETE` は既定の `NO ACTION` にし、`CASCADE` は親と一緒に消す
+  子だけに使う。`CASCADE` で消える行も 1 トランザクション 3,000 行の上限に数えられる。違反したときの
+  扱いは [`docs/specs/optimistic-lock.md`](../../docs/specs/optimistic-lock.md)。
 - **索引は `index()` ではなく `unique()` で、`CREATE TABLE` の中に作る。** DSQL は `CREATE INDEX ASYNC` しか受け付けず、
   ローカルの Postgres はその構文を受け付けない。重複しうる列の索引には末尾に `id` を足す（例: `task_comments`）。
 - **連番 PK（`serial` 等）は使わない。** PK は `uuid().defaultRandom()`。DSQL 自体は
@@ -61,13 +63,10 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
   使う。`integer` NOT NULL、default は付けない）。初期値（1）や増分（`version + 1`）はアプリが与え、
   更新は `WHERE version = <読み取り値>` に一致した行だけ更新して lost update を検出する。**新規テーブルでも
   最初から入れる**こと。DSQL は後から NOT NULL 列を追加できず（ADD COLUMN に NOT NULL 不可・
-  SET NOT NULL 不可）、後付けにはテーブル再作成が必要になるため。
+  SET NOT NULL 不可）、新しいテーブルへ全行をコピーして差し替えることになるため。
 - **1 トランザクションに DDL は 1 文まで・DDL と DML の混在不可。** マイグレーションの
   実行方式はこの制約に合わせてある（後述）。
-- **NOT NULL 列を既存テーブルに追加するときはテーブル再作成**（`DROP TABLE` → `CREATE TABLE`）で
-  行う。前述のとおり DSQL は NOT NULL 列を後付けできない。`db:generate` は `ALTER TABLE ADD COLUMN`
-  を吐くので、生成 SQL を手で DROP+CREATE に書き換える（スナップショットは最終スキーマを表すため
-  そのままでよい）。空テーブル前提の破壊的操作なので、データのある環境では使えない（0002 / 0003 が実例）。
+- **NOT NULL 列を既存テーブルに追加するときは、新しいテーブルへ行をコピーして差し替える**（後述）。
 
 ## マイグレーション
 
@@ -86,6 +85,35 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
 
 `db:push` はローカルの試行錯誤用（マイグレーションを生成せず直接反映）。適用履歴と
 乖離するため、使ったらローカル DB を作り直す（`docker compose down -v`）。
+
+### 外部キーを足す
+
+この節と次の節の手順は公式ドキュメントに基づくもので、**実際の DSQL では未確認**。初めて使うときは、先に空のクラスタで試す。
+
+`db:generate` は外部キーを `ALTER TABLE ... ADD CONSTRAINT` として出す。**DSQL は `NOT VALID` の無い追加を拒むが、
+ローカルの Postgres は通す**ので、生成された SQL を必ず手で直す（直し忘れは `ddl.test.ts` が落とす）。
+
+- **新しいテーブル**: `CREATE TABLE` の中へ移し、参照先のテーブルを先に作る。
+- **既存のテーブル**: 文の末尾に `NOT VALID` を付ける（`CHECK` の追加も同じ）。以後の書き込みには効くが、既存の行は
+  確かめられていない。既存の行の検証は DSQL だけの構文なので、マイグレーションには書かず、デプロイの後に人が流す。
+  結果は `sys.jobs` で確かめる。
+
+  ```sql
+  ALTER TABLE ASYNC "<table>" VALIDATE CONSTRAINT "<constraint>";
+  ```
+
+### データを残して NOT NULL 列を足す
+
+`db:generate` が出す `ADD COLUMN ... NOT NULL` は DSQL で通らない。次の文に書き換える（スナップショットは最終の
+スキーマを表すので、そのままでよい）。コピーの後の書き込みは失われるので、API への書き込みを止めて流す。
+
+1. NOT NULL 列を含む新しいテーブルを、別の名前で作る。主キーと unique の制約名は元のテーブルと重ねられない。
+   自分自身を指す外部キー（`file_nodes.parent_id`）は外しておき、コピーの後に `NOT VALID` を付けて足す（分けてコピーすると、
+   親より先に入った子が違反になる）。
+2. 新しい列の値を埋めながら `INSERT INTO ... SELECT` でコピーする。1 文 3,000 行までなので、多ければ分ける。
+3. 元のテーブルを指す外部キーを `DROP CONSTRAINT` し、元のテーブルを `DROP TABLE` する。
+4. 新しいテーブルを `RENAME TO` で、制約を `RENAME CONSTRAINT` で元の名前にする。
+5. 3 で外した外部キーを、`NOT VALID` を付けて足し直す。
 
 ### 固定行（システム行）をマイグレーションで投入する
 
@@ -126,6 +154,7 @@ drizzle 標準の `drizzle-orm/node-postgres/migrator` は (1) ファイル全�
 | 動作確認用データ投入（ローカル） | `vp run db:seed`     |
 | DB の作り直し（ローカル）        | `vp run db:reset`    |
 | 型チェック                       | `vp check`           |
+| マイグレーションの検査           | `vp test`            |
 
 `db:seed`（`src/seed.ts`）はローカル動作確認用のデータ投入。member / admin の 2 ユーザー
 （oidc-server-mock の `member-user` / `admin-user` に対応）とタスクを冪等に入れる。`DATABASE_URL`

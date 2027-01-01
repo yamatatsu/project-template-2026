@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
   isDataConflictError,
+  isForeignKeyViolationError,
   isUniqueViolationError,
   retryOnSerializationFailure,
   retryOnTransientAbort,
@@ -53,6 +54,17 @@ describe('isUniqueViolationError', () => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
     wrapped.cause = { code: '40001', message: '(OC000)' };
     expect(isUniqueViolationError(wrapped)).toBe(false);
+  });
+});
+
+describe('isForeignKeyViolationError', () => {
+  it.each([
+    { code: '23503', expected: true },
+    { code: '23505', expected: false },
+    { code: '40001', expected: false },
+  ])('returns $expected for SQLSTATE $code nested in .cause', ({ code, expected }) => {
+    const wrapped = new Error('Failed query', { cause: { code, message: 'violates' } });
+    expect(isForeignKeyViolationError(wrapped)).toBe(expected);
   });
 });
 

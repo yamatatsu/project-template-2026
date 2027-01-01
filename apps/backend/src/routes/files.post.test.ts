@@ -86,6 +86,22 @@ describe('POST /files (folder)', () => {
     expect(res.status).toBe(404);
   });
 
+  it('returns 409 and creates nothing when the parent is deleted right after the check', async () => {
+    const parent = await seedFileNode(db, { name: 'parent', kind: 'folder' });
+    const transaction = db.transaction.bind(db);
+    vi.spyOn(db, 'transaction').mockImplementationOnce(async (run) => {
+      await db.delete(fileNodesTable).where(eqId(parent.id));
+      return transaction(run);
+    });
+
+    const res = await client.files.$post({
+      json: { parentId: parent.id, name: 'child', kind: 'folder' },
+    });
+
+    expect(res.status).toBe(409);
+    expect(await db.select().from(fileNodesTable).where(eqName('child'))).toHaveLength(0);
+  });
+
   it('returns 409 when the name already exists in the same folder', async () => {
     await seedFileNode(db, { name: 'docs', kind: 'folder' });
 

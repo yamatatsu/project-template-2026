@@ -12,8 +12,8 @@ import {
 } from './shared/index.ts';
 
 /**
- * コメントを追加する。同時に削除されたタスクのコメントを残さないため、タスクを `FOR KEY SHARE` で
- * 読んでから書く（docs/specs/optimistic-lock.md「読んだ行が消えないことに依存する書き込み」）。
+ * コメントを追加する。タスクを `FOR KEY SHARE` で読んでから書くのは、読んだ後に消されて外部キー違反（500）になるのを
+ * 防ぐため（docs/specs/optimistic-lock.md「読んだ行が消えないことに依存する書き込み」）。
  */
 export async function addTaskComment(
   comment: TaskComment,

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   check,
   integer,
@@ -30,9 +31,9 @@ const literalList = (values: readonly string[]) =>
  *
  * DB のデフォルトは付けず `notNull()` だけにする。初期値（1）や増分はアプリが決める
  * （値の決定を DB に散らさず、ゆくゆくのドメイン層へ素直に寄せるため）。
- * テーブル作成時に必ず入れるのは、Aurora DSQL が NOT NULL 列の後付けをできない
- * （ALTER TABLE ADD COLUMN に NOT NULL 不可・ALTER COLUMN ... SET NOT NULL も不可）ため。
- * 後から足すとテーブル再作成が要る（0002 / 0003 参照）ので、最初から入れておく。
+ * テーブル作成時に必ず入れるのは、後から足すと高くつくため。Aurora DSQL は NOT NULL 列を後付けできず
+ * （ALTER TABLE ADD COLUMN に NOT NULL 不可・ALTER COLUMN ... SET NOT NULL も不可）、新しいテーブルへ
+ * 全行をコピーして差し替えることになる。
  */
 const versionColumn = () => integer('version').notNull();
 
@@ -49,11 +50,9 @@ export const tasksTable = pgTable(
     status: text('status', { enum: taskStatusValues }).notNull(),
     priority: text('priority', { enum: taskPriorityValues }).notNull(),
     dueDate: timestamp('due_date'),
-    // 作成者。users.id を指すアプリ層の参照（FK は張らず整合性はアプリで担保）。
-    // 全 task は作成者を必ず持つため notNull。ただし DSQL は ALTER TABLE ADD COLUMN に NOT NULL を
-    // 付けられず SET NOT NULL も不可のため、この列の追加マイグレーション（0002）はテーブル再作成で
-    // 行っている（導入時点でローカル・クラウドとも tasks は空のため損失なし）。
-    createdBy: uuid('created_by').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => usersTable.id),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
     version: versionColumn(),
@@ -71,11 +70,15 @@ export const taskCommentsTable = pgTable(
   'task_comments',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // tasks.id を指すアプリ層の参照（FK は張らない）。
-    taskId: uuid('task_id').notNull(),
+    // コメントの数に上限は無いが、タスクと一緒に消すために CASCADE にする。DSQL の 1 トランザクションの上限
+    // （3,000 行）を超えるタスクは削除に失敗する（docs/adr/0021-foreign-keys.md）。
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasksTable.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
-    // 投稿者。users.id を指すアプリ層の参照（FK は張らない）。
-    createdBy: uuid('created_by').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => usersTable.id),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
     version: versionColumn(),
@@ -114,7 +117,7 @@ export type NewUser = typeof usersTable.$inferInsert;
 /**
  * ルート行の固定 uuid。file_nodes のツリーは `parent_id` を NOT NULL にするため、ルートも
  * 実体行として持つ（docs/adr/0007-file-tree-parent-id.md）。マイグレーションでこの値のまま
- * `parent_id` = `created_by` = 自分自身の 1 行を INSERT する（DDL の次の文として）。
+ * `parent_id` が自分自身を指す 1 行を INSERT する（DDL の次の文として）。
  * `apps/backend/src/entities/file-node.ts` の同名定数と値を必ず揃える（package は app を
  * import できないため複製になる。既知の負債）。
  */
@@ -128,8 +131,11 @@ export const fileNodesTable = pgTable(
   'file_nodes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // 親フォルダの id。FK は張らない。ルート行は自分自身を指す。
-    parentId: uuid('parent_id').notNull(),
+    // 親フォルダの id。ルート行は自分自身を指す。CASCADE にしないのは、削除の件数・深さの上限と、消す S3 の
+    // キーの収集をアプリに残すため（docs/adr/0021-foreign-keys.md）。
+    parentId: uuid('parent_id')
+      .notNull()
+      .references((): AnyPgColumn => fileNodesTable.id),
     name: text('name').notNull(),
     kind: text('kind', { enum: fileNodeKindValues }).notNull(),
     status: text('status', { enum: fileNodeStatusValues }).notNull(),
@@ -137,10 +143,8 @@ export const fileNodesTable = pgTable(
     // multipart 対応（将来）と桁数の両方を見越して bigint にする（integer は約 2.1GB が上限）。
     size: bigint('size', { mode: 'number' }),
     contentType: text('content_type'),
-    // users.id を指すアプリ層の参照（FK は張らない）。ルート行だけは自分自身（ROOT_FILE_NODE_ID）を
-    // 指す「システム行」の印（マイグレーション投入時点で users は空のため、どの users 行も指せない
-    // 唯一の例外）。
-    createdBy: uuid('created_by').notNull(),
+    // null はルート行だけ（下の check）。マイグレーションで入れる時点では users が空で、指せる行が無い。
+    createdBy: uuid('created_by').references(() => usersTable.id),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
     version: versionColumn(),
@@ -149,6 +153,10 @@ export const fileNodesTable = pgTable(
     // 同一フォルダ内の名前一意（file と folder を跨いで効く。この一意制約の索引が
     // `WHERE parent_id = $1` の走査にも効くので parent_id 単独の索引は足さない）。
     unique('file_nodes_parent_id_name_unique').on(table.parentId, table.name),
+    check(
+      'file_nodes_created_by_check',
+      sql`(${table.id} = ${sql.raw(`'${ROOT_FILE_NODE_ID}'`)}) = (${table.createdBy} IS NULL)`,
+    ),
     check('file_nodes_kind_check', sql`${table.kind} in (${literalList(fileNodeKindValues)})`),
     check(
       'file_nodes_status_check',

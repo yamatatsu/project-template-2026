@@ -148,8 +148,17 @@ export function isUniqueViolationError(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_UNIQUE_VIOLATION_CODE;
 }
 
+/**
+ * 参照先の確認と書き込みの間に参照先が消えた、または削除の間に参照元が足されたことを検出する
+ * （docs/specs/optimistic-lock.md「DSQL の OCC abort」）。
+ */
+export function isForeignKeyViolationError(cause: unknown): boolean {
+  return findDriverError(cause)?.code === PG_FOREIGN_KEY_VIOLATION_CODE;
+}
+
 const PG_SERIALIZATION_FAILURE_CODE = '40001';
 const PG_UNIQUE_VIOLATION_CODE = '23505';
+const PG_FOREIGN_KEY_VIOLATION_CODE = '23503';
 
 /**
  * drizzle-orm はクエリ失敗を必ず `DrizzleQueryError` でラップし、ドライバの生エラー（`code` を

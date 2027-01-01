@@ -36,6 +36,9 @@ routes が使う feature 固有ヘルパ（seed 等）は `src/routes/__tests__/
 | `newRowColumns()` | `__tests__/support.ts` | 新規行の監査系カラム（id/version/timestamps）を一括生成。主に seed ヘルパが使う。 |
 | `withDsqlOccError(db, { table, code }, run)` | `__tests__/support.ts` | `run` の間だけ `table` への書き込みを DSQL の競合エラーで失敗させる（409 になることの検証）。 |
 | `seedTask(db, values)` | `routes/__tests__/seed.ts` | task を 1 行 seed して返す（存在を保証した `Task`）。 |
+| `seedTaskComment(db, values)` | `routes/__tests__/seed.ts` | コメントを 1 行 seed して返す（`taskId` は必須）。 |
+| `seedFileNode(db, values)` / `clearFileNodes(db)` | `routes/__tests__/seed.ts` | `file_nodes` を 1 行 seed して返す／ルート行以外を消す。 |
+| `seedCreator(db)` | `routes/__tests__/seed.ts` | 既定の作成者の `users` 行を用意して id を返す。`createdBy` を省いた seed は内部で呼ぶので、repo の関数に `createdBy` を直接渡すときに使う。 |
 | `seedUser(db, values)` | `routes/__tests__/seed.ts` | user を 1 行 seed して返す（id や version を検証に使う行。session ユーザーだけなら `seedSessionUser`）。 |
 
 ## セットアップ定型（ファイル冒頭）
@@ -54,17 +57,22 @@ vi.mock('@icasu/db/client', () =>
 
 const client = testClient(withSession((await import('./tasks.list.ts')).default, testSession()));
 const { db } = await import('@icasu/db/client');
-const { tasks } = await import('@icasu/db/schema');
+const { tasksTable, usersTable } = await import('@icasu/db/schema');
 
 beforeAll(() => migrateTestDb(db)); // 実マイグレーションを適用
-afterEach(() => db.delete(tasks)); // テスト間で行をクリア
+afterEach(async () => {
+  // テスト間で行をクリア。外部キーがあるので、参照元から消す
+  await db.delete(tasksTable);
+  await db.delete(usersTable);
+});
 ```
 
 - **`vi.mock` のファクトリは動的 import で呼ぶ**。ファクトリはファイル先頭へ巻き上げられるため、
   トップレベル import した関数を直接参照すると初期化前アクセスになる。`import(...).then(...)` で回避する。
 - **`db` / スキーマは `vi.mock` 後に `await import` で取り出す**（差し替え済みのインスタンスを掴むため）。
-- **後片付けは `afterEach(() => db.delete(<table>))`**。`users` も seed したら一緒に消す（複数テーブルは
-  `afterEach(async () => { await db.delete(tasks); await db.delete(users); })`）。
+- **後片付けは `afterEach` で、参照元のテーブルから順に消す**（`task_comments` → `tasks` → `users`）。逆順だと外部キーに
+  違反する。**`users` は必ず消す**: seed ヘルパは `createdBy` を省くと作成者の行も作り、認可も session のユーザーの行を
+  作る。`file_nodes` は `clearFileNodes(db)` で消す（ルート行を残すため）。
 
 ## リクエスト（testClient の型付き RPC）
 
