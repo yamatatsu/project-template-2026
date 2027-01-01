@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: 人が PR を確認するための手順。`/review-pr <PR 番号>` で呼ぶ。PR のローカル環境を worktree で起動し、人が確かめること、自動テストで確認済みの受け入れ条件、AI レビューの指摘をまとめて示す。
+description: 人が PR を確認するための手順。`/review-pr <PR 番号>` で呼ぶ。PR のローカル環境を worktree で起動し、人に渡された理由、人が確かめること、自動テストで確認済みの受け入れ条件、AI レビューの指摘をまとめて示す。
 disable-model-invocation: true
 argument-hint: <PR 番号>
 ---
@@ -14,9 +14,12 @@ argument-hint: <PR 番号>
 
 ## 1. PR を把握する
 
-`gh pr view <番号> --json title,body,headRefName,baseRefName,files,statusCheckRollup` と `gh pr diff <番号>` で
+`gh pr view <番号> --json title,body,state,labels,comments,headRefName,baseRefName,files,statusCheckRollup` と `gh pr diff <番号>` で
 読む。次を控える。
 
+- **人に渡された理由**: ラベル `needs-human` があれば、「自動ではマージしない。」のコメントに書かれている。無ければ、
+  人のマージを待っている PR ではない（リポジトリ変数 `AUTO_MERGE` が有効で、条件がそろえば自動でマージされる）ので、そう伝える。確認する間マージを
+  止めたければ、人が `needs-human` を付ければよい。`needs-approval` なら、待っているのは受け入れテストの承認
 - 本文の「受け入れ条件の確認」「見た目の変更」「テスト・基準画像・CI 設定の変更」「確認してほしいこと」
 - CI の結果。`guarded-paths` が失敗していれば、対象ファイルが本文で申告されているか突き合わせる
 - 変わった画面のルート。本文に無ければ、差分の `apps/frontend/src/app/routes/` と `pages/` から割り出す
@@ -66,8 +69,8 @@ worktree の中で、順に:
 AI レビューは GitHub Actions（`AI review` ワークフロー）が PR にコメントする。`gh pr view <番号> --comments` と
 `gh api repos/{owner}/{repo}/pulls/<番号>/comments` で「AI レビュー」の総括と行への指摘を読み、まとめて示す。
 
-AI レビューがまだ無い・最新の push より古いときは、ユーザーに PR へ `/review` とコメントして再レビューを依頼するか
-聞く。急ぐなら、`code-review` スキルをこの PR を対象に呼ぶ。ただし、このセッションが PR を実装したなら
+人がマージする領域の PR では、push の後の再レビューが自動で動かない。AI レビューがまだ無い・最新の push より古い
+ときは、ユーザーに PR へ `/review` とコメントして再レビューを依頼するか聞く。急ぐなら、`code-review` スキルをこの PR を対象に呼ぶ。ただし、このセッションが PR を実装したなら
 呼ばず、新しいセッションで呼ぶよう伝える（実装と別の文脈で見ることに意味があるため）。
 結果は PR に書き込まず、ユーザーに渡す。
 
@@ -75,8 +78,10 @@ AI レビューがまだ無い・最新の push より古いときは、ユー�
 
 次の形で示す。
 
+- **人に渡された理由**（最初に）: 理由ごとに、どの変更が当たり、何を判断すればよいかを書く。「エージェントへの指示を
+  変えている」なら、以後の作業がどう変わるか。AI の判定なら、どの指摘が残っていて、正しいか。
 - **開く URL**: `http://localhost:<DEV_PORT>`。ログインは `admin` / `admin`（管理者）、`member` / `member`。
-- **人にしか確かめられないこと**（最初に、目立つように）: 自動テストが見ていない挙動、使い勝手や見た目の良し悪し、
+- **人にしか確かめられないこと**（目立つように）: 自動テストが見ていない挙動、使い勝手や見た目の良し悪し、
   PR が受け入れた制約を許容できるか。変わったルートごとに、何をして何を見ればよいかを書く。admin と member で
   見え方が変わるなら両方。
 - **自動テストで確認済みの受け入れ条件**（短く）: 条件 / 確かめているテスト。PR 本文の申告を写さず、そのテストが

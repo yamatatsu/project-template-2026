@@ -134,12 +134,13 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 
 ## コミットの方針
 
-`main` への変更はすべて PR 経由で入れる（根拠は [ADR 0014](docs/adr/0014-pr-based-flow-and-quality-gates.md)）。
+`main` への変更はすべて PR 経由で入れる。条件のそろった PR は自動でマージされ、`needs-human` が付いた PR は人が
+マージする（根拠は [ADR 0017](docs/adr/0017-auto-merge-first.md)）。
 
 - 作業は `main` から切ったブランチで行う。ブランチ名は `<type>/<内容>`（type はコミットメッセージの
   type と同じ。例: `feat/task-search`）。
-- エージェントは PR を作るまでを担当する（手順は `open-pr` skill）。**PR はマージせず**、マージは人に任せる。
-  人の確認は `/review-pr <番号>`。
+- エージェントは PR を作り、マージされるか人に渡るかを見届ける（手順は `open-pr` skill）。**自分ではマージせず**、
+  自動マージか人に任せる。人の確認は `/review-pr <番号>`。
 - pre-commit / commit-msg フックが落ちたら、**バイパスせず原因を直して再コミットする**。
 
 ## ツール導入の方針
