@@ -25,6 +25,9 @@ yarn-error.log*
 # claude code（開発者ごとのローカル設定）
 .claude/settings.local.json
 
+# claude code の worktree（無視しないと、メインの checkout の vp check も中まで検査する）
+.claude/worktrees/
+
 # vite
 apps/frontend/dist/
 
