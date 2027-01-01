@@ -1,5 +1,14 @@
+import type { InferResponseType } from 'hono/client';
+
 import { type Task } from '@/entities/task';
 import { type User } from '@/entities/user';
+import type { client } from '@/shared/api';
+
+// 画面（pages/tasks）に閉じた型なので、公開面を広げずに RPC から直接取り出す。
+type TaskComment = InferResponseType<
+  (typeof client.tasks)[':id']['comments']['$get'],
+  200
+>['items'][number];
 
 /** 妥当な既定値入りの Task フィクスチャを作る。必要なフィールドだけ上書きする。 */
 export function makeTask(overrides: Partial<Task> = {}): Task {
@@ -23,6 +32,23 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
 /** GET /tasks のレスポンス形（items + total）のフィクスチャを作る。 */
 export function makeTaskList(items: Task[], total: number = items.length) {
   return { items, total };
+}
+
+/** 妥当な既定値入りの TaskComment フィクスチャを作る。必要なフィールドだけ上書きする。 */
+export function makeTaskComment(overrides: Partial<TaskComment> = {}): TaskComment {
+  return {
+    id: '33333333-3333-3333-3333-333333333333',
+    taskId: '11111111-1111-1111-1111-111111111111',
+    body: 'サンプルコメント',
+    createdBy: '22222222-2222-2222-2222-222222222222',
+    createdByUserSub: 'sample-user',
+    meta: {
+      version: 1,
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    },
+    ...overrides,
+  };
 }
 
 /** 妥当な既定値入りの User フィクスチャを作る。必要なフィールドだけ上書きする。 */

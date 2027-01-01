@@ -7,6 +7,8 @@ import { formatDateTime } from '@/shared/lib/utils';
 import { ButtonLink } from '@/shared/ui/button-link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/card';
 
+import { TaskComments } from './task-comments';
+
 export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
   const router = useRouter();
   const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
@@ -32,7 +34,8 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
     );
   }
 
-  if (isError || !task) {
+  // 取り直しの失敗（isError）では切り替えない。表示中の詳細ごと、書きかけのコメントが消えてしまう。
+  if (!task) {
     return (
       <div className="flex flex-col items-start gap-4">
         <p className="text-destructive text-sm" data-testid="task-detail-error">
@@ -53,6 +56,11 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
         </ButtonLink>
         <h2 className="text-2xl font-bold">タスク詳細</h2>
       </div>
+      {isError && (
+        <p role="alert" className="text-destructive text-sm">
+          タスクの最新の内容を取得できませんでした
+        </p>
+      )}
 
       <Card data-testid="task-detail">
         <CardHeader>
@@ -93,6 +101,8 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
           </CardFooter>
         )}
       </Card>
+
+      <TaskComments taskId={task.id} />
     </section>
   );
 }

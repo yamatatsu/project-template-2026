@@ -11,6 +11,7 @@ export const auditActionValues = [
   'task.created',
   'task.updated',
   'task.deleted',
+  'comment.created',
   'file.created',
   'file.uploaded',
   'file.renamed',
