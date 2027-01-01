@@ -55,6 +55,15 @@ const clickSubmit = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: '投稿' }));
 
 describe('TaskComments', () => {
+  it('shows how many characters have been typed', async () => {
+    const user = userEvent.setup();
+    renderComments();
+
+    await user.type(await findInput(), 'あいう');
+
+    expect(screen.getByText('3 / 2000 文字')).toBeInTheDocument();
+  });
+
   it('lists the comments in the order of the response and marks only mine', async () => {
     commentsGet.mockResolvedValue(
       rpcResponse({

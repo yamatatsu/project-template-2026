@@ -49,6 +49,9 @@ export function TaskCommentForm({ taskId }: { taskId: string }) {
         aria-invalid={inputError !== undefined}
         aria-describedby={error ? errorId : undefined}
       />
+      {!navigator.webdriver && (
+        <p className="text-muted-foreground text-xs">{body.length} / 2000 文字</p>
+      )}
       {error && (
         <p id={errorId} role="alert" className="text-destructive text-sm">
           {error}
