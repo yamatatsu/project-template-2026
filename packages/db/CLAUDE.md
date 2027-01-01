@@ -46,6 +46,8 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
   `schema.ts` が持つ。**app 側の単一定義源は `apps/backend/src/entities/` で、こちらはその複製**
   （package は app を import できないため。値を足すときは両方を揃える）。
 - **FOREIGN KEY は張れない。** 参照整合性はアプリ層で担保する。
+- **索引は `index()` ではなく `unique()` で、`CREATE TABLE` の中に作る。** DSQL は `CREATE INDEX ASYNC` しか受け付けず、
+  ローカルの Postgres はその構文を受け付けない。重複しうる列の索引には末尾に `id` を足す（例: `task_comments`）。
 - **連番 PK（`serial` 等）は使わない。** PK は `uuid().defaultRandom()`。DSQL 自体は
   identity column をサポートするが、分散 DB では連番がホットスポットを生むため採用しない。
 - **列の値は DB のデフォルトではなくアプリが決める。** スキーマには `.default()` を付けず、制約

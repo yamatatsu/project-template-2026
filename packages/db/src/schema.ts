@@ -67,6 +67,32 @@ export const tasksTable = pgTable(
 export type Task = typeof tasksTable.$inferSelect;
 export type NewTask = typeof tasksTable.$inferInsert;
 
+export const taskCommentsTable = pgTable(
+  'task_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // tasks.id を指すアプリ層の参照（FK は張らない）。
+    taskId: uuid('task_id').notNull(),
+    body: text('body').notNull(),
+    // 投稿者。users.id を指すアプリ層の参照（FK は張らない）。
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    version: versionColumn(),
+  },
+  (table) => [
+    // id を含むので重複は起きない。タスクごとに投稿順で読むための索引として置く。
+    unique('task_comments_task_id_created_at_id_unique').on(
+      table.taskId,
+      table.createdAt,
+      table.id,
+    ),
+  ],
+);
+
+export type TaskComment = typeof taskCommentsTable.$inferSelect;
+export type NewTaskComment = typeof taskCommentsTable.$inferInsert;
+
 export const usersTable = pgTable(
   'users',
   {

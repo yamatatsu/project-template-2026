@@ -36,6 +36,13 @@
       "when": 1785643031671,
       "tag": "0004_woozy_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798770092392,
+      "tag": "0005_parallel_dazzler",
+      "breakpoints": true
     }
   ]
 }
