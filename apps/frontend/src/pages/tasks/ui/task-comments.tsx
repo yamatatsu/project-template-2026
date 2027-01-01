@@ -47,7 +47,7 @@ function TaskCommentList({
       {data && data.items.length > 0 && (
         <ul aria-label="コメント一覧" className="flex flex-col gap-4">
           {data.items.map((comment) => (
-            <li key={comment.id}>
+            <li key={comment.id} className="pl-6">
               <TaskCommentItem
                 comment={comment}
                 isMine={comment.createdByUserSub === currentUserSub}
@@ -64,7 +64,7 @@ function TaskCommentItem({ comment, isMine }: { comment: TaskComment; isMine: bo
   return (
     <article className="flex flex-col gap-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium wrap-anywhere">{comment.createdByUserSub}</span>
+        <span className="text-muted-foreground wrap-anywhere">{comment.createdByUserSub}</span>
         {isMine && <Badge variant="secondary">自分</Badge>}
         <time dateTime={comment.meta.createdAt} className="text-muted-foreground text-xs">
           {formatDateTime(comment.meta.createdAt)}
