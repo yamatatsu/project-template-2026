@@ -1,4 +1,4 @@
-import { test as setup } from '@playwright/test';
+import { expect, test as setup } from '@playwright/test';
 
 import { roles, storageStatePath } from './roles.ts';
 
@@ -11,6 +11,8 @@ for (const role of roles) {
     await page.getByLabel('Password').fill(role);
     await page.getByRole('button', { name: 'Login' }).click();
     await page.waitForURL(`${baseURL}/**`);
+    // ログインに失敗すると、アプリと同じオリジンの /auth/callback で止まる。URL だけではログインできたか分からない。
+    await expect(page.getByRole('heading', { name: 'タスク', exact: true })).toBeVisible();
     await page.context().storageState({ path: storageStatePath(role) });
   });
 }
