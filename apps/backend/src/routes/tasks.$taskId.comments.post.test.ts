@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -52,7 +53,10 @@ describe('POST /tasks/:id/comments', () => {
     const res = await postComment(task.id, 'hello');
 
     expect(res.status).toBe(201);
-    const [user] = await db.select().from(usersTable);
+    const [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.userSub, testSession().userSub));
     const [saved] = await db.select().from(taskCommentsTable);
     expect(saved).toMatchObject({ taskId: task.id, body: 'hello', createdBy: user?.id });
     expect(await res.json()).toEqual({

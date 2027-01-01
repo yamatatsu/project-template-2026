@@ -10,10 +10,13 @@ vi.mock('@icasu/db/client', () =>
 
 const client = testClient(withSession((await import('./files.list.ts')).default, testSession()));
 const { db } = await import('@icasu/db/client');
-const { ROOT_FILE_NODE_ID } = await import('@icasu/db/schema');
+const { ROOT_FILE_NODE_ID, usersTable } = await import('@icasu/db/schema');
 
 beforeAll(() => migrateTestDb(db));
-afterEach(() => clearFileNodes(db));
+afterEach(async () => {
+  await clearFileNodes(db);
+  await db.delete(usersTable);
+});
 
 describe('GET /files', () => {
   it('returns only ready children of the given parent', async () => {
