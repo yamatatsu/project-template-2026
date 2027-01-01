@@ -7,6 +7,8 @@ import { formatDateTime } from '@/shared/lib/utils';
 import { ButtonLink } from '@/shared/ui/button-link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/card';
 
+import { TaskComments } from './task-comments';
+
 export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
   const router = useRouter();
   const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
@@ -93,6 +95,8 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
           </CardFooter>
         )}
       </Card>
+
+      <TaskComments taskId={task.id} />
     </section>
   );
 }

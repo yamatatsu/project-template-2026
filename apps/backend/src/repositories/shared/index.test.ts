@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { isDataConflictError, isUniqueViolationError } from './index.ts';
+import {
+  isDataConflictError,
+  isUniqueViolationError,
+  retryOnSerializationFailure,
+} from './index.ts';
 
 // drizzle-orm はクエリ失敗を必ず DrizzleQueryError でラップし、ドライバの生エラー（code を持つ）
 // は .cause に入る（node-postgres・PGlite どちらも実測確認済み）。トップレベルの code だけを
@@ -44,5 +48,15 @@ describe('isUniqueViolationError', () => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
     wrapped.cause = { code: '40001', message: '(OC000)' };
     expect(isUniqueViolationError(wrapped)).toBe(false);
+  });
+});
+
+describe('retryOnSerializationFailure', () => {
+  it('does not retry an error other than SQLSTATE 40001', async () => {
+    const error = Object.assign(new Error('Failed query'), { cause: { code: '23505' } });
+    const run = vi.fn().mockRejectedValue(error);
+
+    await expect(retryOnSerializationFailure(run)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
