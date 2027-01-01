@@ -154,6 +154,17 @@ describe('PUT /users/:id', () => {
     expect(await res.json()).toEqual({ error: 'User not found' });
   });
 
+  it('returns 400 for a param that is not a uuid', async () => {
+    await seedViewer('admin');
+
+    const res = await client.users[':id'].$put({
+      param: { id: 'not-a-uuid' },
+      json: { role: 'admin', expectedVersion: 1 },
+    });
+
+    expect(res.status).toBe(400);
+  });
+
   it('returns 403 with a reason when an admin tries to demote themselves', async () => {
     const viewer = await seedViewer('admin');
 
