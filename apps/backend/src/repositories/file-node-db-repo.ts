@@ -440,7 +440,7 @@ async function collectAncestorIds(
   return err({ type: 'max-depth-exceeded' });
 }
 
-/** 主キーの等値で 1 行だけ読む（DSQL の公式ドキュメントに、行を固定する読み取りの例があるのはこの形だけ）。 */
+/** 行を固定する読み取りにも使うので、主キーの等値で 1 行ずつ読む（docs/specs/file-storage.md「並行制御」）。 */
 function selectParentId(executor: typeof db | Transaction, id: string) {
   return executor
     .select({ parentId: fileNodesTable.parentId })

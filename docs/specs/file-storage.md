@@ -87,12 +87,47 @@ backend の 2 endpoint・S3 に跨る手順になる。
 守れない不変条件がある。
 
 - **孤児行を作らない**（フォルダ削除と、削除対象サブツリーへの作成・移動の競合）—— `parent_id` の外部キーが防ぐ。
-- **循環を作らない**（並行するフォルダ移動 2 本）—— 外部キーでは防げない。親の行の版を意図的に増分して、DSQL の
-  OCC に拾わせる。
+- **循環を作らない**（並行するフォルダ移動）—— 外部キーでは防げない。次節のとおり、移動先の祖先が変わらないことに
+  依存していると DB に伝えて防ぐ。
 
 どちらの競合も、CAS ミスと同じ 409 に写す。一般則は [`optimistic-lock.md`](optimistic-lock.md) の「複数行に跨る
-不変条件と OCC」と「DSQL の OCC abort」。どの操作でどの行を増分するかは `repositories/file-node-db-repo.ts`（`addFileNode` /
-`saveFileNode`）のコメント。
+不変条件と OCC」と「DSQL の OCC abort」。作成と移動では親フォルダの版も増分するが、上の 2 つを守るためには要らない
+（残している理由は `repositories/file-node-db-repo.ts` の `addFileNode` のコメント）。
+
+### フォルダの移動で循環を作らない
+
+`X` を `Y2` の下へ、`Y` を `X2` の下へ移す操作が同時に起きると、互いに違う行しか書かないので、どちらの CAS も通る
+（`X2` は `X` の、`Y2` は `Y` の子）。そこで、循環の判定を 2 回行う。
+
+1. **ルートが、トランザクションの前に**祖先を辿る。自分の子孫への移動なら 400。
+2. **`saveFileNode` が、移動と同じトランザクションの中で**、祖先を 1 行ずつ `SELECT … FOR KEY SHARE` で辿り直す。1 の後に
+   変わって循環するようになっていたら 409。中断の後の再試行で循環が分かったときも、ここで 409 になる。
+
+2 の読み取りは、祖先の `parent_id` がコミットまで変わらないことを保証する。`parent_id` は `unique(parent_id, name)` の列
+なので、DSQL では「キーの列」にあたる。循環ができるには、関わる移動のうち最後にコミットするものが、ほかの移動で変わった祖先を
+通る必要がある。その祖先は読んだ時点で既に変わっているか（2 で見つかる）、読んだ後に変わるか（下の表のとおり防がれる）の
+どちらかなので、移動が何本組み合わさっても循環はできない。
+
+| 環境                                  | 読んだ祖先を、ほかの移動が変えようとしたとき                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------- |
+| DSQL（Repeatable Read 固定）          | 待たせず、後からコミットした側を `OC000` で中断する                                 |
+| ローカルの Postgres（Read Committed） | ロックで待たせ、待った側は変更後の値を読む。互いに待てば、片方を `40P01` で中断する |
+
+- **関係の無い書き込みとは競合しない。** `FOR KEY SHARE` どうしも、`FOR KEY SHARE` と版の増分も競合しないので、祖先を
+  共有する移動や作成は並行に成功する。ルート行は全員の祖先だが、動かず名前も変わらないので読まない。
+- **祖先の名前の変更とは競合する。** `name` もキーの列なので、DSQL では、祖先の名前の変更とその下へのフォルダの移動が
+  重なると、循環しなくても片方が 409 になる。やり直せば成功する。避けるには祖先の移動だけを見分ける仕組みが要るので、
+  受け入れる。
+- **ファイルの移動と、フォルダの名前だけの変更では辿らない。** 循環を作らない。
+
+祖先の版を増分する方法を採らないのは、ルート行まで全員が書くことになり、ツリー全体の書き込みが直列になるため。1 つの
+再帰 CTE で辿らないのは、Postgres が再帰クエリの中の `FOR KEY SHARE` に対応していないため。DSQL がどの形の `SELECT` で
+`FOR KEY SHARE` を使えるかは公式ドキュメントに書かれていないので、
+[AWS のブログ](https://aws.amazon.com/blogs/database/concurrency-control-in-amazon-aurora-dsql/)に（`FOR UPDATE` で）例のある
+「主キーの等値で 1 行」だけを使う。
+
+実際の DSQL では確かめていない。競合の組み合わせは
+[公式ドキュメントの表](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-concurrency-control.html)による。
 
 フォルダ削除は子孫を再帰 CTE で集めて 1 トランザクションで削除する。外部キーの `CASCADE` に任せないのは、件数と深さの
 上限を確かめ、消す S3 のキーを集めるため。**DB を消してから S3 の実体を
@@ -125,7 +160,7 @@ backend の 2 endpoint・S3 に跨る手順になる。
 | ---------------------------------------------------- | ----------------------------------------------- |
 | `packages/db/src/schema.ts`                          | `file_nodes` テーブル・`ROOT_FILE_NODE_ID`      |
 | `apps/backend/src/entities/file-node.ts`             | ドメインの直和・状態遷移                        |
-| `apps/backend/src/repositories/file-node-db-repo.ts` | 永続化・CAS・親版増分・サブツリー削除           |
+| `apps/backend/src/repositories/file-node-db-repo.ts` | 永続化・CAS・循環の防止・サブツリー削除         |
 | `apps/backend/src/wire/file-node.ts`                 | 入力検証・レスポンス整形・inline ホワイトリスト |
 | `apps/backend/src/routes/files.*.ts`                 | 7 エンドポイント                                |
 | `packages/object-storage/src/index.ts`               | presign・`HeadObject`・`DeleteObjects`          |
