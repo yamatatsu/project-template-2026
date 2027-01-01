@@ -9,6 +9,7 @@
     "e2e:browser": "docker compose --profile e2e up -d --wait playwright"
   },
   "devDependencies": {
+    "@icasu/db": "workspace:*",
     "@playwright/test": "^1.65.2"
   }
 }
