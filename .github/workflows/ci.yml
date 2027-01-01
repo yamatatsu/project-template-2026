@@ -61,6 +61,13 @@ jobs:
       - name: Build
         run: vp run build
 
+      # construct の検証エラーとバンドルの失敗は、合成するまで分からない。stage で分岐する構成があるので両方回す。
+      # フロントエンドの成果物があるときだけ作られるリソースも含めるため、Build の後に置く。
+      - name: CDK synth
+        run: |
+          STAGE=dev vp run cdk:synth
+          STAGE=prod vp run cdk:synth
+
   # 重いジョブ（E2E・スクリーンショット比較）は Actions の実行時間を食うので、draft の PR と、アプリの
   # 挙動に関わらない変更だけの PR では走らせない。draft でも `ci:full` ラベルを付ければ走る。
   changes:
