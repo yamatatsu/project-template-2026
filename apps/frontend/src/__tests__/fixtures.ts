@@ -1,6 +1,14 @@
+import type { InferResponseType } from 'hono/client';
+
 import { type Task } from '@/entities/task';
 import { type User } from '@/entities/user';
-import { type TaskComment } from '@/pages/tasks/model/task-comment';
+import type { client } from '@/shared/api';
+
+// 画面（pages/tasks）に閉じた型なので、公開面を広げずに RPC から直接取り出す。
+type TaskComment = InferResponseType<
+  (typeof client.tasks)[':id']['comments']['$get'],
+  200
+>['items'][number];
 
 /** 妥当な既定値入りの Task フィクスチャを作る。必要なフィールドだけ上書きする。 */
 export function makeTask(overrides: Partial<Task> = {}): Task {
