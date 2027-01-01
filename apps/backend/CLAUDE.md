@@ -100,7 +100,8 @@ API（Hono on Node.js。本番は Lambda Web Functions）の作業ルール。�
   `currentVersion` は「今 DB にある版」と読み違える）。
 - **ステータス**: `expectedVersion` の欠如・形式不正 → **400** ／ 対象なし → **404** ／ 版不一致・CAS 競合
   → **409**。409 の body は `{ error: 'Version conflict', entity, id }` のみ。**412 / 428 は使わない**
-  （ヘッダ条件を使わない以上あたらない）。
+  （ヘッダ条件を使わない以上あたらない）。版を受けないコメントの投稿とタスクの削除も、競合の再試行を使い切ると同じ body の
+  409 を返す。
 - `PUT /tasks/:id` は **PATCH ではなく PUT（全体置換）**。送られたボディをそのまま反映する（旧値を保持
   しない）。
 
@@ -128,12 +129,13 @@ API（Hono on Node.js。本番は Lambda Web Functions）の作業ルール。�
 - **action 名は `auditActionValues`（`src/audit.ts`）に足す**。RBAC の `actionValues`（`authorization.ts`）
   とは別物なので混ぜない。認証イベント（`auth.*`）は `@icasu/backend-auth` が所有する。
 
-| 仕掛け所                                | イベント                                                                                              |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                                      |
-| `src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                                      |
-| `src/routes/users.$userId.put.ts`       | `user.role_changed`（role が実際に変わったときだけ）                                                  |
-| `src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted` / `file.url_issued` |
+| 仕掛け所                                    | イベント                                                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `src/middleware/auth.ts`                    | `authz.denied`（403）/ `user.provisioned`（JIT）                                                      |
+| `src/routes/tasks.{post,put,delete}.ts`     | `task.created` / `task.updated` / `task.deleted`                                                      |
+| `src/routes/tasks.$taskId.comments.post.ts` | `comment.created`                                                                                     |
+| `src/routes/users.$userId.put.ts`           | `user.role_changed`（role が実際に変わったときだけ）                                                  |
+| `src/routes/files.*.ts`                     | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted` / `file.url_issued` |
 
 **記録しないもの**（要求が変わるまで増やさない）: 読み取り（`GET`）・404 / 409・Cookie が無い 401・
 リクエスト本文・email。`task.updated` の `detail` に載せるのは版と status の遷移だけ。

@@ -19,9 +19,13 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 - ロケーターは `getByRole` / `getByLabel` を使う。CSS セレクタや `data-testid` は、名前で引けない要素だけにする。
 - 前提にしてよいデータは seed が入れるもの（`packages/db/src/seed.ts`）と、そのテスト自身が作ったものだけ。
   他のテストが作ったデータに依存しない。
+- **テストで作ったデータは、そのテストの中で消す**（fixture の後始末に書く）。DB は実行の最初にしか戻らないので、残すと
+  後に流れる `visual.spec.ts` の画像に写る。
+- **一覧の中身は `toHaveCount` で件数も確かめる。** 配列を渡した `toContainText` は、余分な項目があっても通る。
 - テストは 1 worker で順に流れる（DB を作り直すのは実行の最初の 1 回だけのため）。並列化するなら DB の分け方から
   考え直す。
 - 見た目は `tests/visual.spec.ts` が基準画像（`tests/__screenshots__/`）と比べる。画面を足すときはここに足す。
+  投稿日時のように実行のたびに変わる値を写す画面は、`page.route` で応答を固定の内容に差し替えて撮る。
 - **基準画像は、見た目を意図して変えたときだけ `vp run e2e:update-snapshots` で更新する。** E2E が落ちたからと
   いって基準画像を更新して通さない。更新したら PR テンプレートの「見た目の変更」に、どの画像をなぜ変えたかを書く
   （変更前後は PR の「Files changed」で画像として比べられる）。

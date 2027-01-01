@@ -69,7 +69,8 @@ base は `main` にする。別のブランチを base にした PR は `ci-gate
 ## 6. CI を見届ける
 
 `gh pr checks <番号> --watch` で待つ。受け入れテストの承認待ちの間は `acceptance-tests` が pending のままで、watch は終わらない。
-残りがそれだけになったら、待つのをやめて承認を頼む。
+残りがそれだけになったら、待つのをやめて承認を頼む。PR を作った直後の `no checks reported` は、チェックがまだ登録されて
+いないだけなので、少し待ってやり直す。
 
 | チェック        | 落ちたら                                                                                       |
 | --------------- | ---------------------------------------------------------------------------------------------- |
@@ -88,10 +89,21 @@ push の直後は、再レビューがまだ始まっていないので watch �
 残っている。**今の head に `ai-review` の結果（success か failure）が付くまで待ってから**、次へ進む（人がマージする領域の PR は
 再レビューされないので、`ci-gate` まででよい）。
 
+push から結果まで 10 分近くかかることがあるので、次をバックグラウンドで流して待つ。
+
 ```sh
-gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/statuses" \
-  --jq '[.[] | select(.context == "ai-review")][0].state // "none"'
+for _ in $(seq 60); do
+  state=$(gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/statuses" \
+    --jq '[.[] | select(.context == "ai-review")][0].state // "none"')
+  case "$state" in success | failure) break ;; esac
+  sleep 15
+done
+echo "$state"
 ```
+
+**判定が `pass` でも軽い指摘が付くことがある。** その PR が持ち込んだ不具合なら、この PR で直す。`pass` の PR はすぐマージ
+されうるので、先に `gh pr ready --undo` で draft に戻し、直して push してから ready にする。それ以外は直さず、ユーザーへの
+報告に書く。
 
 ## 7. 結末を見届ける
 
