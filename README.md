@@ -33,10 +33,13 @@ authorization code + PKCE を RFC 10017 の BFF パターンで実装してお�
 apps/
   backend/   Hono の API — /auth（OAuth 遷移）と /me・/tasks（JSON API）を提供し、AppType を公開
   frontend/  React SPA（FSD）— TanStack Query + Hono RPC でバックエンドを型付きで呼ぶ
+  e2e/       Playwright の E2E — 本物の backend に対して画面を操作し、スクリーンショットも比べる
   iac/       AWS CDK — フロント配信・API・Cognito・DB・セッションテーブル
 packages/
   db/              @icasu/db — drizzle のスキーマ / DB クライアント / マイグレーション
   backend-auth/    @icasu/backend-auth — 認証（RFC 10017 の BFF パターン）の Hono app
+  logger/          @icasu/logger — 構造化ログと監査ログ（pino のラッパ）
+  object-storage/  @icasu/object-storage — S3 アクセス（presign・存在確認・削除）
   simple-result/   @icasu/simple-result — 失敗を throw せず値で返す最小の Result<T, E>
 ```
 
@@ -181,7 +184,7 @@ CloudFront の OAC で署名されたリクエストしか受け付けず、利�
 | `vp run dev`                  | 両アプリを起動                                                                              |
 | `vp run dev:backend`          | バックエンドのみ                                                                            |
 | `vp run dev:frontend`         | フロントエンドのみ                                                                          |
-| `vp run build`                | 両アプリをビルド                                                                            |
+| `vp run build`                | フロントエンドをビルド                                                                      |
 | `vp run test`                 | 全テストを実行（Docker 不要 — backend は PGlite で実行）                                    |
 | `vp check`                    | format + lint + 型チェック（CI で使用）                                                     |
 | `vp check --fix`              | format + lint の自動修正                                                                    |
@@ -189,8 +192,8 @@ CloudFront の OAC で署名されたリクエストしか受け付けず、利�
 | `vp run e2e`                  | E2E とスクリーンショット比較（Playwright）。先に `local:up` が要る。DB を作り直してから流す |
 | `vp run e2e:update-snapshots` | 見た目を意図して変えたときに、スクリーンショットの基準画像を撮り直す                        |
 | `vp run local:env`            | この worktree 用の `.env` を空いているポートで作る                                          |
-| `vp run local:up`             | ローカル基盤の起動（DB + DynamoDB + OIDC mock）                                             |
-| `vp run db:up`                | DB コンテナのみ起動                                                                         |
+| `vp run local:up`             | ローカル基盤を起動し、使える状態になるまで待つ（DB + DynamoDB + OIDC mock + Garage）        |
+| `vp run db:up`                | `local:up` と同じ基盤を起動する（使える状態になるのを待たない）                             |
 | `vp run db:down`              | ローカル基盤の停止                                                                          |
 | `vp run db:generate`          | スキーマ変更から drizzle マイグレーションを生成                                             |
 | `vp run db:migrate`           | マイグレーションをローカル Postgres に適用                                                  |
