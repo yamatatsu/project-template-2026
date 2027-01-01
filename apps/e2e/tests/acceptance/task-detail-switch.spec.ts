@@ -1,19 +1,33 @@
-import { expect, test } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 
 import { storageStatePath } from '../roles.ts';
+import { deleteTasksByTitle } from '../task-cleanup.ts';
+
+/** title: 作成するタスクに付けるタイトル。このタイトルのタスクは、テストが途中で落ちても消す。 */
+const test = base.extend<{ title: string }>({
+  title: async ({ request }, use) => {
+    const title = '削除の応答を待つタスク';
+    await use(title);
+    // 残すと、再試行と、後に流れるタスク一覧のスクリーンショットが落ちてしまう。
+    await deleteTasksByTitle(request, [title]);
+  },
+});
 
 test.use({ storageState: storageStatePath('admin') });
 
 test('削除の応答を待つ間に別のタスクを開いたら、削除が終わってもそのタスクが表示されたまま', async ({
   page,
+  title,
 }) => {
   const list = page.getByRole('list', { name: 'タスク一覧' });
   const detail = page.getByRole('region', { name: 'タスク詳細' });
-  const title = '削除の応答を待つタスク';
 
   await page.goto('/tasks/new');
   await page.getByLabel('タイトル').fill(title);
+  // 応答の前に落ちると、後片付けが一覧を調べた後にタスクができて残ることがある。
+  const created = page.waitForResponse((response) => response.request().method() === 'POST');
   await page.getByRole('button', { name: '作成' }).click();
+  await created;
   await expect(detail.getByText(title)).toBeVisible();
 
   // 応答を待つ間に操作できるように、削除の要求を止めておく。

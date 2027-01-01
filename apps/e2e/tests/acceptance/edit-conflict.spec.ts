@@ -1,25 +1,37 @@
 import { type Browser, expect, type Page, test as base } from '@playwright/test';
 
 import { storageStatePath } from '../roles.ts';
+import { deleteTasksByTitle } from '../task-cleanup.ts';
+
+/** taskUrl のタスクに付けうるタイトル。このタイトルのタスクは、テストが途中で落ちても消す。 */
+const TITLES = {
+  original: '元のタイトル',
+  first: '先に更新したタイトル',
+  late: '後から送るタイトル',
+};
 
 /**
- * taskUrl: このテストだけが使うタスクの詳細の URL。終わったら消す。
+ * creatorPage: タスクを作るページ。作ったタスクは、作成の途中で落ちても消す。
+ * taskUrl: このテストだけが使うタスクの詳細の URL。
  * memberEditUrl: member-user のロール変更の URL。終わったら seed のロール（メンバー）に戻す。
  */
-const test = base.extend<{ taskUrl: string; memberEditUrl: string }>({
-  taskUrl: async ({ browser }, use) => {
+const test = base.extend<{ creatorPage: Page; taskUrl: string; memberEditUrl: string }>({
+  // 準備の途中で時間切れになった fixture は後始末が動かないので、後始末を taskUrl と分けている。
+  creatorPage: async ({ browser }, use) => {
     const page = await openPageAsOther(browser);
-    await page.goto('/tasks/new');
-    await page.getByLabel('タイトル').fill('元のタイトル');
-    await page.getByRole('button', { name: '作成' }).click();
-    await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
-    const url = page.url();
-    await use(url);
-    await page.goto(url);
-    await page.getByRole('button', { name: '削除' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: '削除する' }).click();
-    await expect(page).toHaveURL(/\/tasks$/);
+    await use(page);
+    await deleteTasksByTitle(page.request, Object.values(TITLES));
     await page.context().close();
+  },
+  taskUrl: async ({ creatorPage: page }, use) => {
+    await page.goto('/tasks/new');
+    await page.getByLabel('タイトル').fill(TITLES.original);
+    // 応答の前に落ちると、後片付けが一覧を調べた後にタスクができて残ることがある。
+    const created = page.waitForResponse((response) => response.request().method() === 'POST');
+    await page.getByRole('button', { name: '作成' }).click();
+    await created;
+    await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+    await use(page.url());
   },
   memberEditUrl: async ({ browser }, use) => {
     const page = await openPageAsOther(browser);
@@ -46,12 +58,12 @@ test('タスクの編集中に他の人が同じタスクを更新すると、�
   taskUrl,
 }) => {
   await page.goto(`${taskUrl}/edit`);
-  await expect(page.getByLabel('タイトル')).toHaveValue('元のタイトル');
-  await page.getByLabel('タイトル').fill('後から送るタイトル');
+  await expect(page.getByLabel('タイトル')).toHaveValue(TITLES.original);
+  await page.getByLabel('タイトル').fill(TITLES.late);
 
   const other = await openPageAsOther(browser);
   await other.goto(`${taskUrl}/edit`);
-  await other.getByLabel('タイトル').fill('先に更新したタイトル');
+  await other.getByLabel('タイトル').fill(TITLES.first);
   await other.getByRole('button', { name: '更新' }).click();
   await expect(other).toHaveURL(taskUrl);
   await other.context().close();
@@ -61,7 +73,7 @@ test('タスクの編集中に他の人が同じタスクを更新すると、�
 
   await expect(page.getByText(CONFLICT)).toBeVisible();
   await page.goto(`${taskUrl}/edit`);
-  await expect(page.getByLabel('タイトル')).toHaveValue('先に更新したタイトル');
+  await expect(page.getByLabel('タイトル')).toHaveValue(TITLES.first);
 });
 
 test('ロールの変更中に他の人が同じユーザーのロールを変えると、再取得の後に「更新」を押しても競合と表示され、先の変更が残る', async ({
