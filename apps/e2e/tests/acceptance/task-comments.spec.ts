@@ -37,11 +37,7 @@ test('タスクの詳細に、そのタスクのコメントが古い順にす�
 
   const adminPage = await openPageAs(browser, 'admin');
   await adminPage.goto(taskUrl);
-  await expect(commentItemsOf(adminPage)).toContainText([
-    '最初のコメント',
-    '次のコメント',
-    '最後のコメント',
-  ]);
+  await expectComments(adminPage, ['最初のコメント', '次のコメント', '最後のコメント']);
 
   // ほかのタスクには出ない。
   await adminPage.goto('/tasks');
@@ -60,21 +56,15 @@ for (const role of roles) {
     }) => {
       await page.goto(taskUrl);
       await postComment(page, '先に投稿したコメント');
-      await expect(commentItemsOf(page)).toContainText(['先に投稿したコメント']);
+      await expectComments(page, ['先に投稿したコメント']);
 
       await commentInputOf(page).fill('後に投稿したコメント');
       await submitComment(page);
-      await expect(commentItemsOf(page)).toContainText([
-        '先に投稿したコメント',
-        '後に投稿したコメント',
-      ]);
+      await expectComments(page, ['先に投稿したコメント', '後に投稿したコメント']);
       await expect(commentInputOf(page)).toHaveValue('');
 
       await page.reload();
-      await expect(commentItemsOf(page)).toContainText([
-        '先に投稿したコメント',
-        '後に投稿したコメント',
-      ]);
+      await expectComments(page, ['先に投稿したコメント', '後に投稿したコメント']);
     });
   });
 }
@@ -132,7 +122,7 @@ test('空白だけのコメントは投稿できない', async ({ page, taskUrl 
   // 投稿されないことは待っても確かめられないので、次の投稿だけが残ることで確かめる。
   await postComment(page, '空白ではないコメント');
   await page.reload();
-  await expect(commentItemsOf(page)).toContainText(['空白ではないコメント']);
+  await expectComments(page, ['空白ではないコメント']);
 });
 
 test('コメントは 2,000 文字まで投稿でき、2,001 文字は投稿できない', async ({ page, taskUrl }) => {
@@ -142,7 +132,7 @@ test('コメントは 2,000 文字まで投稿でき、2,001 文字は投稿で�
 
   await postComment(page, '可'.repeat(2000));
   await page.reload();
-  await expect(commentItemsOf(page)).toContainText(['可'.repeat(2000)]);
+  await expectComments(page, ['可'.repeat(2000)]);
 });
 
 test('コメントの投稿に失敗すると、エラーが表示され、入力した内容は残る', async ({
@@ -162,6 +152,13 @@ test('コメントの投稿に失敗すると、エラーが表示され、入�
   await expect(commentsOf(page).getByText('コメントの投稿に失敗しました')).toBeVisible();
   await expect(commentInputOf(page)).toHaveValue('失敗しても残したいコメント');
 });
+
+/** 一覧のコメントが、この本文のものだけで、この順に並んでいることを確かめる。 */
+async function expectComments(page: Page, bodies: string[]): Promise<void> {
+  // 配列を渡した toContainText は、ほかの項目が混ざっていても通る。件数も固定する。
+  await expect(commentItemsOf(page)).toHaveCount(bodies.length);
+  await expect(commentItemsOf(page)).toContainText(bodies);
+}
 
 async function postComment(page: Page, body: string): Promise<void> {
   await commentInputOf(page).fill(body);
