@@ -200,6 +200,24 @@ describe('PUT /files/:id — rename / move', () => {
     expect(res.status).toBe(404);
   });
 
+  it('returns 409 and keeps the row when the destination is deleted right after the check', async () => {
+    const destination = await seedFileNode(db, { name: 'destination', kind: 'folder' });
+    const file = await seedFileNode(db, { name: 'a.txt', kind: 'file' });
+    const transaction = db.transaction.bind(db);
+    vi.spyOn(db, 'transaction').mockImplementationOnce(async (run) => {
+      await db.delete(fileNodesTable).where(eq(fileNodesTable.id, destination.id));
+      return transaction(run);
+    });
+
+    const res = await client.files[':id'].$put({
+      param: { id: file.id },
+      json: { parentId: destination.id, name: 'a.txt', expectedVersion: file.version },
+    });
+
+    expect(res.status).toBe(409);
+    expect(await rowById(file.id)).toEqual(file);
+  });
+
   it('returns 400 when targeting the root row', async () => {
     const res = await client.files[':id'].$put({
       param: { id: ROOT_FILE_NODE_ID },

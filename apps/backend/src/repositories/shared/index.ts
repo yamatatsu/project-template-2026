@@ -148,8 +148,18 @@ export function isUniqueViolationError(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_UNIQUE_VIOLATION_CODE;
 }
 
+/**
+ * 参照先の確認と書き込みの間に参照先が消えた、または削除の間に参照元が足されたことを検出する。DSQL は同時の変更を
+ * OC000 で知らせるので、これになるのは、参照先がトランザクションの始まる前に消えていたとき。ローカルの Postgres では
+ * 待ち合わせの後にも起きる。
+ */
+export function isForeignKeyViolationError(cause: unknown): boolean {
+  return findDriverError(cause)?.code === PG_FOREIGN_KEY_VIOLATION_CODE;
+}
+
 const PG_SERIALIZATION_FAILURE_CODE = '40001';
 const PG_UNIQUE_VIOLATION_CODE = '23505';
+const PG_FOREIGN_KEY_VIOLATION_CODE = '23503';
 
 /**
  * drizzle-orm はクエリ失敗を必ず `DrizzleQueryError` でラップし、ドライバの生エラー（`code` を

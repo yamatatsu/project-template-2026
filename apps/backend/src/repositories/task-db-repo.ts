@@ -1,5 +1,5 @@
 import { db } from '@icasu/db/client';
-import { taskCommentsTable, tasksTable } from '@icasu/db/schema';
+import { tasksTable } from '@icasu/db/schema';
 import { err, ok, type Result } from '@icasu/simple-result';
 import { and, eq } from 'drizzle-orm';
 
@@ -65,22 +65,11 @@ export async function saveTask(
   return saved ? toPersisted(saved) : null;
 }
 
-/**
- * task を、付いているコメントごと取り除く。タスクを先に消すのは、ローカルの Postgres で同時の投稿と
- * 待ち合わせた後に、その投稿が足したコメントも消すため（逆順だと待つ前に消し終えていて残る）。
- */
+/** task を取り除く。付いているコメントは外部キーの CASCADE で一緒に消える。 */
 export async function removeTask(id: string): Promise<Result<void, 'not-found' | 'conflict'>> {
   const result = await retryOnSerializationFailure(() =>
-    db.transaction(async (tx) => {
-      const [removed] = await tx
-        .delete(tasksTable)
-        .where(eq(tasksTable.id, id))
-        .returning({ id: tasksTable.id });
-      if (!removed) return false;
-      await tx.delete(taskCommentsTable).where(eq(taskCommentsTable.taskId, id));
-      return true;
-    }),
+    db.delete(tasksTable).where(eq(tasksTable.id, id)).returning({ id: tasksTable.id }),
   );
   if (!result.ok) return result;
-  return result.value ? ok(undefined) : err('not-found');
+  return result.value.length > 0 ? ok(undefined) : err('not-found');
 }

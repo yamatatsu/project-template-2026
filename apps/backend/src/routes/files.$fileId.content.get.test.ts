@@ -19,7 +19,7 @@ const client = testClient(
   withSession((await import('./files.$fileId.content.get.ts')).default, testSession()),
 );
 const { db } = await import('@icasu/db/client');
-const { usersTable } = await import('@icasu/db/schema');
+const { ROOT_FILE_NODE_ID, usersTable } = await import('@icasu/db/schema');
 const { createDownloadUrl } = await import('@icasu/object-storage');
 
 beforeAll(() => migrateTestDb(db));
@@ -95,6 +95,14 @@ describe('GET /files/:id/content', () => {
       query: { disposition: 'attachment' },
     });
 
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 404 for the root row', async () => {
+    const res = await client.files[':id'].content.$get({
+      param: { id: ROOT_FILE_NODE_ID },
+      query: { disposition: 'attachment' },
+    });
     expect(res.status).toBe(404);
   });
 

@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1783231650299,
-      "tag": "0000_nice_nightcrawler",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1783500120188,
-      "tag": "0001_salty_turbo",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1783509087921,
-      "tag": "0002_large_chameleon",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1783520737581,
-      "tag": "0003_tan_wrecking_crew",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1785643031671,
-      "tag": "0004_woozy_boomer",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798770092392,
-      "tag": "0005_parallel_dazzler",
+      "when": 1798786252828,
+      "tag": "0000_abnormal_black_bird",
       "breakpoints": true
     }
   ]

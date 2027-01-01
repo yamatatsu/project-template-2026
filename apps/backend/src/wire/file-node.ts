@@ -133,10 +133,13 @@ export function toPendingFileResponse(persisted: Persisted<PendingFile>): Pendin
 
 /**
  * read 側（一覧・検索）。drizzle 行から直接組む（mini-CQRS）。呼び出し側が `status = 'ready'` で
- * 絞った行だけを渡す契約 —— 破られたら（ready の file に size/contentType が無い）不変条件違反
- * として throw する（DB の check 制約と合わせて実質到達しない）。
+ * 絞り、ルート行を除いた行だけを渡す契約 —— 破られたら（ready の file に size/contentType が無い・作成者が
+ * 無い）不変条件違反として throw する（DB の check 制約と合わせて実質到達しない）。
  */
 export function rowToFileNodeResponse(row: FileNodeRow): FileNodeResponse {
+  if (row.createdBy === null) {
+    throw new Error(`file_nodes row without a creator (only the root row has none): ${row.id}`);
+  }
   const base = {
     id: row.id,
     parentId: row.parentId,

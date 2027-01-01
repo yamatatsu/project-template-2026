@@ -184,6 +184,19 @@ const cases: EndpointCase[] = [
     storageCall: 'headObject',
   },
   {
+    endpoint: 'POST /files/:id/uploaded',
+    prepare: async () => {
+      // 実体が S3 に無いと、確定とは別の書き込み（removeFileNodeIfVersionMatches）を通る。
+      vi.mocked(storage.headObject).mockResolvedValueOnce({ ok: true, value: null });
+      const pending = { kind: 'file', status: 'pending', size: null, contentType: null } as const;
+      const { id, version } = await seedFileNode(db, { name: 'a.txt', ...pending });
+      const json = { expectedVersion: version };
+      return () => client.files[':id'].uploaded.$post({ param: { id }, json });
+    },
+    status: 409,
+    storageCall: 'headObject',
+  },
+  {
     endpoint: 'PUT /files/:id',
     prepare: async () => {
       const { id, version } = await seedFileNode(db, { name: 'docs' });

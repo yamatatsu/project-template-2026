@@ -23,7 +23,7 @@ const client = testClient(
   withSession((await import('./files.$fileId.uploaded.post.ts')).default, testSession()),
 );
 const { db } = await import('@icasu/db/client');
-const { fileNodesTable, usersTable } = await import('@icasu/db/schema');
+const { fileNodesTable, ROOT_FILE_NODE_ID, usersTable } = await import('@icasu/db/schema');
 const { headObject } = await import('@icasu/object-storage');
 
 beforeAll(() => migrateTestDb(db));
@@ -127,6 +127,14 @@ describe('POST /files/:id/uploaded', () => {
     });
 
     expect(res.status).toBe(409);
+  });
+
+  it('returns 404 for the root row', async () => {
+    const res = await client.files[':id'].uploaded.$post({
+      param: { id: ROOT_FILE_NODE_ID },
+      json: { expectedVersion: 1 },
+    });
+    expect(res.status).toBe(404);
   });
 
   it('returns 404 for a non-existent id', async () => {

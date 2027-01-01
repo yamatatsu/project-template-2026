@@ -4,35 +4,27 @@ import { type Result, err, ok } from '@icasu/simple-result';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { FileNode, PendingFile } from '../entities/file-node.ts';
+import { type FileNode, type PendingFile, ROOT_FILE_NODE_ID } from '../entities/file-node.ts';
 import { fileNodeLimits } from './file-node-limits.ts';
 import {
   INITIAL_VERSION,
   incrementVersion,
   isDataConflictError,
+  isForeignKeyViolationError,
   isUniqueViolationError,
   nullOnDataConflict,
   type Persisted,
   retryOnTransientAbort,
 } from './shared/index.ts';
 
-/** DSQL の OCC abort と unique 制約違反は、どちらも呼び出し側からは「割り込まれた」と同じ扱いにする。 */
-function isConflictError(cause: unknown): boolean {
-  return isDataConflictError(cause) || isUniqueViolationError(cause);
-}
-
 /**
- * 親フォルダ行の版増分 UPDATE が 0 行だった（＝親が既に削除されていた）ことを表す内部専用の
- * sentinel。トランザクション内で throw してロールバックさせ、外側の catch で conflict と
- * 同じ扱いに写す。実在確認（check）から書き込み（act）までの間に親が消える TOCTOU は、書き込み
- * 集合の重ね合わせが「別トランザクションと並行しているとき」しか OCC に拾われないため、
- * この rowcount 検査が唯一の防御になる（到達不能な孤児行を作らないため）。
+ * DSQL の OCC abort・unique 制約違反・外部キー違反は、どれも呼び出し側からは「割り込まれた」と同じ扱いにする。
+ * 外部キー違反は親子の参照を想定している。作成者の側は、users を消す機能が無いので起きない。
  */
-class ParentGoneError extends Error {
-  constructor() {
-    super('parent folder was deleted');
-    this.name = 'ParentGoneError';
-  }
+function isConflictError(cause: unknown): boolean {
+  return (
+    isDataConflictError(cause) || isUniqueViolationError(cause) || isForeignKeyViolationError(cause)
+  );
 }
 
 // DB 行 → ドメイン直和の parse をここで 1 回だけ払い、それより内側（ドメイン・ワイヤ）には
@@ -48,8 +40,9 @@ class ParentGoneError extends Error {
 export function rowToFileNode(
   row: FileNodeRow,
 ): Result<FileNode, { type: 'inconsistent-row'; id: string }> {
-  const base = { id: row.id, parentId: row.parentId, name: row.name, createdBy: row.createdBy };
   const inconsistent = () => err({ type: 'inconsistent-row' as const, id: row.id });
+  if (row.createdBy === null) return inconsistent();
+  const base = { id: row.id, parentId: row.parentId, name: row.name, createdBy: row.createdBy };
 
   if (row.kind === 'folder') {
     if (
@@ -113,9 +106,11 @@ function fileNodeToRow(node: FileNode) {
   };
 }
 
+/** ルート行には null を返す（作成者の無いシステム行で、読み書きの対象になる FileNode ではない）。 */
 export async function findFileNode(
   id: string,
 ): Promise<Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }>> {
+  if (id === ROOT_FILE_NODE_ID) return ok(null);
   const [row] = await retryOnTransientAbort(() =>
     db.select().from(fileNodesTable).where(eq(fileNodesTable.id, id)),
   );
@@ -157,9 +152,8 @@ export async function findParentFolder(parentId: string): Promise<{ id: string }
 
 /**
  * 新規行を追加する。行を親の下に置く書き込みなので、親フォルダ行の版も同一トランザクションで
- * 増分する（並行時の孤児行を DSQL の OCC に拾わせるための書き込み集合の意図的な重ね合わせ。
- * docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。この親の版増分が OCC abort と
- * 衝突したら null を返す（呼び出し側は 409 に倒す。CAS ミスと区別しない）。
+ * 増分する（docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。同時の書き込みと競合するか、
+ * 実在確認の後に親が消えていたら null を返す（呼び出し側は 409 に倒す。CAS ミスと区別しない）。
  */
 export async function addFileNode<T extends FileNode>(node: T): Promise<Persisted<T> | null> {
   const now = new Date();
@@ -179,15 +173,10 @@ export async function addFileNode<T extends FileNode>(node: T): Promise<Persiste
         if (!created) {
           throw new Error(`failed to insert file node: ${node.id}`);
         }
-        const [parentBumped] = await tx
+        await tx
           .update(fileNodesTable)
           .set({ version: incrementVersion(fileNodesTable) })
-          .where(eq(fileNodesTable.id, node.parentId))
-          .returning({ id: fileNodesTable.id });
-        // 親が 0 行（実在確認の後に削除された）なら、insert ごとロールバックする。
-        if (!parentBumped) {
-          throw new ParentGoneError();
-        }
+          .where(eq(fileNodesTable.id, node.parentId));
         return {
           value: node,
           version: created.version,
@@ -197,7 +186,7 @@ export async function addFileNode<T extends FileNode>(node: T): Promise<Persiste
       }),
     );
   } catch (cause) {
-    if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
+    if (isConflictError(cause)) return null;
     throw cause;
   }
 }
@@ -249,9 +238,9 @@ export async function reuseUploadTarget(
  * 次の状態を CAS で永続化する（リネーム・移動・アップロード確定の共通経路）。`previousParentId`
  * と `node.parentId` が異なるとき（＝移動）だけ、移動先の親フォルダ行の版も同一トランザクションで
  * 増分する。リネーム（parentId が変わらない）は対象行そのものを書くので追加の増分が要らない
- * （docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。CAS ミスと、親の版増分が起こす
- * OCC abort は区別せず、どちらも null で返す
- * （呼び出し側はどちらも 409 に倒す）。
+ * （docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。CAS ミス・親の版増分が起こす
+ * OCC abort・移動先の親が実在確認の後に消えていたことは区別せず、どれも null で返す
+ * （呼び出し側はどれも 409 に倒す）。
  */
 export async function saveFileNode<T extends FileNode>(
   node: T,
@@ -271,15 +260,10 @@ export async function saveFileNode<T extends FileNode>(
         if (!saved) return null;
 
         if (node.parentId !== previousParentId) {
-          const [parentBumped] = await tx
+          await tx
             .update(fileNodesTable)
             .set({ version: incrementVersion(fileNodesTable) })
-            .where(eq(fileNodesTable.id, node.parentId))
-            .returning({ id: fileNodesTable.id });
-          // 移動先の親が 0 行（実在確認の後に削除された）なら、対象行の更新ごとロールバックする。
-          if (!parentBumped) {
-            throw new ParentGoneError();
-          }
+            .where(eq(fileNodesTable.id, node.parentId));
         }
         return {
           value: node,
@@ -290,7 +274,7 @@ export async function saveFileNode<T extends FileNode>(
       }),
     );
   } catch (cause) {
-    if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
+    if (isConflictError(cause)) return null;
     throw cause;
   }
 }
@@ -329,10 +313,8 @@ export type RemoveSubtreeError =
 /**
  * id を根とするサブツリー（自身＋子孫）を再帰 CTE で集めて削除する。件数（自身込み）が上限を
  * 超えたら `too-large`、深さが上限を超えたら `too-deep` を返す。どちらも 1 行も消さない
- * （呼び出し側は 400）。**収集から削除までを 1
- * トランザクションに包む** —— 分けると、収集後・削除前の間に対象サブツリーへ作成/移動が commit
- * した場合、その行は削除対象に入らないまま親だけ消え、孤児行が残る（「書き込み集合を重ねて OCC に
- * 拾わせる」で閉じたはずのレースが、分割によって再び開いてしまう）。
+ * （呼び出し側は 400）。収集から削除までの間に対象サブツリーへ行が足されたら、外部キーが削除を拒むので
+ * `conflict` を返す。子孫は 1 文で消す（外部キーの確認は文の終わりなので、親子の順を気にせずに済む）。
  * file には子孫が無いので単独行の削除として自然に動く。S3 の実体削除はここでは行わない
  * （返した storageKeys を使って呼び出し側が object-storage を呼ぶ）。
  */
