@@ -8,7 +8,8 @@ run-name: "${{ github.event_name == 'workflow_dispatch' && format('AI review #{0
 # 人が再レビューしたいときは、書き込み権限のある人が PR に `/review` とコメントして依頼する（後ろに観点を書ける）。
 # 必須チェックにはしない。判定（pass / needs-human）は commit status `ai-review` に、レビューした commit に
 # 結びつけて残す（後から push された commit に古い判定が効かないように）。
-# 根拠は docs/adr/0016-ai-review-on-actions.md・docs/adr/0017-auto-merge-first.md。
+# 根拠は docs/adr/0016-ai-review-on-actions.md・docs/adr/0017-auto-merge-first.md・
+# docs/adr/0020-ai-review-triggers.md。
 on:
   pull_request:
     types: [opened, reopened, ready_for_review]
