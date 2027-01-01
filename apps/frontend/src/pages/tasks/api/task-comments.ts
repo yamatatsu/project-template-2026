@@ -26,7 +26,9 @@ export function usePostTaskComment(taskId: string) {
       return res.json();
     },
     // 一覧の取り直しは待たない（返さない）。投稿は済んでいるので、送信中の表示を引き延ばさない。
-    onSuccess: () => {
+    onSuccess: async () => {
+      // 最初の読み込みの途中だと、invalidate は投稿前に始まった取得に相乗りし、投稿が一覧に出ない。
+      await queryClient.cancelQueries({ queryKey: taskCommentsKey(taskId) });
       void queryClient.invalidateQueries({ queryKey: taskCommentsKey(taskId) });
     },
   });

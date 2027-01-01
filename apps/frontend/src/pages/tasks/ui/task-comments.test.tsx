@@ -116,6 +116,26 @@ describe('TaskComments', () => {
     ]);
   });
 
+  it('shows the posted comment even if it was posted before the first load finished', async () => {
+    const firstLoad = Promise.withResolvers<unknown>();
+    commentsGet.mockReturnValueOnce(firstLoad.promise);
+    const created = makeTaskComment({ body: '読み込み中の投稿' });
+    commentsPost.mockImplementation(() => {
+      commentsGet.mockResolvedValue(rpcResponse({ items: [created] }));
+      return Promise.resolve(rpcResponse(created, { status: 201 }));
+    });
+    const user = userEvent.setup();
+    renderComments();
+
+    await user.type(await findInput(), '読み込み中の投稿');
+    await clickSubmit(user);
+    await waitFor(async () => expect(await findInput()).toHaveValue(''));
+    // 投稿より前に DB を読んだ応答が、後から届く。
+    firstLoad.resolve(rpcResponse({ items: [] }));
+
+    expect(await screen.findByRole('listitem')).toHaveTextContent('読み込み中の投稿');
+  });
+
   it.each([
     { name: 'blank', body: ' \n　', message: 'コメントを入力してください' },
     {
