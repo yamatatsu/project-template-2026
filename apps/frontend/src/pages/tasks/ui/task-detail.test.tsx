@@ -1,4 +1,6 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { makeTask, makeTaskList, rpcResponse } from '@/__tests__/fixtures';
@@ -43,6 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
 });
 
@@ -101,5 +104,25 @@ describe('TaskDetail', () => {
     expect(
       await screen.findByTestId('task-detail-error', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+  }, 20000);
+
+  it('keeps the detail and a comment being written when reloading the task fails', async () => {
+    session.permissions = ['task:read', 'comment:write'];
+    detailGet.mockResolvedValue(rpcResponse(makeTask({ id: 'detail-1', title: '詳細タスク' })));
+    const user = userEvent.setup();
+    renderAt('/tasks/detail-1');
+    await user.type(await screen.findByRole('textbox', { name: 'コメントを入力' }), '書きかけ');
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText('タスクの最新の内容を取得できませんでした', {}, { timeout: 15000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('task-detail')).toHaveTextContent('詳細タスク');
+    expect(screen.getByRole('textbox', { name: 'コメントを入力' })).toHaveValue('書きかけ');
   }, 20000);
 });

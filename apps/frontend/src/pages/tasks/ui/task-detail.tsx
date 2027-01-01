@@ -34,7 +34,8 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
     );
   }
 
-  if (isError || !task) {
+  // 取り直しの失敗（isError）では切り替えない。表示中の詳細ごと、書きかけのコメントが消えてしまう。
+  if (!task) {
     return (
       <div className="flex flex-col items-start gap-4">
         <p className="text-destructive text-sm" data-testid="task-detail-error">
@@ -55,6 +56,11 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
         </ButtonLink>
         <h2 className="text-2xl font-bold">タスク詳細</h2>
       </div>
+      {isError && (
+        <p role="alert" className="text-destructive text-sm">
+          タスクの最新の内容を取得できませんでした
+        </p>
+      )}
 
       <Card data-testid="task-detail">
         <CardHeader>
