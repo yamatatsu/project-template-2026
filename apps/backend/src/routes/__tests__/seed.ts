@@ -15,10 +15,6 @@ import { newRowColumns } from '../../__tests__/support.ts';
 // モックされるが、型は `@icasu/db/client` の `db` に合わせる。
 type Db = (typeof import('@icasu/db/client'))['db'];
 
-// createdBy は notNull だが list/get/put/delete のテストは作成者に関心が無い。FK は無いので
-// 任意の uuid でよく、呼び出し側に毎回 createdBy を書かせないためのデフォルトの作成者 id。
-const DEFAULT_CREATED_BY = '00000000-0000-0000-0000-000000000000';
-
 /**
  * task を 1 行 seed して返す（tasks ルートのテスト専用）。`.returning()` の先頭は
  * `Task | undefined` なので、呼び出し側で毎回ガードせずに済むよう、ここで存在を保証して返す。
@@ -37,7 +33,7 @@ export async function seedTask(
       status: 'todo',
       priority: 'medium',
       ...values,
-      createdBy: values.createdBy ?? DEFAULT_CREATED_BY,
+      createdBy: values.createdBy ?? (await seedCreator(db)),
     })
     .returning();
   if (!row) {
@@ -58,7 +54,7 @@ export async function seedTaskComment(
       ...newRowColumns(),
       body: 'seeded comment',
       ...values,
-      createdBy: values.createdBy ?? DEFAULT_CREATED_BY,
+      createdBy: values.createdBy ?? (await seedCreator(db)),
     })
     .returning();
   if (!row) {
@@ -111,10 +107,10 @@ export async function seedFileNode(
     .values({
       ...newRowColumns(),
       parentId: ROOT_FILE_NODE_ID,
-      createdBy: DEFAULT_CREATED_BY,
       kind,
       ...defaults,
       ...values,
+      createdBy: values.createdBy ?? (await seedCreator(db)),
     })
     .returning();
   if (!row) {
@@ -122,6 +118,21 @@ export async function seedFileNode(
   }
   return row;
 }
+
+/**
+ * 作成者に関心が無いテストのための、既定の作成者の id を返す。`createdBy` が実在する user を指すように
+ * 行も用意する。1 つのテストから何度も、並行にも呼ばれるので、既にあれば何もしない。
+ */
+export async function seedCreator(db: Db): Promise<string> {
+  const { usersTable } = await import('@icasu/db/schema');
+  await db
+    .insert(usersTable)
+    .values({ ...newRowColumns(), id: CREATOR_ID, userSub: 'seed-creator', role: 'member' })
+    .onConflictDoNothing();
+  return CREATOR_ID;
+}
+
+const CREATOR_ID = '00000000-0000-4000-8000-00000000c4ea';
 
 /**
  * file_nodes をルート行以外すべて削除する（file_nodes を触るテストの afterEach 用）。ルート行は

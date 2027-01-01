@@ -12,9 +12,13 @@ const client = testClient(
   withSession((await import('./files.search.get.ts')).default, testSession()),
 );
 const { db } = await import('@icasu/db/client');
+const { usersTable } = await import('@icasu/db/schema');
 
 beforeAll(() => migrateTestDb(db));
-afterEach(() => clearFileNodes(db));
+afterEach(async () => {
+  await clearFileNodes(db);
+  await db.delete(usersTable);
+});
 
 describe('GET /files/search', () => {
   it('finds hits below folders that were never lazily loaded and attaches the correct path', async () => {

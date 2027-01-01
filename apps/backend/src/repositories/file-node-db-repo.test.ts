@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 import { migrateTestDb } from '../__tests__/support.ts';
 import { createFolder } from '../entities/file-node.ts';
-import { clearFileNodes, seedFileNode } from '../routes/__tests__/seed.ts';
+import { clearFileNodes, seedCreator, seedFileNode } from '../routes/__tests__/seed.ts';
 import {
   addFileNode,
   findAncestorIds,
@@ -27,9 +27,7 @@ vi.mock('./file-node-limits.ts', () => ({ fileNodeLimits: limits }));
 const defaultLimits = { ...limits };
 
 const { db } = await import('@icasu/db/client');
-const { fileNodesTable, ROOT_FILE_NODE_ID } = await import('@icasu/db/schema');
-
-const CREATED_BY = '00000000-0000-0000-0000-000000000000';
+const { fileNodesTable, ROOT_FILE_NODE_ID, usersTable } = await import('@icasu/db/schema');
 
 const now = new Date('2026-01-01T00:00:00.000Z');
 
@@ -38,6 +36,7 @@ const now = new Date('2026-01-01T00:00:00.000Z');
 beforeAll(() => migrateTestDb(db));
 afterEach(async () => {
   await clearFileNodes(db);
+  await db.delete(usersTable);
   Object.assign(limits, defaultLimits);
 });
 
@@ -174,7 +173,7 @@ describe('addFileNode', () => {
 
     const created = await addFileNode(
       createFolder(
-        { parentId: ROOT_FILE_NODE_ID, name: 'dup', createdBy: CREATED_BY },
+        { parentId: ROOT_FILE_NODE_ID, name: 'dup', createdBy: await seedCreator(db) },
         { id: randomUUID() },
       ),
     );
@@ -187,7 +186,11 @@ describe('addFileNode', () => {
 
     const created = await addFileNode(
       createFolder(
-        { parentId: '11111111-1111-4111-8111-111111111111', name: 'orphan', createdBy: CREATED_BY },
+        {
+          parentId: '11111111-1111-4111-8111-111111111111',
+          name: 'orphan',
+          createdBy: await seedCreator(db),
+        },
         { id },
       ),
     );
@@ -202,7 +205,7 @@ describe('addFileNode', () => {
 
     const created = await addFileNode(
       createFolder(
-        { parentId: parent.id, name: 'child', createdBy: CREATED_BY },
+        { parentId: parent.id, name: 'child', createdBy: await seedCreator(db) },
         { id: randomUUID() },
       ),
     );
