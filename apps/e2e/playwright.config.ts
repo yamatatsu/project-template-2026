@@ -22,6 +22,10 @@ export default defineConfig({
   // 既定のパスはテストランナーの OS 名を含み、macOS と CI（Linux）で別の基準画像になってしまう。
   // 描画はどちらもコンテナ内の同じブラウザなので、OS 名を外して 1 枚にする。
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
+  // 既定の 0.2 は、淡い背景や枠線の色の変化を見逃す（サイドバーの背景 #fafafa を白にしても差分にならない。
+  // この差は約 0.019 以上で見逃す）。描画はコンテナのブラウザに固定していて、変更なしで全画面を 10 回ずつ比べても
+  // 1 画素も揺らがなかったので、許容しない。
+  expect: { toHaveScreenshot: { threshold: 0 } },
   globalSetup: './global-setup.ts',
   // 全テストが 1 つの DB を共有し、DB の初期化は実行の最初の 1 回だけなので、並列にはしない。
   workers: 1,
