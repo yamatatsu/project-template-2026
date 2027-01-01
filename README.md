@@ -294,3 +294,4 @@ echo '{"name":"allow-acceptance-approval","enforcement":"active","conditions":{"
 | [`packages/db/CLAUDE.md`](packages/db/CLAUDE.md)                     | DSQL 互換のスキーマルール・自前マイグレーションランナー            |
 | [`packages/backend-auth/CLAUDE.md`](packages/backend-auth/CLAUDE.md) | 認証（RFC 10017 の BFF パターン）の設計・公開 API・テスト方針      |
 | [`docs/specs/authentication.md`](docs/specs/authentication.md)       | 認証のシーケンス図（ログイン・ログアウト・リフレッシュ・API 保護） |
+| [`docs/guides/auto-merge.html`](docs/guides/auto-merge.html)         | PR の検査と自動マージの運用ガイド（ブラウザで開いて読む）          |
