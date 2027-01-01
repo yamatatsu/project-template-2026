@@ -37,7 +37,7 @@ pnpm は直接呼ばず、`vp` を通す（`vp pm audit`・`vp why`・`vp info` 
   動かない）。
 - 今の時刻（`date -u`）を出す。
 - `vp pm audit --json` を取り（脆弱性があると終了コードは 1 になる）、advisory ごとに「パッケージ・深刻度・脆弱な範囲・修正版・経路」を一覧にする。
-  実行前の件数は `metadata.vulnerabilities` から取り、PR の概要に使う。
+  実行前の件数は `metadata.vulnerabilities` から取り、PR の「変更点」に使う。
 - `pnpm-workspace.yaml` の `minimumReleaseAgeExclude` と `overrides` を一覧にする。
 
 ### 21 日の判定
