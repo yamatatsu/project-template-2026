@@ -47,6 +47,7 @@ function renderGuard() {
       </AuthGuard>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 describe('AuthGuard', () => {
@@ -84,6 +85,34 @@ describe('AuthGuard', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(redirectToLogin).not.toHaveBeenCalled();
+  });
+
+  it('keeps children mounted when a refetch fails after the session was loaded', async () => {
+    meGet.mockResolvedValueOnce(rpcResponse(SESSION));
+    meGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 502 }));
+    const queryClient = renderGuard();
+    const child = await screen.findByText('test@example.com');
+
+    await queryClient.refetchQueries(sessionQuery());
+
+    expect(queryClient.getQueryState(sessionQuery().queryKey)?.status).toBe('error');
+    // 外れる場合は、失敗が画面に伝わった後に外れる。すぐに確かめると見逃す。
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(child).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(redirectToLogin).not.toHaveBeenCalled();
+  });
+
+  it('redirects to login when a refetch returns 401 after the session was loaded', async () => {
+    meGet.mockResolvedValueOnce(rpcResponse(SESSION));
+    meGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 401 }));
+    const queryClient = renderGuard();
+    await screen.findByText('test@example.com');
+
+    await queryClient.refetchQueries(sessionQuery());
+
+    await vi.waitFor(() => expect(redirectToLogin).toHaveBeenCalledOnce());
+    expect(screen.queryByText('test@example.com')).not.toBeInTheDocument();
   });
 
   it('renders children after a successful retry', async () => {
