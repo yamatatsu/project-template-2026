@@ -26,6 +26,7 @@ describe('findRejectedConstraints', () => {
     `ALTER TABLE "a" ADD CONSTRAINT "c" CHECK ("x" in ('y'));`,
     'ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES b (id) NOT VALID, ADD FOREIGN KEY (c) REFERENCES c (id);',
     'ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES b (id); -- NOT VALID',
+    'DROP TABLE c\n--> statement-breakpoint\nALTER TABLE a ADD FOREIGN KEY (b) REFERENCES b (id)',
     'CREATE TABLE b (id uuid); ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES b (id);',
   ])('reports %s', (statement) => {
     expect(findRejectedConstraints(statement)).toHaveLength(1);
@@ -44,14 +45,18 @@ describe('findRejectedConstraints', () => {
 
 /** NOT VALID の無い FOREIGN KEY / CHECK の追加を含む ALTER TABLE 文を返す。 */
 function findRejectedConstraints(content: string): string[] {
-  return content
-    .replaceAll(/--.*$/gm, '')
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter((statement) => /^alter\s+table\b/i.test(statement))
-    .filter((statement) => {
-      const added = statement.match(/\breferences\b|\bcheck\s*\(/gi)?.length ?? 0;
-      const notValid = statement.match(/\bnot\s+valid\b/gi)?.length ?? 0;
-      return added > notValid;
-    });
+  return (
+    content
+      // 区切りの行もコメントの形をしているので、消す前に文の終わりに変える。
+      .replaceAll('--> statement-breakpoint', ';')
+      .replaceAll(/--.*$/gm, '')
+      .split(';')
+      .map((statement) => statement.trim())
+      .filter((statement) => /^alter\s+table\b/i.test(statement))
+      .filter((statement) => {
+        const added = statement.match(/\breferences\b|\bcheck\s*\(/gi)?.length ?? 0;
+        const notValid = statement.match(/\bnot\s+valid\b/gi)?.length ?? 0;
+        return added > notValid;
+      })
+  );
 }

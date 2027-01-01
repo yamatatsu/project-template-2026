@@ -149,9 +149,8 @@ export function isUniqueViolationError(cause: unknown): boolean {
 }
 
 /**
- * 参照先の確認と書き込みの間に参照先が消えた、または削除の間に参照元が足されたことを検出する。DSQL は同時の変更を
- * OC000 で知らせるので、これになるのは、参照先がトランザクションの始まる前に消えていたとき。ローカルの Postgres では
- * 待ち合わせの後にも起きる。
+ * 参照先の確認と書き込みの間に参照先が消えた、または削除の間に参照元が足されたことを検出する
+ * （docs/specs/optimistic-lock.md「DSQL の OCC abort」）。
  */
 export function isForeignKeyViolationError(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_FOREIGN_KEY_VIOLATION_CODE;
