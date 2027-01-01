@@ -15,6 +15,7 @@ import { isPreviewableExtension, toFmEntity } from '../model/mapping';
 import type { FmEntity } from '../model/mapping';
 
 import '@svar-ui/react-filemanager/all.css';
+import './file-manager.css';
 
 // widget（IApi）の getFile は IParsedEntity | null を返す。uuid / version はこちらが追加した
 // プロパティで、IEntity の型上は any なので実行時に確かめる。toFmEntity が必ず載せるため、
@@ -153,7 +154,7 @@ function FileManager({ rootFileNodeId, readonly }: { rootFileNodeId: string; rea
   }
 
   return (
-    <Willow>
+    <Willow fonts={false}>
       <Filemanager
         init={init}
         data={rootData}
