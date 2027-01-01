@@ -4,7 +4,7 @@ import { Pool, type PoolConfig } from 'pg';
 
 import * as schema from './schema.ts';
 
-/** DSQL へのプールが持つ接続の最大数。中断された処理を何回までやり直すかも、これで決まる（apps/backend）。 */
+/** DSQL へのプールが持つ接続の最大数。 */
 export const dbPoolMax = 10;
 
 /**

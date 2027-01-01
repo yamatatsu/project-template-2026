@@ -106,9 +106,9 @@ API を `find`/`add`/`save`/`remove` でそろえ、SQL/CRUD 動詞（`select`/`
 変換は共有ヘルパ `toPersisted` に集約する（「ドメイン型 = 行から記録列を除いたもの」という対応が
 成り立つ間だけ。乖離した entity は個別 mapper に戻す）。
 
-`shared/index.ts` は repo 間で共有する永続化の実装（`Persisted`・`toPersisted`・版ヘルパ）を抱える repo
-**内部**の置き場。他層（wire）が必要とする型は `repositories/types.ts` が公開面として再 export し、他層は
-そこだけを import する —— 内部実装（drizzle を触る `shared`）に直接手を伸ばさせないため。
+`shared/index.ts` は repo 間で共有する永続化の実装（`Persisted`・`toPersisted`・版ヘルパ・再試行）を抱える
+repo **内部**の置き場。他層が必要とするものは、型（wire が使う）を `repositories/types.ts`、再試行の関数（読み取りの
+ルートが使う）を `repositories/retry.ts` が公開面として再 export し、他層はこの 2 つだけを import する —— 内部実装（drizzle を触る `shared`）に直接手を伸ばさせないため。
 
 境界線は「業務ルールが読みうるか」。`createdBy`（作成者＝所有）は業務の事実なのでドメインに残る。
 
@@ -140,6 +140,9 @@ repo/query 抽象を先に作らない＝YAGNI）。次が**顕在化したら**
 - 行そのまま以上の projection・集計・整形
 - ページング・フィルタ・ソートの組み合わせ爆発
 - read model がテーブル形から乖離
+
+直書きのクエリも、DSQL に中断されることがあるので `retryOnTransientAbort`（`repositories/retry.ts`）に通す
+（[楽観ロック](optimistic-lock.md)「DSQL の OCC abort」）。
 
 ## 5. ワイヤ境界（`src/wire/<feature>.ts`）
 
@@ -260,15 +263,16 @@ admin はシード／手動で用意し、以降の role は admin が `PUT /use
 
 ## 関連ファイル
 
-| ファイル                                | 役割                                                               |
-| --------------------------------------- | ------------------------------------------------------------------ |
-| `src/app.ts`                            | 合成点（`createApp(config)`）                                      |
-| `src/routes/*.ts`                       | 1 エンドポイント 1 ファイル                                        |
-| `src/entities/<feature>.ts`             | 純粋なドメイン（factory・状態遷移）                                |
-| `src/repositories/<feature>-db-repo.ts` | 永続化（`find`/`add`/`save`/`remove`）                             |
-| `src/repositories/shared/index.ts`      | repo 共有の永続化キット（`Persisted<T>`・`toPersisted`・版ヘルパ） |
-| `src/repositories/types.ts`             | 他層向けに公開する型（`Persisted` の再 export）                    |
-| `src/wire/<feature>.ts`                 | ワイヤ境界（zod スキーマ・serializer）                             |
-| `src/wire/shared/*.ts`                  | feature 間で共有するワイヤ片（ページングのクエリ）                 |
-| `src/authorization.ts`                  | RBAC の単一定義源（action・role→perms）                            |
-| `src/middleware/auth.ts`                | authZ（`auth({ action })`）・JIT の合成                            |
+| ファイル                                | 役割                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `src/app.ts`                            | 合成点（`createApp(config)`）                                               |
+| `src/routes/*.ts`                       | 1 エンドポイント 1 ファイル                                                 |
+| `src/entities/<feature>.ts`             | 純粋なドメイン（factory・状態遷移）                                         |
+| `src/repositories/<feature>-db-repo.ts` | 永続化（`find`/`add`/`save`/`remove`）                                      |
+| `src/repositories/shared/index.ts`      | repo 共有の永続化キット（`Persisted<T>`・`toPersisted`・版ヘルパ・再試行）  |
+| `src/repositories/types.ts`             | 他層向けに公開する型（`Persisted` の再 export）                             |
+| `src/repositories/retry.ts`             | 読み取りのルート向けに公開する再試行（`retryOnTransientAbort` の再 export） |
+| `src/wire/<feature>.ts`                 | ワイヤ境界（zod スキーマ・serializer）                                      |
+| `src/wire/shared/*.ts`                  | feature 間で共有するワイヤ片（ページングのクエリ）                          |
+| `src/authorization.ts`                  | RBAC の単一定義源（action・role→perms）                                     |
+| `src/middleware/auth.ts`                | authZ（`auth({ action })`）・JIT の合成                                     |
