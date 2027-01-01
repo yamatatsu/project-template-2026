@@ -1,6 +1,7 @@
 # ADR 0017 — PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す
 
-- ステータス: **採用**（2026-12-25）。決定 5 のうち auto-merge を使う部分は置換済み（→ [0019](0019-merge-by-judging-job.md)）
+- ステータス: **採用**（2026-12-25）。決定 5 のうち auto-merge を使う部分は置換済み（→ [0019](0019-merge-by-judging-job.md)）。
+  「影響」のうち `guarded-paths` で見る部分は置換済み（→ [0022](0022-remove-guarded-paths.md)）
 - 関連: [ADR 0014](0014-pr-based-flow-and-quality-gates.md)（決定 3・4 と、自動マージの対象の PR について
   決定 2 の「マージは人が行う」を置き換える）、
   [ADR 0016](0016-ai-review-on-actions.md)（AI レビュー）、[実装計画 0004](../plans/0004-auto-merge.md)

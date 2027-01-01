@@ -17,7 +17,7 @@ const MAX_AUTO_REVIEWS = 5;
 // GitHub が 1 つの PR について返すファイルの上限。超えると、残りに何があるか分からない。
 const MAX_FILES = 3000;
 
-// 人がマージする領域（ADR 0017 の決定 3・ADR 0018）。
+// 人がマージする領域（ADR 0017 の決定 3・ADR 0018・ADR 0022）。
 const HUMAN_AREAS = [
   {
     name: '認証・認可',
@@ -27,9 +27,9 @@ const HUMAN_AREAS = [
   { name: 'DB のスキーマとマイグレーション', pattern: /^packages\/db\/src\/(schema|migration)/u },
   { name: 'インフラ', pattern: /^apps\/iac\//u },
   {
-    name: 'CI・検査の設定',
+    name: 'CI・検査の設定と前提',
     pattern:
-      /^\.github\/|^\.vite-hooks\/|(^|\/)(vite\.config\.ts|tsconfig[^/]*\.json)$|^apps\/e2e\/(playwright\.config|global-setup)\.ts$|^apps\/frontend\/steiger\.config\.mjs$|^docker(-compose\.yml$|\/)/u,
+      /^\.github\/|^\.vite-hooks\/|(^|\/)(vite\.config\.ts|tsconfig[^/]*\.json)$|^apps\/e2e\/(playwright\.config|global-setup)\.ts$|^packages\/db\/src\/seed\.ts$|^apps\/frontend\/steiger\.config\.mjs$|^docker(-compose\.yml$|\/)/u,
   },
   {
     name: 'エージェントへの指示',
