@@ -34,7 +34,7 @@ export default new Hono().post(
     const input = c.req.valid('json');
     const userId = c.get('user').id;
 
-    // DSQL は FK を張れないため参照整合性はアプリ層で担保する。無ければ 404（到達不能な孤児行を防ぐ）。
+    // FK を張らないので参照整合性はアプリ層で担保する。無ければ 404（到達不能な孤児行を防ぐ）。
     const parent = await findParentFolder(input.parentId);
     if (!parent) {
       return c.json({ error: 'Parent folder not found' }, 404);
