@@ -32,12 +32,18 @@ export function userListQuery(params: UserListParams) {
   });
 }
 
-/** id 指定の単一ユーザーの query options。 */
+/**
+ * id 指定の単一ユーザーの query options。存在しなければ null。
+ *
+ * エラーにすると、通信の失敗と見分けられず、何度取り直しても結果の変わらない 404 を再試行してしまう。
+ */
 export function userDetailQuery(id: string) {
   return queryOptions({
     queryKey: userKeys.detail(id),
     queryFn: async () => {
       const res = await client.users[':id'].$get({ param: { id } });
+      // 400 は id の形式が違うときで、その id のものは存在しない。
+      if ([400, 404].includes(res.status)) return null;
       if (!res.ok) {
         throw new Error('ユーザーの取得に失敗しました');
       }

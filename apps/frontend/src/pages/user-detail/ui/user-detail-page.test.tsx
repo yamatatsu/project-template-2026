@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -63,5 +64,22 @@ describe('UserDetailPage', () => {
     expect(
       await screen.findByText('ユーザーが見つかりませんでした。', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+  }, 20000);
+
+  it('keeps the detail when reloading the user fails', async () => {
+    detailGet.mockResolvedValue(rpcResponse(makeUser({ id: 'detail-1', userSub: 'user-a' })));
+    renderAt('/users/detail-1');
+    await screen.findByTestId('user-detail');
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText('ユーザーの最新の内容を取得できませんでした', {}, { timeout: 15000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('user-detail')).toHaveTextContent('user-a');
   }, 20000);
 });
