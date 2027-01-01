@@ -1,17 +1,26 @@
 import { type Browser, expect, type Page, test as base } from '@playwright/test';
 
 import { type Role, roles, storageStatePath } from '../roles.ts';
+import { deleteTasksByTitle } from '../task-cleanup.ts';
 
-/** taskUrl: コメントの無いタスクの詳細の URL。テストごとに作り、終わったら消す。 */
-const test = base.extend<{ taskUrl: string }>({
-  taskUrl: async ({ browser }, use) => {
+const TASK_TITLE = 'コメントを付けるタスク';
+
+/**
+ * creatorPage: タスクを作る admin のページ。作ったタスクは、作成の途中で落ちても消す。
+ * taskUrl: コメントの無いタスクの詳細の URL。テストごとに作る。
+ */
+const test = base.extend<{ creatorPage: Page; taskUrl: string }>({
+  // 準備の途中で時間切れになった fixture は後始末が動かないので、後始末を taskUrl と分けている。
+  creatorPage: async ({ browser }, use) => {
     // タスクを作れるのは admin だけなので、テスト本体の role とは別のブラウザコンテキストで作る。
     const page = await openPageAs(browser, 'admin');
-    const url = await createTask(page);
-    await use(url);
+    await use(page);
     // 残すと、後に流れるタスク一覧のスクリーンショットに写ってしまう。
-    await deleteTask(page, url);
+    await deleteTasksByTitle(page.request, [TASK_TITLE]);
     await page.context().close();
+  },
+  taskUrl: async ({ creatorPage }, use) => {
+    await use(await createTask(creatorPage));
   },
 });
 
@@ -197,21 +206,14 @@ async function openPageAs(browser: Browser, role: Role): Promise<Page> {
 }
 
 async function createTask(page: Page): Promise<string> {
-  const title = 'コメントを付けるタスク';
   await page.goto('/tasks/new');
-  await page.getByLabel('タイトル').fill(title);
+  await page.getByLabel('タイトル').fill(TASK_TITLE);
+  // 応答の前に落ちると、後片付けが一覧を調べた後にタスクができて残ることがある。
+  const created = page.waitForResponse((response) => response.request().method() === 'POST');
   await page.getByRole('button', { name: '作成' }).click();
-  await expect(page.getByRole('region', { name: 'タスク詳細' }).getByText(title)).toBeVisible();
+  await created;
+  await expect(
+    page.getByRole('region', { name: 'タスク詳細' }).getByText(TASK_TITLE),
+  ).toBeVisible();
   return page.url();
-}
-
-async function deleteTask(page: Page, url: string): Promise<void> {
-  await page.goto(url);
-  await page
-    .getByRole('region', { name: 'タスク詳細' })
-    .getByRole('button', { name: '削除' })
-    .click();
-  const dialog = page.getByRole('dialog', { name: 'タスクを削除しますか？' });
-  await dialog.getByRole('button', { name: '削除する' }).click();
-  await expect(page).toHaveURL(/\/tasks$/);
 }
