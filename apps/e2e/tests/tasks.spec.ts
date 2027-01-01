@@ -1,36 +1,46 @@
-import { expect, test } from '@playwright/test';
+import { type APIRequestContext, expect, test as base } from '@playwright/test';
 
 import { storageStatePath } from './roles.ts';
 
+/** titles: 作成・編集するタスクに付けるタイトル。このタイトルのタスクは、テストが途中で落ちても消す。 */
+const test = base.extend<{ titles: { created: string; edited: string } }>({
+  titles: async ({ request }, use) => {
+    const titles = { created: 'E2E で作成したタスク', edited: 'E2E で編集したタスク' };
+    await use(titles);
+    // 残すと、再試行で通っても、後に流れるタスク一覧のスクリーンショットに写ってしまう。
+    await deleteTasksByTitle(request, Object.values(titles));
+  },
+});
+
 test.use({ storageState: storageStatePath('admin') });
 
-test('admin はタスクを作成・編集・削除できる', async ({ page }) => {
+test('admin はタスクを作成・編集・削除できる', async ({ page, titles }) => {
   // 同じタイトルが一覧のカードにも出るので、詳細の中に絞って確かめる。
   const detail = page.getByRole('region', { name: 'タスク詳細' });
 
   await page.goto('/tasks');
   await page.getByRole('link', { name: '新規作成' }).click();
 
-  await page.getByLabel('タイトル').fill('E2E で作成したタスク');
+  await page.getByLabel('タイトル').fill(titles.created);
   await page.getByLabel('説明').fill('E2E から入力した説明');
   await page.getByRole('button', { name: '作成' }).click();
 
-  await expect(detail.getByText('E2E で作成したタスク')).toBeVisible();
+  await expect(detail.getByText(titles.created)).toBeVisible();
   await expect(detail.getByText('E2E から入力した説明')).toBeVisible();
 
   await page.getByRole('link', { name: '編集' }).click();
   await expect(page.getByRole('heading', { name: 'タスクを編集' })).toBeVisible();
-  await page.getByLabel('タイトル').fill('E2E で編集したタスク');
+  await page.getByLabel('タイトル').fill(titles.edited);
   await page.getByRole('button', { name: '更新' }).click();
 
-  await expect(detail.getByText('E2E で編集したタスク')).toBeVisible();
+  await expect(detail.getByText(titles.edited)).toBeVisible();
 
   await page.getByRole('button', { name: '削除' }).click();
   const dialog = page.getByRole('dialog', { name: 'タスクを削除しますか？' });
   await dialog.getByRole('button', { name: '削除する' }).click();
 
   await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByRole('link', { name: 'E2E で編集したタスク' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: titles.edited })).toHaveCount(0);
 });
 
 test('一覧を残したまま、選んだタスクの詳細を切り替えられる', async ({ page }) => {
@@ -68,3 +78,14 @@ test.describe('狭い画面', () => {
     await expect(detail).toBeHidden();
   });
 });
+
+async function deleteTasksByTitle(request: APIRequestContext, titles: string[]): Promise<void> {
+  // 一覧は作成日時の降順なので、作ったばかりのタスクは必ず先頭のページにある。
+  const list = await request.get('/api/tasks');
+  await expect(list).toBeOK();
+  const { items }: { items: { id: string; title: string }[] } = await list.json();
+  const targets = items.filter(({ title }) => titles.includes(title));
+  await Promise.all(
+    targets.map(async ({ id }) => expect(await request.delete(`/api/tasks/${id}`)).toBeOK()),
+  );
+}
