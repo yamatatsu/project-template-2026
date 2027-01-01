@@ -24,8 +24,7 @@ import {
 import type { UploadTicketResponse } from '../wire/file-node.ts';
 
 // フォルダ作成とアップロードの 3 段の① を kind で振り分ける単一 endpoint
-// （docs/specs/file-storage.md「アップロードの 3 段」）。どちらも「行を親の下に置く」書き込みなので
-// addFileNode が親フォルダ行の版を増分する。
+// （docs/specs/file-storage.md「アップロードの 3 段」）。
 export default new Hono().post(
   '/files',
   auth({ action: 'file:write' }),

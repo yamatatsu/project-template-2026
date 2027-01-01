@@ -249,8 +249,8 @@ export async function reuseUploadTarget(
 /**
  * 次の状態を CAS で永続化する（リネーム・移動・アップロード確定の共通経路）。`previousParentId`
  * と `node.parentId` が異なるときが移動。CAS ミス・競合による中断・移動先の親が実在確認の後に消えていた
- * こと・フォルダの移動先がその後の変更で自分の子孫になっていたことは区別せず、どれも null で返す
- * （呼び出し側はどれも 409 に倒す）。
+ * こと・フォルダの移動先がその後の変更で自分の子孫になったか、深さの上限を超えたことは区別せず、どれも
+ * null で返す（呼び出し側はどれも 409 に倒す）。
  *
  * 移動では、移動先の親フォルダ行の版も増分する。作成と同じ理由で残している（`addFileNode`）。
  */
@@ -304,7 +304,7 @@ export async function saveFileNode<T extends FileNode>(
 }
 
 /**
- * 移動先からルートまでの経路に移動するフォルダ自身が無いことを確かめ、その経路をコミットまで固定する
+ * 移動先からルートまでを深さの上限内で辿れ、その経路に移動するフォルダ自身が無いことを確かめ、その経路をコミットまで固定する
  * （docs/specs/file-storage.md「並行制御」）。ルートがトランザクションの前に行う判定だけでは、その後に
  * コミットされた移動を見落とす。
  */
@@ -415,7 +415,7 @@ export function findAncestorIds(parentId: string): Promise<Result<string[], Find
   return collectAncestorIds(parentId, (id) => retryOnTransientAbort(() => selectParentId(db, id)));
 }
 
-/** 深さに上限を設けて有界にする（超えたら呼び出し側で 400）。 */
+/** 深さに上限を設けて有界にする。超えたときの応答は、確認の段階なら 400、移動のトランザクションの中なら 409。 */
 async function collectAncestorIds(
   parentId: string,
   readParentId: (id: string) => PromiseLike<{ parentId: string }[]>,
