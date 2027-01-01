@@ -59,6 +59,10 @@ vp run cdk:deploy                 # deploy both stacks (dev)
 vp run @icasu/frontend#build && vp run cdk:deploy
 ```
 
+`index.html` は `no-cache`、ハッシュ付きの `assets/` は 1 年の `immutable` で配信する。デプロイ前から開いて
+いるタブが古いアセットを読めるよう、**`assets/` の古いファイルは消さない**（掃除の仕組みは無く、デプロイの
+たびに増える）。
+
 ## 設定
 
 ランタイム入力は環境変数 `STAGE` のみ（`dev`・`prod`・未設定 → `dev`）。それ以外の値
