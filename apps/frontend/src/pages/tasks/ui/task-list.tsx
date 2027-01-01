@@ -4,7 +4,9 @@ import { useState } from 'react';
 
 import { type Task, TaskPriorityBadge, TaskStatusBadge, taskListQuery } from '@/entities/task';
 import { formatDateTime } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
+import { LoadError } from '@/shared/ui/load-error';
 import { Pager, type PagerState } from '@/shared/ui/pager';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -14,7 +16,7 @@ export function TaskList() {
     pageIndex: 0,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-  const { data, isPending, isError, error } = useQuery(
+  const { data, isPending, isError, refetch } = useQuery(
     // pagination（0 始まり）をワイヤの page（1 始まり）に読み替える。
     taskListQuery({ page: pagination.pageIndex + 1, pageSize: pagination.pageSize }),
   );
@@ -27,24 +29,47 @@ export function TaskList() {
     );
   }
 
-  if (isError) {
+  if (!data) {
+    const { pageIndex, pageSize } = pagination;
     return (
-      <p className="text-destructive text-sm" data-testid="task-list-error">
-        {error instanceof Error ? error.message : 'エラーが発生しました'}
-      </p>
+      <LoadError
+        message="タスク一覧の取得に失敗しました"
+        onRetry={() => void refetch()}
+        data-testid="task-list-error"
+      >
+        {/* 件数が分からずページャを出せないので、ここから前のページへ戻れるようにする。 */}
+        {pageIndex > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => setPagination({ pageIndex: pageIndex - 1, pageSize })}
+          >
+            前のページへ戻る
+          </Button>
+        )}
+      </LoadError>
     );
   }
 
+  const reloadError = isError && (
+    <p role="alert" className="text-destructive text-sm">
+      タスク一覧の最新の内容を取得できませんでした
+    </p>
+  );
+
   if (data.total === 0) {
     return (
-      <p className="text-muted-foreground text-sm" data-testid="task-list-empty">
-        タスクがありません。
-      </p>
+      <>
+        {reloadError}
+        <p className="text-muted-foreground text-sm" data-testid="task-list-empty">
+          タスクがありません。
+        </p>
+      </>
     );
   }
 
   return (
     <>
+      {reloadError}
       <ul
         // 取得済みのページへ移ると要素が使い回され、前のページのスクロール位置が残ってしまう。
         key={pagination.pageIndex}

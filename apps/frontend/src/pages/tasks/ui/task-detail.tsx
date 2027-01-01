@@ -6,12 +6,13 @@ import { DeleteTaskButton } from '@/features/delete-task';
 import { formatDateTime } from '@/shared/lib/utils';
 import { ButtonLink } from '@/shared/ui/button-link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/card';
+import { LoadError } from '@/shared/ui/load-error';
 
 import { TaskComments } from './task-comments';
 
 export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
   const router = useRouter();
-  const { data: task, isPending, isError } = useQuery(taskDetailQuery(taskId));
+  const { data: task, isPending, isError, refetch } = useQuery(taskDetailQuery(taskId));
 
   // 削除の応答を待つ間に別の画面へ移っていることがある。そのときは、今開いている画面を閉じない。
   const leaveDeletedTask = () => {
@@ -35,7 +36,17 @@ export function TaskDetail({ taskId, canWrite }: { taskId: string; canWrite: boo
   }
 
   // 取り直しの失敗（isError）では切り替えない。表示中の詳細ごと、書きかけのコメントが消えてしまう。
-  if (!task) {
+  if (task === undefined) {
+    return (
+      <LoadError message="タスクを取得できませんでした。" onRetry={() => void refetch()}>
+        <ButtonLink to="/tasks" variant="outline" className="lg:hidden">
+          一覧へ戻る
+        </ButtonLink>
+      </LoadError>
+    );
+  }
+
+  if (task === null) {
     return (
       <div className="flex flex-col items-start gap-4">
         <p className="text-destructive text-sm" data-testid="task-detail-error">

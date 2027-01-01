@@ -32,12 +32,18 @@ export function taskListQuery(params: TaskListParams) {
   });
 }
 
-/** id 指定の単一タスクの query options。 */
+/**
+ * id 指定の単一タスクの query options。存在しなければ null。
+ *
+ * エラーにすると、通信の失敗と見分けられず、何度取り直しても結果の変わらない 404 を再試行してしまう。
+ */
 export function taskDetailQuery(id: string) {
   return queryOptions({
     queryKey: taskKeys.detail(id),
     queryFn: async () => {
       const res = await client.tasks[':id'].$get({ param: { id } });
+      // 400 は id の形式が違うときで、その id のものは存在しない。
+      if ([400, 404].includes(res.status)) return null;
       if (!res.ok) {
         throw new Error('タスクの取得に失敗しました');
       }
