@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RemovalPolicy } from 'aws-cdk-lib';
+import { Duration, RemovalPolicy } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
-import { BucketDeployment, Source } from 'aws-cdk-lib/aws-s3-deployment';
+import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import { Construct } from 'constructs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -130,12 +130,32 @@ export class Cdn extends Construct {
 
     // --- 任意: ビルド済みフロントエンドのアップロード ----------------------
     if (existsSync(FRONTEND_DIST)) {
-      new BucketDeployment(this, 'DeploySite', {
-        sources: [Source.asset(FRONTEND_DIST)],
+      // Vite はファイル名にハッシュの付くものだけを `assets/` に出す。中身が変われば名前も変わるので、
+      // 長期間キャッシュしてよい。
+      const assets = new BucketDeployment(this, 'DeploySite', {
+        sources: [Source.asset(join(FRONTEND_DIST, 'assets'))],
         destinationBucket: siteBucket,
+        destinationKeyPrefix: 'assets',
+        cacheControl: [
+          CacheControl.setPublic(),
+          CacheControl.maxAge(Duration.days(365)),
+          CacheControl.immutable(),
+        ],
+        // デプロイ前から開いているタブは、古いハッシュのファイルを後から読み込む（遅延ロードのルート）。
+        prune: false,
+      });
+
+      const entry = new BucketDeployment(this, 'DeployEntry', {
+        sources: [Source.asset(FRONTEND_DIST, { exclude: ['assets'] })],
+        destinationBucket: siteBucket,
+        cacheControl: [CacheControl.noCache()],
+        // 同期先がバケット全体なので、true にすると上で置いた `assets/` が消える。
+        prune: false,
         distribution,
         distributionPaths: ['/*'],
       });
+      // 新しい index.html が、まだ置かれていないアセットを指す時間を作らない。
+      entry.node.addDependency(assets);
     }
   }
 }
