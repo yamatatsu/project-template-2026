@@ -11,6 +11,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import type { PGlite } from '@electric-sql/pglite';
 import type { AuthEnv, SessionContext } from '@icasu/backend-auth';
 import type { Table } from 'drizzle-orm';
 import { type Env, Hono, type Schema } from 'hono';
@@ -42,10 +43,12 @@ export function newRowColumns() {
   return { id: randomUUID(), version: 1, createdAt: now, updatedAt: now };
 }
 
-/** Aurora DSQL が競合で返すエラー（SQLSTATE はどちらも 40001 で、種類はメッセージにしか出ない）。 */
+/** Aurora DSQL が中断で返すエラー（SQLSTATE はどれも 40001 で、種類はメッセージにしか出ない）。 */
 const DSQL_OCC_MESSAGES = {
   OC000: 'change conflicts with another transaction (OC000)',
   OC001: 'schema has been updated by another transaction (OC001)',
+  OC002: 'system setting has been updated (OC002)',
+  OC999: 'a code that does not exist yet (OC999)',
 };
 
 /**
@@ -83,6 +86,50 @@ export async function withDsqlOccError<T>(
   } finally {
     await db.execute(sql`DROP FUNCTION raise_occ_error CASCADE`);
     await db.execute(sql`DROP SEQUENCE occ_error_count`);
+  }
+}
+
+/**
+ * `run` の間、トランザクションとその外の文のそれぞれを、初回だけ DSQL の中断と同じエラーで失敗させる。
+ * トリガーを使う `withDsqlOccError` では起こせない、読み取りの中断も含む。`every` を渡すと毎回失敗させる。
+ * 中断した回数も返す。
+ */
+export async function withDsqlAborts<T>(
+  db: TestDb,
+  { code, every = false }: { code: keyof typeof DSQL_OCC_MESSAGES; every?: boolean },
+  run: () => Promise<T>,
+): Promise<{ result: T; abortCount: number }> {
+  // 実体は PGlite。トランザクションの中の文は `query` を通らないので、外の文だけを失敗させられる。
+  const client = (db as unknown as { $client: PGlite }).$client;
+  const original = {
+    query: client.query.bind(client),
+    transaction: client.transaction.bind(client),
+  };
+  const aborted = new Set<string>();
+  let abortCount = 0;
+  const abortIfDue = (unit: string) => {
+    if (!every && aborted.has(unit)) return;
+    aborted.add(unit);
+    abortCount++;
+    throw Object.assign(new Error(DSQL_OCC_MESSAGES[code]), { code: '40001' });
+  };
+
+  client.query = async <R>(...args: Parameters<PGlite['query']>) => {
+    abortIfDue(JSON.stringify(args.slice(0, 2)));
+    return original.query<R>(...args);
+  };
+  client.transaction = (callback) =>
+    original.transaction(async (tx) => {
+      const result = await callback(tx);
+      // DSQL と同じく、中の文をすべて実行した後の commit で失敗させる。
+      abortIfDue('transaction');
+      return result;
+    });
+  try {
+    const result = await run();
+    return { result, abortCount };
+  } finally {
+    Object.assign(client, original);
   }
 }
 

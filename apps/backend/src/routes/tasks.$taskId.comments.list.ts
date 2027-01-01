@@ -5,6 +5,7 @@ import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { rowToTaskCommentResponse, type TaskCommentListResponse } from '../wire/task-comment.ts';
 import { taskIdParamSchema } from '../wire/task.ts';
 
@@ -17,7 +18,9 @@ export default new Hono().get(
     const { id } = c.req.valid('param');
 
     const [[task], rows] = await Promise.all([
-      db.select({ id: tasksTable.id }).from(tasksTable).where(eq(tasksTable.id, id)),
+      retryOnTransientAbort(() =>
+        db.select({ id: tasksTable.id }).from(tasksTable).where(eq(tasksTable.id, id)),
+      ),
       findManyComments(id),
     ]);
     if (!task) {
@@ -32,7 +35,7 @@ export default new Hono().get(
 );
 
 function findManyComments(taskId: string) {
-  return (
+  return retryOnTransientAbort(() =>
     db
       .select({ comment: taskCommentsTable, userSub: usersTable.userSub })
       .from(taskCommentsTable)
@@ -40,6 +43,6 @@ function findManyComments(taskId: string) {
       .innerJoin(usersTable, eq(usersTable.id, taskCommentsTable.createdBy))
       .where(eq(taskCommentsTable.taskId, taskId))
       // createdAt は同値になり得るので、id で全順序にして表示のたびに並びが変わらないようにする。
-      .orderBy(asc(taskCommentsTable.createdAt), asc(taskCommentsTable.id))
+      .orderBy(asc(taskCommentsTable.createdAt), asc(taskCommentsTable.id)),
   );
 }

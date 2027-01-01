@@ -5,6 +5,7 @@ import { count, desc } from 'drizzle-orm';
 import { Hono } from 'hono';
 
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { rowToUserResponse, userListQuerySchema } from '../wire/user.ts';
 import type { UserListResponse } from '../wire/user.ts';
 
@@ -32,14 +33,16 @@ async function findManyUsers(
   pageSize: number,
 ): Promise<{ rows: (typeof usersTable.$inferSelect)[]; total: number }> {
   const [rows, [totalRow]] = await Promise.all([
-    db
-      .select()
-      .from(usersTable)
-      // createdAt は同値になり得る（一括投入など）ので id で全順序にし、ページ間の重複・欠落を防ぐ。
-      .orderBy(desc(usersTable.createdAt), desc(usersTable.id))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
-    db.select({ total: count() }).from(usersTable),
+    retryOnTransientAbort(() =>
+      db
+        .select()
+        .from(usersTable)
+        // createdAt は同値になり得る（一括投入など）ので id で全順序にし、ページ間の重複・欠落を防ぐ。
+        .orderBy(desc(usersTable.createdAt), desc(usersTable.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+    ),
+    retryOnTransientAbort(() => db.select({ total: count() }).from(usersTable)),
   ]);
   return {
     rows,

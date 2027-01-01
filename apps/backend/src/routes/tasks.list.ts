@@ -5,6 +5,7 @@ import { count, desc } from 'drizzle-orm';
 import { Hono } from 'hono';
 
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { rowToTaskResponse, taskListQuerySchema } from '../wire/task.ts';
 import type { TaskListResponse } from '../wire/task.ts';
 
@@ -32,14 +33,16 @@ async function findManyTasks(
   pageSize: number,
 ): Promise<{ rows: (typeof tasksTable.$inferSelect)[]; total: number }> {
   const [rows, [totalRow]] = await Promise.all([
-    db
-      .select()
-      .from(tasksTable)
-      // createdAt は同値になり得る（一括投入など）ので id で全順序にし、ページ間の重複・欠落を防ぐ。
-      .orderBy(desc(tasksTable.createdAt), desc(tasksTable.id))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
-    db.select({ total: count() }).from(tasksTable),
+    retryOnTransientAbort(() =>
+      db
+        .select()
+        .from(tasksTable)
+        // createdAt は同値になり得る（一括投入など）ので id で全順序にし、ページ間の重複・欠落を防ぐ。
+        .orderBy(desc(tasksTable.createdAt), desc(tasksTable.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+    ),
+    retryOnTransientAbort(() => db.select({ total: count() }).from(tasksTable)),
   ]);
   return {
     rows,

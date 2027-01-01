@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { ROOT_FILE_NODE_ID } from '../entities/file-node.ts';
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { fileNodeSearchQuerySchema, toFileNodeSearchHit } from '../wire/file-node.ts';
 import type { FileNodeSearchHit } from '../wire/file-node.ts';
 
@@ -31,7 +32,8 @@ export default new Hono().get(
     // 型変換を通らないため、`f.*` を直接返すと size（bigint）が number ではなく文字列になり、
     // FileNodeResponse.size: number の契約が本番の pg ドライバで静かに破れる（PGlite では
     // 再現しない）。
-    const pathsResult = await db.execute(sql`
+    const pathsResult = await retryOnTransientAbort(() =>
+      db.execute(sql`
       WITH RECURSIVE chain AS (
         SELECT id AS hit_id, id AS current_id, parent_id, name, 0 AS depth
         FROM file_nodes
@@ -46,17 +48,20 @@ export default new Hono().get(
       FROM chain
       WHERE current_id != ${ROOT_FILE_NODE_ID}
       GROUP BY hit_id
-    `);
+    `),
+    );
     const pathRows = pathRowsSchema.parse(pathsResult.rows);
     if (pathRows.length === 0) {
       return c.json([] satisfies FileNodeSearchHit[]);
     }
 
     const pathByHitId = new Map(pathRows.map((row) => [row.hitId, row.path]));
-    const rows = await db
-      .select()
-      .from(fileNodesTable)
-      .where(inArray(fileNodesTable.id, [...pathByHitId.keys()]));
+    const rows = await retryOnTransientAbort(() =>
+      db
+        .select()
+        .from(fileNodesTable)
+        .where(inArray(fileNodesTable.id, [...pathByHitId.keys()])),
+    );
 
     const body: FileNodeSearchHit[] = rows
       .map((row) => toFileNodeSearchHit(row, pathByHitId.get(row.id) ?? ''))

@@ -13,6 +13,7 @@ import {
   isUniqueViolationError,
   nullOnDataConflict,
   type Persisted,
+  retryOnTransientAbort,
 } from './shared/index.ts';
 
 /** DSQL の OCC abort と unique 制約違反は、どちらも呼び出し側からは「割り込まれた」と同じ扱いにする。 */
@@ -115,7 +116,9 @@ function fileNodeToRow(node: FileNode) {
 export async function findFileNode(
   id: string,
 ): Promise<Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }>> {
-  const [row] = await db.select().from(fileNodesTable).where(eq(fileNodesTable.id, id));
+  const [row] = await retryOnTransientAbort(() =>
+    db.select().from(fileNodesTable).where(eq(fileNodesTable.id, id)),
+  );
   if (!row) return ok(null);
   return toPersistedFileNode(row);
 }
@@ -125,26 +128,30 @@ export async function findFileNodeByParentAndName(
   parentId: string,
   name: string,
 ): Promise<Result<Persisted<FileNode> | null, { type: 'inconsistent-row'; id: string }>> {
-  const [row] = await db
-    .select()
-    .from(fileNodesTable)
-    .where(and(eq(fileNodesTable.parentId, parentId), eq(fileNodesTable.name, name)));
+  const [row] = await retryOnTransientAbort(() =>
+    db
+      .select()
+      .from(fileNodesTable)
+      .where(and(eq(fileNodesTable.parentId, parentId), eq(fileNodesTable.name, name))),
+  );
   if (!row) return ok(null);
   return toPersistedFileNode(row);
 }
 
 /** parentId が実在する ready な folder かどうかを確認する（書き込み系の親検証専用）。 */
 export async function findParentFolder(parentId: string): Promise<{ id: string } | null> {
-  const [row] = await db
-    .select({ id: fileNodesTable.id })
-    .from(fileNodesTable)
-    .where(
-      and(
-        eq(fileNodesTable.id, parentId),
-        eq(fileNodesTable.kind, 'folder'),
-        eq(fileNodesTable.status, 'ready'),
+  const [row] = await retryOnTransientAbort(() =>
+    db
+      .select({ id: fileNodesTable.id })
+      .from(fileNodesTable)
+      .where(
+        and(
+          eq(fileNodesTable.id, parentId),
+          eq(fileNodesTable.kind, 'folder'),
+          eq(fileNodesTable.status, 'ready'),
+        ),
       ),
-    );
+  );
   return row ?? null;
 }
 
@@ -157,36 +164,38 @@ export async function findParentFolder(parentId: string): Promise<{ id: string }
 export async function addFileNode<T extends FileNode>(node: T): Promise<Persisted<T> | null> {
   const now = new Date();
   try {
-    return await db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(fileNodesTable)
-        .values({
-          ...fileNodeToRow(node),
-          version: INITIAL_VERSION,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-      // insert が行を返さないのは不変条件違反（到達しない）。回復させず throw。
-      if (!created) {
-        throw new Error(`failed to insert file node: ${node.id}`);
-      }
-      const [parentBumped] = await tx
-        .update(fileNodesTable)
-        .set({ version: incrementVersion(fileNodesTable) })
-        .where(eq(fileNodesTable.id, node.parentId))
-        .returning({ id: fileNodesTable.id });
-      // 親が 0 行（実在確認の後に削除された）なら、insert ごとロールバックする。
-      if (!parentBumped) {
-        throw new ParentGoneError();
-      }
-      return {
-        value: node,
-        version: created.version,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt,
-      };
-    });
+    return await retryOnTransientAbort(() =>
+      db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(fileNodesTable)
+          .values({
+            ...fileNodeToRow(node),
+            version: INITIAL_VERSION,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning();
+        // insert が行を返さないのは不変条件違反（到達しない）。回復させず throw。
+        if (!created) {
+          throw new Error(`failed to insert file node: ${node.id}`);
+        }
+        const [parentBumped] = await tx
+          .update(fileNodesTable)
+          .set({ version: incrementVersion(fileNodesTable) })
+          .where(eq(fileNodesTable.id, node.parentId))
+          .returning({ id: fileNodesTable.id });
+        // 親が 0 行（実在確認の後に削除された）なら、insert ごとロールバックする。
+        if (!parentBumped) {
+          throw new ParentGoneError();
+        }
+        return {
+          value: node,
+          version: created.version,
+          createdAt: created.createdAt,
+          updatedAt: created.updatedAt,
+        };
+      }),
+    );
   } catch (cause) {
     if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
     throw cause;
@@ -252,32 +261,34 @@ export async function saveFileNode<T extends FileNode>(
   const { id: _id, createdBy: _createdBy, ...fields } = fileNodeToRow(node);
   const now = new Date();
   try {
-    return await db.transaction(async (tx) => {
-      const [saved] = await tx
-        .update(fileNodesTable)
-        .set({ ...fields, updatedAt: now, version: incrementVersion(fileNodesTable) })
-        .where(and(eq(fileNodesTable.id, node.id), eq(fileNodesTable.version, expectedVersion)))
-        .returning();
-      if (!saved) return null;
-
-      if (node.parentId !== previousParentId) {
-        const [parentBumped] = await tx
+    return await retryOnTransientAbort(() =>
+      db.transaction(async (tx) => {
+        const [saved] = await tx
           .update(fileNodesTable)
-          .set({ version: incrementVersion(fileNodesTable) })
-          .where(eq(fileNodesTable.id, node.parentId))
-          .returning({ id: fileNodesTable.id });
-        // 移動先の親が 0 行（実在確認の後に削除された）なら、対象行の更新ごとロールバックする。
-        if (!parentBumped) {
-          throw new ParentGoneError();
+          .set({ ...fields, updatedAt: now, version: incrementVersion(fileNodesTable) })
+          .where(and(eq(fileNodesTable.id, node.id), eq(fileNodesTable.version, expectedVersion)))
+          .returning();
+        if (!saved) return null;
+
+        if (node.parentId !== previousParentId) {
+          const [parentBumped] = await tx
+            .update(fileNodesTable)
+            .set({ version: incrementVersion(fileNodesTable) })
+            .where(eq(fileNodesTable.id, node.parentId))
+            .returning({ id: fileNodesTable.id });
+          // 移動先の親が 0 行（実在確認の後に削除された）なら、対象行の更新ごとロールバックする。
+          if (!parentBumped) {
+            throw new ParentGoneError();
+          }
         }
-      }
-      return {
-        value: node,
-        version: saved.version,
-        createdAt: saved.createdAt,
-        updatedAt: saved.updatedAt,
-      };
-    });
+        return {
+          value: node,
+          version: saved.version,
+          createdAt: saved.createdAt,
+          updatedAt: saved.updatedAt,
+        };
+      }),
+    );
   } catch (cause) {
     if (isConflictError(cause) || cause instanceof ParentGoneError) return null;
     throw cause;
@@ -329,19 +340,20 @@ export async function removeFileNodeSubtree(
   id: string,
 ): Promise<Result<FileNodeSubtree | null, RemoveSubtreeError>> {
   try {
-    return await db.transaction(async (tx) => {
-      const [root] = await tx
-        .select({ name: fileNodesTable.name, parentId: fileNodesTable.parentId })
-        .from(fileNodesTable)
-        .where(eq(fileNodesTable.id, id));
-      if (!root) {
-        return ok(null);
-      }
+    return await retryOnTransientAbort(() =>
+      db.transaction(async (tx) => {
+        const [root] = await tx
+          .select({ name: fileNodesTable.name, parentId: fileNodesTable.parentId })
+          .from(fileNodesTable)
+          .where(eq(fileNodesTable.id, id));
+        if (!root) {
+          return ok(null);
+        }
 
-      // 上限より 1 段深くまで展開し、その段に行があれば「展開しきる前に打ち切られた」と判定する。
-      // 上限ちょうどで止めると、木を辿り終えたのか途中で切れたのかを区別できず、サブツリーの
-      // 一部だけを消して成功を返してしまう（親を失った到達不能な行が残り、誰も気づけない）。
-      const subtree = await tx.execute(sql`
+        // 上限より 1 段深くまで展開し、その段に行があれば「展開しきる前に打ち切られた」と判定する。
+        // 上限ちょうどで止めると、木を辿り終えたのか途中で切れたのかを区別できず、サブツリーの
+        // 一部だけを消して成功を返してしまう（親を失った到達不能な行が残り、誰も気づけない）。
+        const subtree = await tx.execute(sql`
         WITH RECURSIVE subtree AS (
           SELECT id, storage_key, 0 AS depth FROM file_nodes WHERE id = ${id}
           UNION ALL
@@ -352,22 +364,23 @@ export async function removeFileNodeSubtree(
         )
         SELECT id, storage_key, depth FROM subtree
       `);
-      const rows = subtreeRowsSchema.parse(subtree.rows);
-      if (rows.some((row) => row.depth > fileNodeLimits.subtreeDepth)) {
-        return err({ type: 'too-deep' as const });
-      }
-      if (rows.length > fileNodeLimits.subtreeSize) {
-        return err({ type: 'too-large' as const, count: rows.length });
-      }
+        const rows = subtreeRowsSchema.parse(subtree.rows);
+        if (rows.some((row) => row.depth > fileNodeLimits.subtreeDepth)) {
+          return err({ type: 'too-deep' as const });
+        }
+        if (rows.length > fileNodeLimits.subtreeSize) {
+          return err({ type: 'too-large' as const, count: rows.length });
+        }
 
-      const ids = rows.map((row) => row.id);
-      const storageKeys = rows
-        .map((row) => row.storage_key)
-        .filter((key): key is string => key !== null);
+        const ids = rows.map((row) => row.id);
+        const storageKeys = rows
+          .map((row) => row.storage_key)
+          .filter((key): key is string => key !== null);
 
-      await tx.delete(fileNodesTable).where(inArray(fileNodesTable.id, ids));
-      return ok({ ids, storageKeys, name: root.name, parentId: root.parentId });
-    });
+        await tx.delete(fileNodesTable).where(inArray(fileNodesTable.id, ids));
+        return ok({ ids, storageKeys, name: root.name, parentId: root.parentId });
+      }),
+    );
   } catch (cause) {
     if (isConflictError(cause)) return err({ type: 'conflict' });
     throw cause;
@@ -390,10 +403,12 @@ export async function findAncestorIds(
   // 並列化できない（migration runner の逐次適用と同型の理由）。
   for (let depth = 0; depth < fileNodeLimits.ancestorDepth; depth++) {
     // oxlint-disable-next-line no-await-in-loop
-    const [row] = await db
-      .select({ parentId: fileNodesTable.parentId })
-      .from(fileNodesTable)
-      .where(eq(fileNodesTable.id, currentId));
+    const [row] = await retryOnTransientAbort(() =>
+      db
+        .select({ parentId: fileNodesTable.parentId })
+        .from(fileNodesTable)
+        .where(eq(fileNodesTable.id, currentId)),
+    );
     if (!row) {
       return ok(ids);
     }

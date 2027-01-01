@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 
 import { ROOT_FILE_NODE_ID } from '../entities/file-node.ts';
 import { auth } from '../middleware/auth.ts';
+import { retryOnTransientAbort } from '../repositories/retry.ts';
 import { fileNodeListQuerySchema, rowToFileNodeResponse } from '../wire/file-node.ts';
 import type { FileNodeResponse } from '../wire/file-node.ts';
 
@@ -19,17 +20,19 @@ export default new Hono().get(
   async (c) => {
     const { parentId } = c.req.valid('query');
 
-    const rows = await db
-      .select()
-      .from(fileNodesTable)
-      .where(
-        and(
-          eq(fileNodesTable.parentId, parentId),
-          eq(fileNodesTable.status, 'ready'),
-          ne(fileNodesTable.id, ROOT_FILE_NODE_ID),
-        ),
-      )
-      .orderBy(asc(fileNodesTable.name));
+    const rows = await retryOnTransientAbort(() =>
+      db
+        .select()
+        .from(fileNodesTable)
+        .where(
+          and(
+            eq(fileNodesTable.parentId, parentId),
+            eq(fileNodesTable.status, 'ready'),
+            ne(fileNodesTable.id, ROOT_FILE_NODE_ID),
+          ),
+        )
+        .orderBy(asc(fileNodesTable.name)),
+    );
 
     const body: FileNodeResponse[] = rows.map(rowToFileNodeResponse);
     return c.json(body);

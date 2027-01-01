@@ -8,18 +8,23 @@ import {
   incrementVersion,
   nullOnDataConflict,
   type Persisted,
+  retryOnTransientAbort,
   toPersisted,
 } from './shared/index.ts';
 
 export async function findUser(id: string): Promise<Persisted<User> | null> {
-  const [row] = await db.select().from(usersTable).where(eq(usersTable.id, id));
+  const [row] = await retryOnTransientAbort(() =>
+    db.select().from(usersTable).where(eq(usersTable.id, id)),
+  );
   return row ? toPersisted(row) : null;
 }
 
 // session から User を解決する経路は記録メタデータを読まない（/me も監査も id/role まで）ので、
 // 封筒を剥がしてドメイン値だけ返す。
 export async function findUserBySub(userSub: string): Promise<User | null> {
-  const [row] = await db.select().from(usersTable).where(eq(usersTable.userSub, userSub));
+  const [row] = await retryOnTransientAbort(() =>
+    db.select().from(usersTable).where(eq(usersTable.userSub, userSub)),
+  );
   return row ? toPersisted(row).value : null;
 }
 
@@ -30,15 +35,17 @@ export async function findUserBySub(userSub: string): Promise<User | null> {
  */
 export async function addUser(user: User): Promise<void> {
   const now = new Date();
-  await db
-    .insert(usersTable)
-    .values({
-      ...user,
-      version: INITIAL_VERSION,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing();
+  await retryOnTransientAbort(() =>
+    db
+      .insert(usersTable)
+      .values({
+        ...user,
+        version: INITIAL_VERSION,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing(),
+  );
 }
 
 /**
