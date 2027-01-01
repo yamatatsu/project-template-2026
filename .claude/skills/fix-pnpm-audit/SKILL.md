@@ -1,16 +1,20 @@
 ---
 name: fix-pnpm-audit
-description: このモノレポ（project-template-2026）の `pnpm audit` で出た依存の脆弱性を、エージェントが方針を決めて解消し、PR まで作る。最初に不要になった `minimumReleaseAgeExclude` と、目印付きの `overrides` を掃除し、そのあと脆弱性を 1 件ずつ「直接依存の更新 → 宣言範囲内での推移依存の更新 → overrides / exclude → 待つ・見送る」の順で判断して直す。検証（cold cache・vp check・テスト）を通し、手動テストの項目を添えた PR を作る。ユーザーが `/fix-pnpm-audit` と打ったときだけ使う。
+description: このモノレポ（project-template-2026）の `vp pm audit` で出た依存の脆弱性を、エージェントが方針を決めて解消し、PR まで作る。最初に不要になった `minimumReleaseAgeExclude` と、目印付きの `overrides` を掃除し、そのあと脆弱性を 1 件ずつ「直接依存の更新 → 宣言範囲内での推移依存の更新 → overrides / exclude → 待つ・見送る」の順で判断して直す。検証（cold cache・vp check・テスト・build・E2E）を通し、手動テストの項目を添えた PR を作り、CI を見届ける。ユーザーが `/fix-pnpm-audit` と打ったときだけ使う。
 disable-model-invocation: true
 ---
 
-# pnpm audit の脆弱性を解消して PR を作る
+# 依存の脆弱性を解消して PR を作る
 
 方針はすべてエージェントが決める。人は PR で判断を確かめるので、**取った方針と理由、取らなかった方針と
 その理由を、PR から辿れるように残す**ことが一番大事な成果物になる。
 
 依存の扱いの前提（Takumi Guard プロキシ・`minimumReleaseAge`・cold cache での検証・`tarball:` の扱い・
-exclude を足す基準）は README の「依存の追加・更新」節にある。**最初に必ず読む**。ここには書き写さない。
+exclude を足す基準）は README の「依存の追加・更新」節に、検証から PR・CI の見届けまでの手順は
+[`open-pr` skill](../open-pr/SKILL.md) にある。**最初に両方を必ず読む**。ここには書き写さない。
+
+pnpm は直接呼ばず、`vp` を通す（`vp pm audit`・`vp why`・`vp info` など）。pnpm は個別のインストールを前提に
+しておらず、あっても `packageManager` で指定した版とずれることがある。
 
 ## 全体の流れ
 
@@ -19,7 +23,7 @@ exclude を足す基準）は README の「依存の追加・更新」節にあ�
 3. 脆弱性ループ: 1 件ずつ判断して直し、audit をやり直す
 4. 検証
 5. 手動テストの項目を導く
-6. PR を作る
+6. PR を作り、CI を見届ける
 
 コミットは**掃除 1 件・脆弱性 1 件ごとに 1 つ**に分ける。PR は 1 本にまとめる。差し戻したい判断があれば、
 人がそのコミットだけを revert できるようにするためである。
@@ -29,16 +33,16 @@ exclude を足す基準）は README の「依存の追加・更新」節にあ�
 - 作業ツリーがクリーンで、`main` が `origin/main` と一致していることを確かめる。`gh auth status` も確かめる。
   どれかが満たせなければ、そこで止めてユーザーに伝える。
 - `chore/audit-YYYYMMDD` ブランチを切る。
-- `vp install` を通す（新しい clone や worktree には node_modules がなく、`pnpm audit` / `pnpm why` が正しく
+- `vp install` を通す（新しい clone や worktree には node_modules がなく、`vp pm audit` / `vp why` が正しく
   動かない）。
 - 今の時刻（`date -u`）を出す。
-- `pnpm audit --json` を取り、advisory ごとに「パッケージ・深刻度・脆弱な範囲・修正版・経路」を一覧にする。
+- `vp pm audit --json` を取り（脆弱性があると終了コードは 1 になる）、advisory ごとに「パッケージ・深刻度・脆弱な範囲・修正版・経路」を一覧にする。
   実行前の件数は `metadata.vulnerabilities` から取り、PR の概要に使う。
 - `pnpm-workspace.yaml` の `minimumReleaseAgeExclude` と `overrides` を一覧にする。
 
 ### 21 日の判定
 
-公開日時は `pnpm view <pkg> time --json` で取る。`minimumReleaseAge` は分単位で効くので、日付だけで比べず
+公開日時は `vp info <pkg> time --json` で取る。`minimumReleaseAge` は分単位で効くので、日付だけで比べず
 **公開日時 + 21 日 < 今の時刻** で判定する（日付だけだと境目の当日を誤る）。コメントや PR に期日を書くときは、
 UTC の公開日時 + 21 日を**翌日に切り上げた日付**にする（例: 2026-12-12 13:21Z 公開 → 「2027-01-03 以降」）。
 
@@ -66,7 +70,7 @@ UTC の公開日時 + 21 日を**翌日に切り上げた日付**にする（例
 **`# [audit]` の目印があるエントリだけ**が対象。目印のないエントリ（例: `vite@*: 'catalog:'`）は脆弱性とは
 関係のない意図した設定なので、触らない。
 
-1 エントリずつ外して `vp install` し、`pnpm audit` をやり直す。
+1 エントリずつ外して `vp install` し、`vp pm audit` をやり直す。
 
 - 外しても対応していた advisory が出てこない → 削除を確定する（親が修正版を要求するようになった、親が依存を
   外した、など）
@@ -77,14 +81,14 @@ install が `minimumReleaseAge` 違反で失敗した場合、それは exclude 
 
 ## 3. 脆弱性ループ
 
-advisory を 1 件ずつ処理する。まず `pnpm why -r <pkg>` で経路を調べ、その依存が**本番のランタイム**・
+advisory を 1 件ずつ処理する。まず `vp why -r <pkg>` で経路を調べ、その依存が**本番のランタイム**・
 **dev 用の CLI やツール**・**ビルド時**のどれで使われるかを判定する（あとで影響の判断と手動テストに使う）。
 
 ### 到達するかの調べ方
 
 exclude を足すか、待つ・見送るかは、脆弱なコードに到達するかで決まる。推測で決めず、次で確かめる。
 
-1. advisory の本文（`pnpm audit --json` の `url` 先）から、脆弱な API・モジュール・条件を特定する
+1. advisory の本文（`vp pm audit --json` の `url` 先）から、脆弱な API・モジュール・条件を特定する
    （例: esbuild の `serve`、hono の `hono/aws-lambda` アダプタ + ALB）
 2. 利用側のコード（`apps/` `packages/`）を grep し、その API・モジュールを使っているかを見る
 3. 推移依存なら、親の依存の実装（`node_modules/.pnpm/<親>@<版>/node_modules/<親>/dist`）を grep する
@@ -95,7 +99,7 @@ exclude を足すか、待つ・見送るかは、脆弱なコードに到達す
 次の順に、上から当てはまる方法で直す。上の方法ほど、依存を緩めずに済み、変更が小さい。
 
 1. **直接依存を patch / minor で上げて直る**: その直接依存の新しい版が、修正版を要求する（または修正版で
-   解決される）かを `pnpm view <直接依存>@<版> dependencies` で確かめる。
+   解決される）かを `vp info <直接依存>@<版> dependencies` で確かめる。
 2. **直接依存を major で上げて直り、コード修正が要らない**: 上げる。`vp check` とテストが通れば、コード修正は
    要らないとみなす。
 3. **宣言範囲内で推移依存を上げて直る**: `vp update -r <pkg> -- --depth Infinity`。
@@ -113,6 +117,19 @@ exclude を足すか、待つ・見送るかは、脆弱なコードに到達す
 frontend・iac が宣言している）。`vp add <pkg>@^<版> --filter <ワークスペース名>` を使う。devDependencies の
 ものは `-D` を付ける（付けないと dependencies に移ってしまう）。上げる版も 21 日の境目より前に公開された
 ものにする。
+
+次の依存は、`package.json` と lockfile だけを上げると壊れる。推移依存の更新（3）で一緒に動いた場合も同じなので、
+lockfile の差分で確かめ、揃えるものを同じコミットで変える。
+
+- **Playwright**（`@playwright/test`・`playwright`・`playwright-core`）: `docker-compose.yml` の `playwright`
+  サービスの、イメージのタグとマウント元のパス（`playwright-core@<版>`）を、lockfile の版に揃える。揃えないと
+  マウント元が無くなり、E2E のブラウザが起動しない。取り込んだ skill（`playwright-cli`・`playwright-trace`）も
+  [`apps/e2e/CLAUDE.md`](../../../apps/e2e/CLAUDE.md) の写し元から写し直す（`LICENSE` と `NOTICE` は写し元に
+  無いので、消さずに残す）。
+- **`catalog:` で参照している依存**（`vite-plus`・`vite`）: `vp add` を使わず、`pnpm-workspace.yaml` の `catalog` の
+  版を書き換えて `vp install` する。`vp add` だと、`package.json` の `catalog:` が版の直書きに変わりうる。`vite` は
+  `vite-plus` と組になる版にする（`vp info vite-plus@<版> dependencies` の `vite` に出る）。21 日の判定は両方に
+  かける。上げたあと、各 `package.json` の参照が `catalog:` のままであることを確かめる。
 
 直接依存の最新版でも、修正版を必須にしていない（推移依存の範囲が脆弱な版を含んだまま）ことは多い。その場合
 は直接依存を上げても確実には直らないので、3 に進む。
@@ -169,7 +186,7 @@ audit の件数を 0 にすること自体は目的ではない。到達しな�
 
 ### 1 件ごとの締め
 
-- `vp install` を通し、`pnpm audit` で対象の advisory が消えたことを確かめてからコミットする。
+- `vp install` を通し、`vp pm audit` で対象の advisory が消えたことを確かめてからコミットする。
 - **audit をやり直し、新しく出たものを対象に加える**。1 件直すと、同じパッケージの別の範囲を対象にした
   advisory が見えるようになることがある。
 - コミットメッセージは「chore: `<pkg>` を〜して脆弱性を解消する」の形にし、本文に advisory の ID・経路・
@@ -188,9 +205,12 @@ audit の件数を 0 にすること自体は目的ではない。到達しな�
 - README の手順での cold cache インストール。マニフェストは scratchpad の新しいディレクトリに次でコピーする:
   `git ls-files 'package.json' '*/package.json' pnpm-lock.yaml pnpm-workspace.yaml .npmrc | xargs -I{} rsync -R {} <dir>/`
 - lockfile に `tarball: https://registry.npmjs.org/` が直書きされていないこと
-- `vp check`・`vp run test`・`vp run steiger`
+- `vp check`・`vp run test`・`vp run steiger`・`vp run build`
+- `vp run e2e`。依存の変更では CI も E2E を走らせるので、手元で先に確かめる。前提は `vp run local:env`（`.env` が
+  無ければ作る）→ `vp run local:up`
 
-落ちたら原因を直す。pre-commit フックもバイパスしない。直せない場合は、その変更のコミットを外し、PR に
+落ちたら原因を直す。E2E とスクリーンショットの差分の扱いは `open-pr` skill の「検証」に従い、通すために基準画像を
+撮り直さない。pre-commit フックもバイパスしない。直せない場合は、その変更のコミットを外し、PR に
 理由を書いて「要判断」に回す。
 
 ## 5. 手動テストの項目を導く
@@ -202,7 +222,7 @@ audit の件数を 0 にすること自体は目的ではない。到達しな�
 
 - **本番のランタイム**: その依存を通る画面・API を挙げる（例: hono → ローカルでログインし、主要な API を
   叩く）
-- **dev 用の CLI やツール**: そのコマンドを挙げる（例: shadcn 経由 → `pnpm dlx shadcn add <component>`。
+- **dev 用の CLI やツール**: そのコマンドを挙げる（例: shadcn 経由 → `vp dlx shadcn add <component>`。
   drizzle-kit 経由 → `vp run db:generate`）
 - **ビルド時**: ビルドやデプロイ合成を挙げる（例: `vp run cdk:synth`）
 - **範囲を破った overrides**: 親のパッケージが動くかを、重点的に確かめる項目にする
@@ -210,10 +230,11 @@ audit の件数を 0 にすること自体は目的ではない。到達しな�
 挙げるものがなければ「なし」と理由を書く。ローカルで確かめられない条件（Windows でしか起きない、など）は、
 「この PR では確認できない」と明記する。
 
-## 6. PR を作る
+## 6. PR を作り、CI を見届ける
 
-ブランチを push し、`gh pr create` で PR を作る。本文は [`pr-template.md`](pr-template.md) に従う。
-タイトルは「chore: 依存の脆弱性を解消する（YYYY-MM-DD）」とする。
+`open-pr` skill の「PR を作る」から「結末を見届ける」までに従う。この skill で決めるのは次だけ。
 
-PR を作ったら、ユーザーに PR の URL と、要判断の項目があればその要約、次に実行する目安の日付を伝える。
-マージはしない。
+- 本文は [`pr-template.md`](pr-template.md) を使う。リポジトリの PR テンプレートの見出しに、掃除や脆弱性の節を
+  足したもの。リポジトリのテンプレートに、ひな形に無い見出しが増えていたら、それも足す。
+- タイトルは「chore: 依存の脆弱性を解消する（YYYY-MM-DD）」とする。
+- ユーザーへの報告に、要判断の項目があればその要約と、次に実行する目安の日付を加える。
