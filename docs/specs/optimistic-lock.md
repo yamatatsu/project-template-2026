@@ -205,8 +205,9 @@ serialization failure）で、**理由を表す OC コードはエラーコー�
 `OC000` は repo が CAS ミスと同じ値に写す（判定は `isDataConflictError`）。呼び出し側から見れば、どちらも「読んだ後に
 他の人が書いた」であり、読み直してやり直す以外の対処が無い。`unique` 制約違反（`23505`）も、存在確認の後に割り込まれた
 ものとして同じ扱いにする（`isUniqueViolationError`）。`file_nodes` の外部キー違反（`23503`）も同じ
-（`isForeignKeyViolationError`）。DSQL では、同時の変更は `OC000` になり、`23503` になるのは、トランザクションの始まる前に
-参照先が消えていたときである。
+（`isForeignKeyViolationError`）。[公式ドキュメント](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-foreign-key-constraints.html)に
+よると、DSQL では同時の変更は `OC000` になるので、`23503` になるのは、トランザクションの始まる前に参照先が消えていたとき
+である（実際の DSQL では未確認）。
 
 409 に写していない書き込みが 2 つある。タスクの作成（新しい id の行を足すだけで、競合する相手がいない）と、初回アクセス
 時の利用者の追加（`addUser`）で、`OC000` なら 500 になる。後者は、同じ利用者の初回アクセスが重なると起きうる。

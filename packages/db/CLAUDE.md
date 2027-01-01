@@ -48,8 +48,8 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
   （package は app を import できないため。値を足すときは両方を揃える）。
 - **テーブル間の参照には外部キーを張る**（足し方は後述。根拠は
   [ADR 0021](../../docs/adr/0021-foreign-keys.md)）。`ON DELETE` は既定の `NO ACTION` にし、`CASCADE` は親と一緒に消す
-  子だけに使う。`CASCADE` で消える行も 1 トランザクション 3,000 行の上限に数えられる。外部キー違反（`23503`）は、
-  repo が競合と同じ扱いに写す。
+  子だけに使う。`CASCADE` で消える行も 1 トランザクション 3,000 行の上限に数えられる。違反したときの
+  扱いは [`docs/specs/optimistic-lock.md`](../../docs/specs/optimistic-lock.md)。
 - **索引は `index()` ではなく `unique()` で、`CREATE TABLE` の中に作る。** DSQL は `CREATE INDEX ASYNC` しか受け付けず、
   ローカルの Postgres はその構文を受け付けない。重複しうる列の索引には末尾に `id` を足す（例: `task_comments`）。
 - **連番 PK（`serial` 等）は使わない。** PK は `uuid().defaultRandom()`。DSQL 自体は
@@ -87,6 +87,8 @@ Aurora DSQL は Postgres 互換だがドロップイン置き換えではない�
 乖離するため、使ったらローカル DB を作り直す（`docker compose down -v`）。
 
 ### 外部キーを足す
+
+この節と次の節の手順は公式ドキュメントに基づくもので、**実際の DSQL では未確認**。初めて使うときは、先に空のクラスタで試す。
 
 `db:generate` は外部キーを `ALTER TABLE ... ADD CONSTRAINT` として出す。**DSQL は `NOT VALID` の無い追加を拒むが、
 ローカルの Postgres は通す**ので、生成された SQL を必ず手で直す（直し忘れは `ddl.test.ts` が落とす）。
