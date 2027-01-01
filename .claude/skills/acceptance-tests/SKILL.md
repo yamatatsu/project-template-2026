@@ -39,7 +39,8 @@ description: このリポジトリ（project-template-2026）で、Issue の受�
 
 ## 4. draft の PR を出して、実装を続ける
 
-テストだけを commit したら（この時点の検証は `vp check` と、足したテストの実行でよい）、`open-pr` skill の書き方で draft の PR を出す（`Closes #<番号>`、Issue の一部だけなら
+テストだけを commit したら（この時点の検証は `vp check`・`vp run test` と、足したテストの実行。アプリは変えていないので、E2E 全体は
+流さなくてよい）、`open-pr` skill の書き方で draft の PR を出す（`Closes #<番号>`、Issue の一部だけなら
 `Refs #<番号>`）。CI がテストの差分と承認の方法をコメントし、commit status `acceptance-tests` を承認待ちにして、
 ラベル `needs-approval` を付ける。
 人が早く見られるように、実装の完成を待たずに出す。出したらユーザーに承認を頼み（手順 6）、返事を待たずに実装を続ける。
