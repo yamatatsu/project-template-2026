@@ -88,6 +88,9 @@ div.wx-willow-theme {
 .wx-willow-theme .wxi-loading {
   --wxi-image: url('./icons/loader-circle.svg');
 }
+.wx-willow-theme .wxi-message-question-outline {
+  --wxi-image: url('./icons/message-circle-question-mark.svg');
+}
 .wx-willow-theme .wxi-refresh {
   --wxi-image: url('./icons/refresh-cw.svg');
 }
