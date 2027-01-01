@@ -76,8 +76,32 @@ Vite はポートが使用中なら別ポートに逃げずに起動を失敗さ
 
 **git worktree で並列に作業するときは、`cp` の代わりに `vp run local:env` で `.env` を作る。** 他の worktree の
 `.env` と使用中のポートを避けたポートの組を選び、接続先 URL と Cookie 名も合わせて書く（既存の `.env` は
-上書きしない）。docker-compose のプロジェクトは worktree のディレクトリ名で分かれるので、コンテナと DB も
-worktree ごとに別になる（[ADR 0015](docs/adr/0015-worktree-local-env-and-e2e-db-reset.md)）。
+上書きしない）。docker-compose のプロジェクト名（`COMPOSE_PROJECT_NAME`）も worktree の絶対パスから決めて書くので、
+ディレクトリ名が同じでも、コンテナと DB は worktree ごとに別になる
+（[ADR 0015](docs/adr/0015-worktree-local-env-and-e2e-db-reset.md)）。
+
+#### 既存の `.env` の移行
+
+`COMPOSE_PROJECT_NAME` の無い `.env` はそのまま使えるが、プロジェクト名はディレクトリ名のままになる。同じ名前の
+ディレクトリに別の worktree や clone があると DB を共有し、片方の `vp run e2e` がもう片方の DB を消す。
+当てはまるなら、次の手順で `.env` を作り直す。**DB とファイルの中身は引き継がれず、空から始まる。**
+
+```bash
+docker compose --profile e2e down                  # 先に、今の .env のまま古いコンテナを止める
+rm .env                                            # 手で変えた値があれば控えておく（ポートも選び直される）
+vp run local:env
+vp run local:up
+vp run db:migrate
+```
+
+- 最初の `down` は、同じ名前を使っている別の worktree のコンテナも止める。止められた側は `vp run local:up` で戻る。
+- 止める前に `.env` を作り直すと、古いコンテナが残ってポートをふさぎ続ける。
+  `docker compose -p <古いプロジェクト名> --profile e2e down` で止める。名前はディレクトリ名を小文字にしたもので、
+  `docker volume ls` に出る `<プロジェクト名>_db_data` でも分かる。
+- 古いボリュームは残る。同じ名前を使う worktree がほかに無く、中身も要らないなら、
+  `docker compose -p <古いプロジェクト名> --profile e2e down -v` で消す。
+- `.env` を作り直さず、`COMPOSE_PROJECT_NAME=<マシンの中で重ならない名前>` の行を足してもよい（ポートは変わらない）。
+  古いコンテナを先に止めることと、DB が空から始まることは同じ。
 
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても
