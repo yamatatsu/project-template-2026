@@ -26,6 +26,7 @@ src/
     session-lifetime.ts # セッションの絶対寿命と、ログイン往復の猶予（Cookie maxAge と DynamoDB TTL の単一定義源）
     session.ts    # createSessionStore: DynamoDB 上のセッション & 一時 state ストア
     auth.test.ts  # libs 単体の仕様（後述）
+    jwks.test.ts  # id_token 検証の仕様（後述）
 ```
 
 ## 公開 API（index.ts）
@@ -84,3 +85,6 @@ src/
   副作用まで直接検証する。
 - `libs/auth.test.ts` — PKCE 生成・authorize/logout URL 組み立て・`loadAuthConfigFromEnv`
   （完全な env の parse と、不足時の全件報告）の単体テスト。
+- `libs/jwks.test.ts` — `createIdTokenVerifier` を、手元の HTTP サーバーが配る JWKS と実際に署名した
+  トークンで動かし、署名・issuer・audience・nonce の照合と、時計のずれの許容幅を検証する
+  （`route.test.ts` は `verifyIdToken` を差し替えるので、照合の欠落に気付けない）。
