@@ -93,7 +93,7 @@ export function UsersTable() {
     );
   }
 
-  // 閲覧者自身の行が必ずあるので、tasks-table と違って空表示は持たない。
+  // 閲覧者自身の行が必ずあるので、空表示は持たない。
   return (
     <div className="flex flex-col gap-4">
       {isError && (
