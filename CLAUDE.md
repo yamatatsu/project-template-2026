@@ -62,6 +62,9 @@ pnpm workspaces のモノレポ。Hono RPC + TanStack Query でエンドツー�
 | ユーザーの操作の流れ・権限による到達性   | E2E（[`apps/e2e/CLAUDE.md`](apps/e2e/CLAUDE.md)）                |
 | 画面を足した・見た目を意図して変えた     | `apps/e2e/tests/visual.spec.ts` に画面を足す／基準画像を撮り直す |
 
+`playwright-cli` / `playwright-trace` skill を使う前に、[`apps/e2e/CLAUDE.md`](apps/e2e/CLAUDE.md)「公式 skill」の節を
+読む（公式の手順のままだと、グローバルインストールなど、このリポジトリの決まりと違うことをする）。
+
 ## 設計監査
 
 設計監査は `design-auditor` が担当する（設計が固まった時点か、PR を ready にする前）。
