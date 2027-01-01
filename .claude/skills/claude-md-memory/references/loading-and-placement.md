@@ -25,7 +25,7 @@ CLAUDE.md がどこから・どの順でロードされるか、`@path` import�
 `foo/bar/CLAUDE.md` より先。同じ階層内では `CLAUDE.local.md` が `CLAUDE.md` の後（自分のメモが最後）。
 
 **作業ディレクトリより下**のサブディレクトリの CLAUDE.md は launch 時にはロードされず、
-Claude がそのサブディレクトリのファイルを読むときに初めて含まれる。だから各パッケージ直下に
+Claude がそのサブディレクトリのファイルを読み書きするときに初めて含まれる。だから各パッケージ直下に
 CLAUDE.md を置くのが効く（このリポの構成）。
 
 ## HTML コメントは剥がされる
@@ -57,8 +57,14 @@ CLAUDE.md 内のブロックレベル HTML コメント（`<!-- メンテナ向�
 
 ## AGENTS.md 連携
 
-Claude Code は `AGENTS.md` ではなく `CLAUDE.md` を読む。既に AGENTS.md を使うリポなら、CLAUDE.md で
-import して二重管理を避ける:
+v2.1.277 以降の Claude Code は、**作業ディレクトリとその上に `CLAUDE.md`（`.claude/CLAUDE.md`・
+`CLAUDE.local.md` を含む）が 1 つも無いときだけ** `AGENTS.md` を直接読む。1 つでもあれば
+`AGENTS.md` は読まれない（`~/.claude/CLAUDE.md`・managed の CLAUDE.md・`.claude/rules/` は、この判定に
+数えない）。AGENTS.md だけのリポに個人用の `CLAUDE.local.md` を足すと、AGENTS.md が読まれなくなる
+ので注意する。既定は `/config` の **Project instructions** で変えられる（両方読む、など）。
+
+CLAUDE.md と AGENTS.md の両方を使うリポや、直接読めない版では、CLAUDE.md で import して二重管理を
+避ける:
 
 ```markdown
 @AGENTS.md
@@ -68,8 +74,8 @@ Use plan mode for changes under `src/billing/`.
 ```
 
 Claude 固有の追記が不要なら symlink でもよい（`ln -s AGENTS.md CLAUDE.md`。Windows は
-symlink に管理者権限が要るので `@AGENTS.md` import を使う）。`/init` は既存の AGENTS.md や
-`.cursorrules` 等も読んで取り込む。
+symlink に管理者権限か開発者モードが要るので `@AGENTS.md` import を使う）。他ツールの指示を `/init` で
+取り込む条件は writing-and-troubleshooting.md「`/memory` と `/init` の細部」。
 
 ## `--add-dir` からのロード
 
@@ -82,6 +88,7 @@ CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir ../shared-config
 
 これで追加ディレクトリの `CLAUDE.md`・`.claude/CLAUDE.md`・`.claude/rules/*.md`・`CLAUDE.local.md`
 がロードされる（`--setting-sources` から `local` を外している場合、`CLAUDE.local.md` はスキップ）。
+ただし **`paths` 付きの rule はロードされない**。
 
 ## モノレポで無関係な CLAUDE.md を除外する
 
