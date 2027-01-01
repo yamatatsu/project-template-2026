@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>自動マージの運用ガイド</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fbfbf9, #16181a);
+        --surface: light-dark(#ffffff, #1e2124);
+        --text: light-dark(#1f2428, #e4e6e8);
+        --muted: light-dark(#5b646c, #a0a8af);
+        --line: light-dark(#dcdfe1, #353a3f);
+        --code: light-dark(#eff1f2, #2a2e32);
+        --link: light-dark(#0b5cad, #7fb8f5);
+        --human: light-dark(#9a4b00, #f2b066);
+        --human-bg: light-dark(#fdf1e3, #33271a);
+        --agent: light-dark(#4b4a9c, #b3b2f5);
+        --agent-bg: light-dark(#efeffa, #26263d);
+        --auto: light-dark(#17693f, #7fd1a5);
+        --auto-bg: light-dark(#e6f4ec, #1a3126);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-padding-top: 1.5rem;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.8 'Hiragino Sans',
+          'Noto Sans JP',
+          'Yu Gothic UI',
+          system-ui,
+          sans-serif;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 14rem minmax(0, 50rem);
+        gap: 3.5rem;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 6rem;
+      }
+      nav {
+        position: sticky;
+        top: 2rem;
+        align-self: start;
+        font-size: 0.875rem;
+      }
+      nav ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      nav a {
+        display: block;
+        padding: 0.3rem 0;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      nav a:hover {
+        color: var(--link);
+        text-decoration: underline;
+      }
+      h1 {
+        margin: 0 0 1rem;
+        font-size: 2rem;
+        line-height: 1.35;
+      }
+      h2 {
+        margin: 4rem 0 1rem;
+        font-size: 1.45rem;
+        line-height: 1.45;
+      }
+      h3 {
+        margin: 2.25rem 0 0.5rem;
+        font-size: 1.08rem;
+      }
+      p,
+      ul,
+      ol {
+        margin: 0.75rem 0;
+      }
+      ul,
+      ol {
+        padding-left: 1.5rem;
+      }
+      a {
+        color: var(--link);
+      }
+      :focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: 2px;
+      }
+      code {
+        padding: 0.1em 0.35em;
+        border-radius: 4px;
+        background: var(--code);
+        font:
+          0.88em/1.6 ui-monospace,
+          'SF Mono',
+          Menlo,
+          Consolas,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        margin: 1rem 0;
+        padding: 0.9rem 1rem;
+        border-radius: 6px;
+        background: var(--code);
+        overflow-x: auto;
+      }
+      pre code {
+        padding: 0;
+        background: none;
+        overflow-wrap: normal;
+      }
+      .table {
+        margin: 1rem 0;
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        min-width: 36rem;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+        line-height: 1.7;
+      }
+      th,
+      td {
+        padding: 0.6rem 0.9rem 0.6rem 0;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      thead th {
+        color: var(--muted);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      tbody th {
+        font-weight: 600;
+      }
+      tbody th code {
+        white-space: nowrap;
+      }
+      .lead {
+        color: var(--muted);
+      }
+      .result {
+        display: inline-block;
+        padding: 0.05rem 0.55rem;
+        border-radius: 4px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .human {
+        background: var(--human-bg);
+        color: var(--human);
+      }
+      .auto {
+        background: var(--auto-bg);
+        color: var(--auto);
+      }
+      .wait {
+        background: var(--code);
+        color: var(--muted);
+      }
+      figure {
+        margin: 1.5rem 0;
+        overflow-x: auto;
+      }
+      figure svg {
+        display: block;
+        width: 100%;
+        min-width: 42rem;
+        font-family: inherit;
+      }
+      figcaption {
+        margin-top: 0.5rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      svg text {
+        fill: var(--text);
+        font-size: 13px;
+      }
+      svg .name,
+      svg .lane-name {
+        font-size: 15px;
+        font-weight: 600;
+        text-anchor: middle;
+      }
+      svg .sub {
+        fill: var(--muted);
+        font-size: 12px;
+        text-anchor: middle;
+      }
+      svg .lane {
+        fill: var(--surface);
+        stroke: var(--line);
+      }
+      svg .box {
+        stroke-width: 1.5;
+      }
+      svg .human-box {
+        fill: var(--human-bg);
+        stroke: var(--human);
+      }
+      svg .agent-box {
+        fill: var(--agent-bg);
+        stroke: var(--agent);
+      }
+      svg .auto-box {
+        fill: var(--auto-bg);
+        stroke: var(--auto);
+      }
+      svg .wait-box {
+        fill: var(--code);
+        stroke: var(--muted);
+      }
+      svg .human-text {
+        fill: var(--human);
+      }
+      svg .agent-text {
+        fill: var(--agent);
+      }
+      svg .auto-text {
+        fill: var(--auto);
+      }
+      svg .arrow {
+        fill: none;
+        stroke: var(--muted);
+        stroke-width: 1.5;
+        marker-end: var(--head);
+      }
+      svg .dashed {
+        stroke-dasharray: 5 4;
+      }
+      svg .plain {
+        marker-end: none;
+      }
+      svg .head {
+        fill: var(--muted);
+      }
+      @media (max-width: 60rem) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 2rem;
+          padding-top: 1.5rem;
+        }
+        nav {
+          position: static;
+        }
+        nav ol {
+          columns: 2;
+        }
+        h1 {
+          font-size: 1.6rem;
+        }
+      }
+      @media print {
+        nav {
+          display: none;
+        }
+        .layout {
+          display: block;
+          padding: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="目次">
+        <ol>
+          <li><a href="#overview">どういう仕組みか</a></li>
+          <li><a href="#flow">Issue からマージまで</a></li>
+          <li><a href="#your-turn">人がすること</a></li>
+          <li><a href="#decision">マージの判定</a></li>
+          <li><a href="#gates">何を検査しているか</a></li>
+          <li><a href="#operate">止める・戻す・見直す</a></li>
+          <li><a href="#trouble">PR が進まないとき</a></li>
+          <li><a href="#setup">最初の設定</a></li>
+          <li><a href="#limits">前提と限界</a></li>
+          <li><a href="#more">詳しい資料</a></li>
+        </ol>
+      </nav>
+
+      <main>
+        <h1>自動マージの運用ガイド</h1>
+        <p class="lead">
+          このリポジトリで開発する人に向けて、PR
+          がどう検査され、いつ自動でマージされ、いつ人の番になるかを説明する。
+        </p>
+
+        <section id="overview">
+          <h2>どういう仕組みか</h2>
+          <p>
+            実装の多くを AI エージェントが行う前提で、<strong
+              >検査がすべて通った PR は、人の操作なしで <code>main</code> にマージする</strong
+            >。人の判断は、実装が終わった後の確認ではなく、次の 2 つに集めている。
+          </p>
+          <ul>
+            <li><strong>何を作るか</strong>: Issue に書く受け入れ条件</li>
+            <li><strong>どう確かめるか</strong>: 受け入れ条件を E2E にした受け入れテストの承認</li>
+          </ul>
+          <p>
+            認証や DB のスキーマのように、失敗したときに戻しにくい変更は自動ではマージしない。検査や
+            AI が合格と言えなかった PR も、理由を添えて人に渡す。
+          </p>
+          <p>
+            自動マージは広めに始めてある。問題がすり抜けたら記録し、検査を足すか、その種類の PR
+            を人がマージする形に戻す。
+          </p>
+        </section>
+
+        <section id="flow">
+          <h2>Issue からマージまで</h2>
+          <figure>
+            <svg
+              viewBox="0 0 800 640"
+              role="img"
+              aria-labelledby="flow-figure-title flow-figure-desc"
+            >
+              <title id="flow-figure-title">Issue からマージまでの流れ</title>
+              <desc id="flow-figure-desc">
+                人が Issue に受け入れ条件を書き、エージェントが受け入れテストを書いて draft の PR
+                を出す。その後、人による受け入れテストの承認と、エージェントによる実装が同時に進む。実装が終わると
+                GitHub Actions が CI、E2E、AI
+                レビューを行い、指摘があればエージェントが直して再レビューに戻る。受け入れテストを変えたら、人が承認し直す。検査の合格と承認がそろうと
+                main にマージし、人がマージする領域に触れているときなどは人に渡す。
+              </desc>
+              <defs>
+                <marker
+                  id="flow-figure-head"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path class="head" d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+              <g style="--head: url(#flow-figure-head)">
+                <rect class="lane" x="0" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name human-text" x="125" y="28">人</text>
+                <rect class="lane" x="275" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name agent-text" x="400" y="28">エージェント</text>
+                <rect class="lane" x="550" y="0" width="250" height="640" rx="8" />
+                <text class="lane-name auto-text" x="675" y="28">GitHub Actions</text>
+                <rect class="box human-box" x="20" y="50" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="74">受け入れ条件を書く</text>
+                <text class="sub" x="125" y="93">Issue</text>
+                <rect class="box agent-box" x="295" y="50" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="74">受け入れテストを書く</text>
+                <text class="sub" x="400" y="93">draft の PR を出す</text>
+                <rect class="box human-box" x="20" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="204">受け入れテストを承認</text>
+                <text class="sub" x="125" y="223">実装の途中でも後でもよい</text>
+                <rect class="box agent-box" x="295" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="204">実装する</text>
+                <text class="sub" x="400" y="223">終えたら ready にする</text>
+                <rect class="box auto-box" x="570" y="180" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="213">CI・E2E・AI レビュー</text>
+                <rect class="box agent-box" x="295" y="310" width="210" height="56" rx="6" />
+                <text class="name" x="400" y="343">直して push する</text>
+                <rect class="box auto-box" x="570" y="430" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="454">マージの判定</text>
+                <text class="sub" x="675" y="473">検査の合格と承認がそろったか</text>
+                <rect class="box human-box" x="20" y="560" width="210" height="56" rx="6" />
+                <text class="name" x="125" y="593">確かめてマージする</text>
+                <rect class="box auto-box" x="570" y="560" width="210" height="56" rx="6" />
+                <text class="name" x="675" y="584">main にマージする</text>
+                <text class="sub" x="675" y="603">Issue とブランチも片付ける</text>
+                <path class="arrow" d="M230 78H293" />
+                <path class="arrow" d="M400 106V178" />
+                <path class="arrow" d="M340 106V143H125V178" />
+                <text class="label" x="232" y="135" text-anchor="middle">同時に進む</text>
+                <path class="arrow" d="M505 208H568" />
+                <path class="arrow" d="M625 236V338H507" />
+                <text class="label" x="617" y="330" text-anchor="end">指摘あり</text>
+                <path class="arrow" d="M450 310V274H597V238" />
+                <text class="label" x="523" y="266" text-anchor="middle">再レビュー</text>
+                <path class="arrow dashed" d="M295 338H165V238" />
+                <text class="label" x="172" y="312" text-anchor="start">テストを変えたら</text>
+                <text class="label" x="172" y="330" text-anchor="start">承認し直す</text>
+                <path class="arrow" d="M740 236V428" />
+                <text class="label" x="732" y="395" text-anchor="end">合格</text>
+                <path class="arrow" d="M70 236V458H568" />
+                <text class="label" x="80" y="450" text-anchor="start">承認済み</text>
+                <path class="arrow" d="M675 486V558" />
+                <text class="label" x="685" y="538" text-anchor="start">そろった</text>
+                <path class="arrow" d="M610 486V522H125V558" />
+                <text class="label" x="400" y="514" text-anchor="middle">
+                  人がマージする領域に触れているなど
+                </text>
+              </g>
+            </svg>
+            <figcaption>承認と実装は並行して進み、指摘とテストの変更で前の段階に戻る。</figcaption>
+          </figure>
+          <ul>
+            <li>
+              受け入れテストは <code>apps/e2e/tests/acceptance/</code> に置く。これを変えない PR
+              では、承認は要らない。
+            </li>
+            <li>
+              マージした後は、<code>Closes #番号</code> の Issue を閉じ、ブランチを消し、<code
+                >main</code
+              >
+              の CI を起動する。
+            </li>
+          </ul>
+          <p>
+            エージェントは自分ではマージも承認もしない。<code>gh pr merge</code> は設定で、<code
+              >/approve-tests</code
+            >
+            の投稿は hook で止めている。
+          </p>
+        </section>
+
+        <section id="your-turn">
+          <h2>人がすること</h2>
+          <p>
+            人の番になると、PR にラベルと新しいコメントが付く。コメントなので、GitHub
+            の通知が届く。ラベルで PR を絞り込めば、待たせているものを一覧できる。
+          </p>
+
+          <h3>Issue を書くとき</h3>
+          <p>
+            Issue テンプレート「機能の追加・変更」を使う。受け入れ条件は、画面や API
+            の外から見て満たしたか判定できる形で、1 項目に 1
+            つずつ書く。権限による違いと、空・エラー・上限のときの動きは抜けやすい。
+          </p>
+
+          <h3><code>needs-approval</code> が付いたとき: 受け入れテストを承認する</h3>
+          <ol>
+            <li>「受け入れテストの承認」のコメントを開き、テストの差分を読む。</li>
+            <li>
+              受け入れ条件を正しく確かめていれば、コメントにある次の形の行をコピーして投稿する。
+            </li>
+          </ol>
+          <pre><code>/approve-tests &lt;コメントに出ている commit&gt;</code></pre>
+          <p>読むときは次を見る。</p>
+          <ul>
+            <li>受け入れ条件のすべてに、対応するテストか別の確かめ方があるか（PR 本文の表）</li>
+            <li>「〜できない」を確かめるテストが、その機能が壊れたときに本当に落ちるか</li>
+            <li>画面の文言やボタンの名前が、それでよいか（テストの中で決めていることがある）</li>
+          </ul>
+          <p>
+            承認はテストの<strong>中身</strong>に対して効く。実装だけを push
+            しても有効なままで、テストを変えると承認待ちに戻る。そのときは、承認した時点からの差分だけが表示される。
+          </p>
+
+          <h3><code>needs-human</code> が付いたとき: 確かめてマージする</h3>
+          <ol>
+            <li>「自動ではマージしない。」のコメントで理由を読む。</li>
+            <li>
+              AI
+              レビューの指摘が理由なら、まず直させる。直って再レビューに合格すれば、ラベルは自動で外れ、自動マージに戻る。
+            </li>
+            <li>
+              認証や DB
+              のスキーマなど、人がマージする領域が理由なら、内容を確かめて人がマージする。この場合、<strong
+                >push した後の再レビューは自動では走らない</strong
+              >。必要なら <code>/review</code> とコメントする。
+            </li>
+          </ol>
+          <p>
+            画面で確かめたいときは、Claude Code で <code>/review-pr &lt;PR の番号&gt;</code>
+            を実行する。確認用の環境を起動し、見るべき点をまとめて示す。
+          </p>
+          <p>
+            受け入れテストの承認はブランチ保護の必須チェックではない。<strong>承認の前でも、人の操作ならマージできてしまう</strong>ので、先に承認を済ませる。
+          </p>
+
+          <h3>コメントで使える指示</h3>
+          <p>どちらも、書き込み権限のある人の投稿だけが効く。受け付けると 👍 が付く。</p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">コメント</th>
+                  <th scope="col">すること</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>/approve-tests &lt;commit&gt;</code></td>
+                  <td>その commit の時点の受け入れテストを承認する。</td>
+                </tr>
+                <tr>
+                  <td><code>/review</code></td>
+                  <td>
+                    AI レビューをやり直す。<code>/review 同時更新を重点的に</code>
+                    のように、後ろに観点を書ける。draft の PR でも動く。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="decision">
+          <h2>マージの判定</h2>
+          <p>
+            PR は次のように状態が移る。<strong
+              >AI レビューの指摘で人の番になっても、直して合格すれば自動マージに戻る。</strong
+            >人がマージする領域に触れている PR は、直しても人の番のままになる。
+          </p>
+          <figure>
+            <svg
+              viewBox="0 0 800 340"
+              role="img"
+              aria-labelledby="state-figure-title state-figure-desc"
+            >
+              <title id="state-figure-title">PR の状態の移り変わり</title>
+              <desc id="state-figure-desc">
+                PR は CI 待ち、AI レビュー、承認待ちの順に進み、すべて通るとマージされる。途中で
+                push すると CI からやり直す。CI が通った後、人がマージする領域に触れている PR と、AI
+                レビューが合格ではない PR は人の番になる。直して push すると CI
+                待ちに戻り、人が確かめてマージすることもできる。
+              </desc>
+              <defs>
+                <marker
+                  id="state-figure-head"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path class="head" d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+              <g style="--head: url(#state-figure-head)">
+                <rect class="box wait-box" x="10" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="90" y="94">CI 待ち</text>
+                <text class="sub" x="90" y="113">ci-gate</text>
+                <rect class="box auto-box" x="220" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="300" y="94">AI レビュー</text>
+                <text class="sub" x="300" y="113">ai-review</text>
+                <rect class="box human-box" x="430" y="70" width="160" height="56" rx="6" />
+                <text class="name" x="510" y="94">承認待ち</text>
+                <text class="sub" x="510" y="113">needs-approval</text>
+                <rect class="box auto-box" x="640" y="70" width="150" height="56" rx="6" />
+                <text class="name" x="715" y="103">マージ済み</text>
+                <rect class="box human-box" x="220" y="260" width="370" height="56" rx="6" />
+                <text class="name" x="405" y="284">人の番</text>
+                <text class="sub" x="405" y="303">needs-human</text>
+                <path class="arrow" d="M170 98H218" />
+                <text class="label" x="194" y="90" text-anchor="middle">通過</text>
+                <path class="arrow" d="M380 98H428" />
+                <text class="label" x="404" y="90" text-anchor="middle">合格</text>
+                <path class="arrow" d="M590 98H638" />
+                <text class="label" x="614" y="90" text-anchor="middle">承認</text>
+                <path class="arrow dashed" d="M510 70V32H90V68" />
+                <path class="arrow dashed plain" d="M300 70V34" />
+                <text class="label" x="300" y="22" text-anchor="middle">
+                  push すると、CI からやり直す
+                </text>
+                <path class="arrow" d="M130 126V275H218" />
+                <text class="label" x="140" y="185" text-anchor="start">人がマージする</text>
+                <text class="label" x="140" y="203" text-anchor="start">領域に触れている</text>
+                <path class="arrow" d="M300 126V258" />
+                <text class="label" x="310" y="194" text-anchor="start">合格ではない</text>
+                <path class="arrow" d="M220 302H50V128" />
+                <text class="label" x="60" y="322" text-anchor="start">直して push する</text>
+                <path class="arrow" d="M590 288H715V128" />
+                <text class="label" x="600" y="310" text-anchor="start">人が確かめて</text>
+                <text class="label" x="600" y="328" text-anchor="start">マージする</text>
+              </g>
+            </svg>
+            <figcaption>
+              承認が済んでいる PR と、受け入れテストを変えない PR は、承認待ちを通らない。
+            </figcaption>
+          </figure>
+          <h3>判定の順序</h3>
+
+          <p>
+            <code>Auto merge</code> ワークフローが、CI・AI
+            レビュー・承認のどれかが終わるたびに、開いている PR
+            をすべて見る。取りこぼしを防ぐため、1 時間に 1 回の定期実行もある。それぞれの PR
+            について、上から順に確かめ、最初に当てはまったもので決める。
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">PR の状態</th>
+                  <th scope="col">決定</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>draft、または base が <code>main</code> ではない</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td>人が <code>needs-human</code> を付けた</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td><code>ci-gate</code> が終わっていない、または失敗した</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    人がマージする領域に触れている、文書だけの変更、fork からの
+                    PR、作成者に書き込み権限が無い、人が変更を求めている
+                  </td>
+                  <td><span class="result human">人に渡す</span></td>
+                </tr>
+                <tr>
+                  <td>AI レビューの途中</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td>最新の commit に AI の判定が無い（レビューの後に push された）</td>
+                  <td>
+                    <span class="result auto">再レビューする</span><br />1 つの PR で 5
+                    回まで。超えたら人に渡す
+                  </td>
+                </tr>
+                <tr>
+                  <td>AI の判定が合格ではない、または判定を出せずに終わった</td>
+                  <td><span class="result human">人に渡す</span></td>
+                </tr>
+                <tr>
+                  <td>受け入れテストが承認されていない</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td><code>main</code> と衝突している</td>
+                  <td><span class="result wait">待つ</span></td>
+                </tr>
+                <tr>
+                  <td>どれにも当てはまらない</td>
+                  <td><span class="result auto">マージする</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            判定は commit ごとに出す。合格した後に push された commit
+            が、古い合格でマージされることはない。
+          </p>
+
+          <h3>人がマージする領域</h3>
+          <p>
+            <strong>1 ファイルでも含むと、PR 全体が人のマージ待ちになる。</strong>
+            関係の無い変更は、別の PR に分けると残りが自動で進む。
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">領域</th>
+                  <th scope="col">主な対象</th>
+                  <th scope="col">自動にしない理由</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">認証・認可</th>
+                  <td>
+                    <code>packages/backend-auth/</code>、backend
+                    の認可と認証のミドルウェア、frontend の <code>features/auth</code> と
+                    <code>entities/session</code>
+                  </td>
+                  <td rowspan="3">
+                    失敗したとき、revert では取り消せないか、気付くまでに被害が広がる
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">DB</th>
+                  <td><code>packages/db/src/</code> のスキーマとマイグレーション</td>
+                </tr>
+                <tr>
+                  <th scope="row">インフラ</th>
+                  <td><code>apps/iac/</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">CI・検査の設定</th>
+                  <td>
+                    <code>.github/</code
+                    >、<code>vite.config.ts</code>、<code>tsconfig*.json</code>、E2E と docker
+                    の設定
+                  </td>
+                  <td>検査そのものを弱められる</td>
+                </tr>
+                <tr>
+                  <th scope="row">エージェントへの指示</th>
+                  <td><code>.claude/</code>、<code>CLAUDE.md</code>、<code>.mcp.json</code></td>
+                  <td>誤りが、以後のすべての変更に効く</td>
+                </tr>
+                <tr>
+                  <th scope="row">依存</th>
+                  <td><code>package.json</code>、<code>pnpm-lock.yaml</code> など</td>
+                  <td>悪意のあるパッケージは、実行された時点で被害が出る</td>
+                </tr>
+                <tr>
+                  <th scope="row">文書だけの PR</th>
+                  <td><code>docs/</code> と <code>*.md</code> だけの変更</td>
+                  <td>AI レビューの対象にしていない</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            正確な範囲は <code>.github/scripts/auto-merge.mjs</code> の
+            <code>HUMAN_AREAS</code> にある。
+          </p>
+        </section>
+
+        <section id="gates">
+          <h2>何を検査しているか</h2>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">PR に出る名前</th>
+                  <th scope="col">確かめること</th>
+                  <th scope="col">通らないと</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><code>check</code></th>
+                  <td>format・lint・型・FSD の構造・単体テスト・ビルド</td>
+                  <td rowspan="3">人もマージできない</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>e2e</code></th>
+                  <td>
+                    本物の backend と DB に対する操作と、スクリーンショットの比較。文書や
+                    <code>apps/iac</code> だけの変更では省く
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>ci-gate</code></th>
+                  <td>上の 2 つの集約。ブランチ保護の必須チェックはこれだけ</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>ai-review</code></th>
+                  <td>
+                    不具合、受け入れ条件との食い違い、テストを弱める変更、テストを通すためだけの実装、説明のつかない見た目の変化
+                  </td>
+                  <td>自動ではマージしない</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>acceptance-tests</code></th>
+                  <td>今の受け入れテストの中身を、人が承認しているか</td>
+                  <td>自動ではマージしない</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>guarded-paths</code></th>
+                  <td>既存のテスト・基準画像・seed・CI や lint の設定を変えていないか</td>
+                  <td>何も止めない。赤くして目立たせるだけ</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <code>guarded-paths</code> が赤いときは、PR 本文の「テスト・基準画像・CI
+            設定の変更」に理由が書かれているかを見る。書かれていれば、赤いままでよい。
+          </p>
+          <p>
+            draft の間は E2E と AI レビューを省く。アプリに関わる変更の draft では、E2E
+            をまだ流していないので
+            <code>ci-gate</code> が失敗する。draft のまま E2E を流したいときは、ラベル
+            <code>ci:full</code> を付ける。
+          </p>
+        </section>
+
+        <section id="operate">
+          <h2>止める・戻す・見直す</h2>
+
+          <h3>1 つの PR だけを止める</h3>
+          <p>
+            人が
+            <code>needs-human</code>
+            を付ける。人が付けたラベルは自動では外れず、外すまでマージされない。外した後は、次の定期実行（1
+            時間以内）で判定に戻る。急ぐなら、Actions の <code>Auto merge</code> を手動で実行する。
+          </p>
+
+          <h3>すべての自動マージを止める</h3>
+          <p>
+            Settings → Secrets and variables → Actions の Variables で、<code>AUTO_MERGE</code>
+            を消すか、<code>true</code> 以外にする。次の判定から「試運転」になり、判定の結果を run
+            の summary
+            に出すだけで、マージもラベル付けもしない。再レビューも自動では走らない。再開するときは
+            <code>true</code> に戻す。
+          </p>
+
+          <h3>マージした変更を戻す</h3>
+          <p>
+            自動のロールバックは無い。revert の PR を出す。急ぐときは、<code>ci-gate</code>
+            が通った時点で、AI レビューを待たずに人がマージしてよい。
+          </p>
+
+          <h3>問題がすり抜けたとき</h3>
+          <p>自動でマージされた PR から問題が見つかったら、次の順に進める。</p>
+          <ol>
+            <li>
+              Issue を作り、ラベル <code>auto-merge-escape</code>
+              を付ける。原因の PR と、<strong>どの検査で止まるべきだったか</strong>を書く。
+            </li>
+            <li>問題を直す。急ぐなら先に revert する。</li>
+            <li>
+              同じ種類の問題をどう防ぐかを決め、Issue に残す。選択肢は次の 2 つ。
+              <ul>
+                <li>
+                  <strong>検査を足す</strong>: テスト・lint・AI
+                  レビューの観点などで、機械的に止められるとき
+                </li>
+                <li>
+                  <strong>人のマージに戻す</strong>: 機械的に止める方法が無いか、被害が大きいとき
+                </li>
+              </ul>
+            </li>
+            <li>
+              人のマージに戻すなら、<code>auto-merge.mjs</code> の
+              <code>HUMAN_AREAS</code> に領域を足し、<code>auto-merge.test.mjs</code>
+              にその領域のテストを足す。パスで決められない種類なら、同じファイルの
+              <code>findHumanReasons</code> に条件を足す。
+            </li>
+          </ol>
+          <p>
+            レビューが見つけたうえで「直さなくてもマージしてよい」とした軽い指摘は、すり抜けには数えない。
+          </p>
+          <p>
+            反対に、人がマージしても問題が見つからない状態が続く領域は、<code>HUMAN_AREAS</code>
+            から外して自動に移すことを検討する。判断の理由は ADR に残す。
+          </p>
+        </section>
+
+        <section id="trouble">
+          <h2>PR が進まないとき</h2>
+          <p>
+            まず、Actions の <code>Auto merge</code> の最新の run を開く。summary に、PR
+            ごとの決定と理由が 1 行ずつ出ている。
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">様子</th>
+                  <th scope="col">原因と対処</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>summary に「試運転」と出る</td>
+                  <td>
+                    <code>AUTO_MERGE</code> が
+                    <code>true</code> ではない。人がマージするか、設定を戻す。
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>main</code> と衝突している</td>
+                  <td>
+                    <strong>通知は出ない。</strong><code>main</code> を merge で取り込む。rebase
+                    すると、承認した commit が無くなって承認待ちに戻る。
+                  </td>
+                </tr>
+                <tr>
+                  <td>承認したのに <code>acceptance-tests</code> が待ちのまま</td>
+                  <td>
+                    投稿に 👍 が付いているか、bot
+                    の返信が無いかを見る。その後にテストが変わっていれば、もう一度承認する。
+                  </td>
+                </tr>
+                <tr>
+                  <td>承認を求めるコメントが付かない</td>
+                  <td>
+                    <code>Acceptance approval</code> の run が <code>startup_failure</code> なら、<a
+                      href="#setup"
+                      >最初の設定</a
+                    >の 3 が済んでいない。
+                  </td>
+                </tr>
+                <tr>
+                  <td>AI レビューが判定を出せずに終わる</td>
+                  <td>
+                    トークンの期限切れか、使用量の上限が考えられる。run のログを見て直し、<code
+                      >/review</code
+                    >
+                    でやり直す。
+                  </td>
+                </tr>
+                <tr>
+                  <td>base を <code>main</code> に変えても <code>ci-gate</code> が通らない</td>
+                  <td>base を変えただけでは CI は走らない。push するか、PR を閉じて開き直す。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="setup">
+          <h2>最初の設定</h2>
+          <p>
+            このリポジトリをテンプレートとして使うときに、リポジトリのオーナーが 1
+            回だけ行う。ワークフローとスクリプトはコピーされるが、GitHub 側の設定はコピーされない。
+          </p>
+          <ol>
+            <li>
+              <strong><code>main</code> を保護する。</strong>Settings → Rules → Rulesets で、PR
+              を必須にし、必須チェックに <code>ci-gate</code> を指定し、force push
+              と削除を禁止する。必要な承認の数は 0 にする（1 以上にすると、自動マージできない）。
+            </li>
+            <li>
+              <strong>AI レビューのトークンを登録する。</strong>手元で
+              <code>claude setup-token</code> を実行し、できたトークンを Actions の secret
+              <code>CLAUDE_CODE_OAUTH_TOKEN</code> に入れる。
+            </li>
+            <li>
+              <strong>公開リポジトリなら、承認のワークフローを許可する。</strong>コマンドは
+              <code>README.md</code> の「GitHub リポジトリの設定」にある。
+            </li>
+            <li>
+              <strong>手で付けるラベルを作る。</strong><code>needs-human</code> と
+              <code>needs-approval</code> は、必要になったときに自動で作られる。
+              <pre><code>gh label create auto-merge-escape --color B60205 --description '自動マージした PR から見つかった問題'
+gh label create ci:full --color 5319e7 --description 'draft の PR でも重いジョブを走らせる'</code></pre>
+            </li>
+            <li>
+              <strong>試運転で判定を見る。</strong>PR をいくつか出し、<code>Auto merge</code> の
+              summary の決定が期待どおりかを確かめる。
+            </li>
+            <li>
+              <strong>有効にする。</strong>Actions の変数 <code>AUTO_MERGE</code> を
+              <code>true</code>
+              にする。エージェントが自分で有効にできないよう、<strong>ブラウザで設定し</strong>、エージェントが使うトークンには変数を書く権限を与えない。
+            </li>
+          </ol>
+        </section>
+
+        <section id="limits">
+          <h2>前提と限界</h2>
+          <ul>
+            <li>
+              <strong>書き込み権限のある人を信頼している。</strong
+              >その人は、自分のブランチのワークフローから合格の判定を偽れる。信頼できない人やエージェントに書き込み権限を渡すなら、仕組みから見直す。
+            </li>
+            <li>
+              <strong>エージェントによる自己承認は、完全には防げない。</strong>人と同じ GitHub
+              アカウントで動くため、hook で止めているだけである。
+            </li>
+            <li>
+              <strong>AI レビューは見落とす。</strong>過去の不具合 6 件を含む PR を各 2
+              回レビューさせたところ、2
+              件は一度も見つからなかった。申告の無い基準画像の差し替えと、テスト中だけ動きを変える実装は、AI
+              の判定だけが頼りになる。
+            </li>
+            <li>
+              <strong
+                >別々に合格した PR の組み合わせで、<code>main</code> が壊れることがある。</strong
+              >マージの前に <code>main</code> の取り込みを求めていない。マージの後に
+              <code>main</code> の CI で気付いて直す。
+            </li>
+            <li>
+              <strong>デプロイした環境での確認はしていない。</strong>検査はすべて CI
+              の中で行う。ローカルの DB は本番と同じ Aurora DSQL ではないので、DSQL
+              に固有の動きは確かめられない。
+            </li>
+            <li>
+              <strong>AI レビューには費用がかかる。</strong>手元の計測では、1 回あたり API
+              料金の換算で約 0.6〜1.8 ドルだった（2026 年 12 月）。push のたびではなく、CI
+              が通ってから再レビューするのはこのため。
+            </li>
+          </ul>
+        </section>
+
+        <section id="more">
+          <h2>詳しい資料</h2>
+          <p>
+            このガイドと実際の動きが食い違っていたら、ワークフローとスクリプトの方が正しい。見つけたらこのガイドを直す。
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">知りたいこと</th>
+                  <th scope="col">場所</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>なぜ自動マージから始めるのか</td>
+                  <td><a href="../adr/0017-auto-merge-first.md">ADR 0017</a></td>
+                </tr>
+                <tr>
+                  <td>指示・依存・文書を人がマージする理由</td>
+                  <td><a href="../adr/0018-auto-merge-exclusions.md">ADR 0018</a></td>
+                </tr>
+                <tr>
+                  <td>GitHub の auto-merge や GitHub App を使わない理由</td>
+                  <td><a href="../adr/0019-merge-by-judging-job.md">ADR 0019</a></td>
+                </tr>
+                <tr>
+                  <td>PR を前提にした理由、AI レビューを Actions で動かす理由</td>
+                  <td>
+                    <a href="../adr/0014-pr-based-flow-and-quality-gates.md">ADR 0014</a>・<a
+                      href="../adr/0016-ai-review-on-actions.md"
+                      >ADR 0016</a
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td>作った順序と、確かめた結果</td>
+                  <td>
+                    <a href="../plans/0003-pr-flow-and-quality-gates.md">実装計画 0003</a>・<a
+                      href="../plans/0004-auto-merge.md"
+                      >0004</a
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td>判定とマージの実装</td>
+                  <td>
+                    <a href="../../.github/workflows/auto-merge.yml"><code>auto-merge.yml</code></a
+                    >・<a href="../../.github/scripts/auto-merge.mjs"
+                      ><code>auto-merge.mjs</code></a
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td>AI レビューの観点と判定の基準</td>
+                  <td>
+                    <a href="../../.github/workflows/ai-review.yml"><code>ai-review.yml</code></a>
+                  </td>
+                </tr>
+                <tr>
+                  <td>エージェントが従う手順</td>
+                  <td>
+                    <code>.claude/skills/</code> の
+                    <a href="../../.claude/skills/acceptance-tests/SKILL.md"
+                      ><code>acceptance-tests</code></a
+                    >・<a href="../../.claude/skills/open-pr/SKILL.md"><code>open-pr</code></a
+                    >・<a href="../../.claude/skills/review-pr/SKILL.md"><code>review-pr</code></a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
