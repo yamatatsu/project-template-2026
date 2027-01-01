@@ -163,9 +163,10 @@ FSD レイヤーに沿って配置（`apps/frontend/CLAUDE.md` 参照）。
   `retry: false`、`staleTime: 5 分`）。`UnauthorizedError` は「未ログイン」を一時障害と区別する専用型。
 - `features/auth`:
   - `AuthGuard`（`ui/auth-guard.tsx`）: `sessionQuery` を購読し、`UnauthorizedError` のときだけ
-    `redirectToLogin()`。loading 中はローディング、それ以外のエラー（API に届かない・5xx）は
-    再試行ボタン付きのエラー画面を出し、children は success のときだけ描画する（children 側の
-    `sessionQuery` observer がマウント時に再取得すると無限ループになるため）。
+    `redirectToLogin()`。loading 中はローディング。セッションを一度も取得できないままそれ以外の
+    エラー（API に届かない・5xx）になったら、children を描画せず再試行ボタン付きのエラー画面を出す（描画すると、
+    children 側の `sessionQuery` observer がマウント時に再取得して無限ループになるため）。取得済みなら、再取得に
+    失敗しても children を外さない（query の `status` は `error` になるが、外すと入力中の内容が消える）。
   - `lib/urls.ts`: `authUrls.login(returnTo)` / `logout()`。`redirectToLogin()` は現在の
     `pathname + search` を `returnTo` に載せて全画面遷移。
   - `logout-button`: `/auth/logout` へ全画面遷移。

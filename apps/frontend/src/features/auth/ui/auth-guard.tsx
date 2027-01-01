@@ -15,15 +15,18 @@ import { redirectToLogin } from '../lib/urls';
  * 画面が一瞬でも見えてしまうのを防ぐため。応答が返って認証済みなら children を描画し、
  * `UnauthorizedError` のときだけ API のログインルートへリダイレクトする。
  *
- * 認証以外のエラー（API に届かない・5xx）では children を描画せず、再試行できる
- * エラー画面を出す。children の中にも `sessionQuery` の observer がいるため、描画すると
- * マウント時の再取得で session が pending に戻り、ローディング表示 → children 再マウント →
+ * セッションを一度も取得できないまま認証以外のエラー（API に届かない・5xx）になったら、children を
+ * 描画せず、再試行できるエラー画面を出す。children の中にも `sessionQuery` の observer がいるため、
+ * 描画するとマウント時の再取得で session が pending に戻り、ローディング表示 → children 再マウント →
  * 再取得…と無限に回ってしまう。
+ *
+ * 取得済みなら、再取得に失敗しても children を出し続ける。外すと、入力中のフォームの内容が消える。
+ * セッションが本当に切れていれば、API に届くようになった後の再取得が 401 になり、ログインへ移る。
  */
 export function AuthGuard({ children }: { children: ReactNode }) {
-  const { isPending, isError, error, refetch } = useQuery(sessionQuery());
+  const { data: session, isPending, error, refetch } = useQuery(sessionQuery());
 
-  const isUnauthorized = isError && error instanceof UnauthorizedError;
+  const isUnauthorized = error instanceof UnauthorizedError;
 
   useEffect(() => {
     if (isUnauthorized) {
@@ -35,7 +38,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     return <AuthLoadingScreen />;
   }
 
-  if (isError) {
+  if (!session) {
     return <AuthErrorScreen onRetry={() => void refetch()} />;
   }
 
