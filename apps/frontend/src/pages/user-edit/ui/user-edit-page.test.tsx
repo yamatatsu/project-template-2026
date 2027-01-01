@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -96,4 +97,47 @@ describe('UserEditPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.getByRole('heading', { name: 'ロールを変更' })).toBeInTheDocument();
   });
+
+  it('keeps the selected role when reloading the user fails', async () => {
+    detailGet.mockResolvedValue(rpcResponse(makeUser({ id: 'edit-1', role: 'member' })));
+    const user = userEvent.setup();
+    renderAt('/users/edit-1/edit');
+    await user.click(await screen.findByLabelText('ロール'));
+    await user.click(await screen.findByRole('option', { name: '管理者' }));
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText('ユーザーの最新の内容を取得できませんでした', {}, { timeout: 15000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('ロール')).toHaveTextContent('管理者');
+  }, 20000);
+
+  it('shows the error state when the id is malformed', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 400 }));
+
+    renderAt('/users/edit-1/edit');
+
+    expect(await screen.findByTestId('user-edit-error')).toBeInTheDocument();
+  });
+
+  it('can retry when the user cannot be loaded', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    const user = userEvent.setup();
+    renderAt('/users/edit-1/edit');
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText('ユーザーを取得できませんでした。', {}, { timeout: 15000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('user-edit-error')).not.toBeInTheDocument();
+
+    detailGet.mockResolvedValue(rpcResponse(makeUser({ id: 'edit-1', role: 'member' })));
+    await user.click(screen.getByRole('button', { name: '再試行' }));
+
+    expect(await screen.findByLabelText('ロール')).toHaveTextContent('メンバー');
+  }, 20000);
 });

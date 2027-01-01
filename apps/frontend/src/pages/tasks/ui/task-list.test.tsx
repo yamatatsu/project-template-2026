@@ -188,4 +188,25 @@ describe('TaskList', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'タスクA' })).toBeInTheDocument();
   }, 20000);
+
+  it('reports a failed reload even when the list is empty', async () => {
+    tasksGet.mockResolvedValue(rpcResponse(makeTaskList([])));
+    renderAt('/tasks');
+    await screen.findByTestId('task-list-empty');
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    tasksGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText(
+        'タスク一覧の最新の内容を取得できませんでした',
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('task-list-empty')).toBeInTheDocument();
+  }, 20000);
 });

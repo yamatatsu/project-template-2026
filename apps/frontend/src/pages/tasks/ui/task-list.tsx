@@ -50,21 +50,26 @@ export function TaskList() {
     );
   }
 
+  const reloadError = isError && (
+    <p role="alert" className="text-destructive text-sm">
+      タスク一覧の最新の内容を取得できませんでした
+    </p>
+  );
+
   if (data.total === 0) {
     return (
-      <p className="text-muted-foreground text-sm" data-testid="task-list-empty">
-        タスクがありません。
-      </p>
+      <>
+        {reloadError}
+        <p className="text-muted-foreground text-sm" data-testid="task-list-empty">
+          タスクがありません。
+        </p>
+      </>
     );
   }
 
   return (
     <>
-      {isError && (
-        <p role="alert" className="text-destructive text-sm">
-          タスク一覧の最新の内容を取得できませんでした
-        </p>
-      )}
+      {reloadError}
       <ul
         // 取得済みのページへ移ると要素が使い回され、前のページのスクロール位置が残ってしまう。
         key={pagination.pageIndex}

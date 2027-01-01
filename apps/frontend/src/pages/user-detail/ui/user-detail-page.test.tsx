@@ -1,5 +1,6 @@
 import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { makeUser, rpcResponse } from '@/__tests__/fixtures';
@@ -60,10 +61,31 @@ describe('UserDetailPage', () => {
 
     renderAt('/users/missing');
 
-    // 共有の QueryClient は失敗した query をリトライする（デフォルト 3 回）ため、長めに待つ。
+    expect(await screen.findByText('ユーザーが見つかりませんでした。')).toBeInTheDocument();
+  });
+
+  it('shows the error state when the id is malformed', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 400 }));
+
+    renderAt('/users/detail-1');
+
+    expect(await screen.findByTestId('user-detail-error')).toBeInTheDocument();
+  });
+
+  it('can retry when the user cannot be loaded', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    const user = userEvent.setup();
+    renderAt('/users/detail-1');
+    // 既定の再試行が尽きるまで待つ。
     expect(
-      await screen.findByText('ユーザーが見つかりませんでした。', {}, { timeout: 15000 }),
+      await screen.findByText('ユーザーを取得できませんでした。', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId('user-detail-error')).not.toBeInTheDocument();
+
+    detailGet.mockResolvedValue(rpcResponse(makeUser({ id: 'detail-1', userSub: 'user-a' })));
+    await user.click(screen.getByRole('button', { name: '再試行' }));
+
+    expect(await screen.findByTestId('user-detail')).toHaveTextContent('user-a');
   }, 20000);
 
   it('keeps the detail when reloading the user fails', async () => {
