@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
   isDataConflictError,
+  isDeadlockError,
   isForeignKeyViolationError,
   isUniqueViolationError,
   retryOnSerializationFailure,
@@ -54,6 +55,16 @@ describe('isUniqueViolationError', () => {
     const wrapped = new Error('Failed query') as Error & { cause?: unknown };
     wrapped.cause = { code: '40001', message: '(OC000)' };
     expect(isUniqueViolationError(wrapped)).toBe(false);
+  });
+});
+
+describe('isDeadlockError', () => {
+  it.each([
+    { code: '40P01', expected: true },
+    { code: '40001', expected: false },
+  ])('returns $expected for SQLSTATE $code nested in .cause', ({ code, expected }) => {
+    const wrapped = new Error('Failed query', { cause: { code, message: 'deadlock detected' } });
+    expect(isDeadlockError(wrapped)).toBe(expected);
   });
 });
 

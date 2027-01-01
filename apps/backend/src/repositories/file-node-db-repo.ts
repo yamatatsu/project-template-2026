@@ -4,12 +4,18 @@ import { type Result, err, ok } from '@icasu/simple-result';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { type FileNode, type PendingFile, ROOT_FILE_NODE_ID } from '../entities/file-node.ts';
+import {
+  type FileNode,
+  type Folder,
+  type PendingFile,
+  ROOT_FILE_NODE_ID,
+} from '../entities/file-node.ts';
 import { fileNodeLimits } from './file-node-limits.ts';
 import {
   INITIAL_VERSION,
   incrementVersion,
   isDataConflictError,
+  isDeadlockError,
   isForeignKeyViolationError,
   isUniqueViolationError,
   nullOnDataConflict,
@@ -18,12 +24,15 @@ import {
 } from './shared/index.ts';
 
 /**
- * DSQL の OCC abort・unique 制約違反・外部キー違反は、どれも呼び出し側からは「割り込まれた」と同じ扱いにする。
+ * DSQL の OCC abort・Postgres のデッドロック・unique 制約違反・外部キー違反は、どれも呼び出し側からは「割り込まれた」と同じ扱いにする。
  * 外部キー違反は親子の参照を想定している。作成者の側は、users を消す機能が無いので起きない。
  */
 function isConflictError(cause: unknown): boolean {
   return (
-    isDataConflictError(cause) || isUniqueViolationError(cause) || isForeignKeyViolationError(cause)
+    isDataConflictError(cause) ||
+    isDeadlockError(cause) ||
+    isUniqueViolationError(cause) ||
+    isForeignKeyViolationError(cause)
   );
 }
 
@@ -151,9 +160,12 @@ export async function findParentFolder(parentId: string): Promise<{ id: string }
 }
 
 /**
- * 新規行を追加する。行を親の下に置く書き込みなので、親フォルダ行の版も同一トランザクションで
- * 増分する（docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。同時の書き込みと競合するか、
- * 実在確認の後に親が消えていたら null を返す（呼び出し側は 409 に倒す。CAS ミスと区別しない）。
+ * 新規行を追加する。同時の書き込みと競合するか、実在確認の後に親が消えていたら null を返す（呼び出し側は
+ * 409 に倒す。CAS ミスと区別しない）。
+ *
+ * 親フォルダ行の版も増分する。孤児行は外部キーが防ぎ、新しい行は循環を作らないので、不変条件を守るためには
+ * 要らない。やめれば同じフォルダへの同時の作成が競合しなくなるが、競合の起き方が変わるので、別に決めるまで残す
+ * （docs/adr/0021-foreign-keys.md「検討した代案」）。
  */
 export async function addFileNode<T extends FileNode>(node: T): Promise<Persisted<T> | null> {
   const now = new Date();
@@ -236,11 +248,11 @@ export async function reuseUploadTarget(
 
 /**
  * 次の状態を CAS で永続化する（リネーム・移動・アップロード確定の共通経路）。`previousParentId`
- * と `node.parentId` が異なるとき（＝移動）だけ、移動先の親フォルダ行の版も同一トランザクションで
- * 増分する。リネーム（parentId が変わらない）は対象行そのものを書くので追加の増分が要らない
- * （docs/specs/optimistic-lock.md「複数行に跨る不変条件と OCC」）。CAS ミス・親の版増分が起こす
- * OCC abort・移動先の親が実在確認の後に消えていたことは区別せず、どれも null で返す
+ * と `node.parentId` が異なるときが移動。CAS ミス・競合による中断・移動先の親が実在確認の後に消えていた
+ * こと・フォルダの移動先がその後の変更で自分の子孫になっていたことは区別せず、どれも null で返す
  * （呼び出し側はどれも 409 に倒す）。
+ *
+ * 移動では、移動先の親フォルダ行の版も増分する。作成と同じ理由で残している（`addFileNode`）。
  */
 export async function saveFileNode<T extends FileNode>(
   node: T,
@@ -252,14 +264,26 @@ export async function saveFileNode<T extends FileNode>(
   try {
     return await retryOnTransientAbort(() =>
       db.transaction(async (tx) => {
+        const isMove = node.parentId !== previousParentId;
+        if (node.kind === 'folder' && isMove && !(await lockPathOutsideFolder(tx, node))) {
+          return null;
+        }
+
         const [saved] = await tx
           .update(fileNodesTable)
           .set({ ...fields, updatedAt: now, version: incrementVersion(fileNodesTable) })
-          .where(and(eq(fileNodesTable.id, node.id), eq(fileNodesTable.version, expectedVersion)))
+          .where(
+            and(
+              eq(fileNodesTable.id, node.id),
+              eq(fileNodesTable.version, expectedVersion),
+              // 移動かどうかの判断が古い読み取りに基づくと、循環を確かめずに移動してしまう。
+              eq(fileNodesTable.parentId, previousParentId),
+            ),
+          )
           .returning();
         if (!saved) return null;
 
-        if (node.parentId !== previousParentId) {
+        if (isMove) {
           await tx
             .update(fileNodesTable)
             .set({ version: incrementVersion(fileNodesTable) })
@@ -277,6 +301,18 @@ export async function saveFileNode<T extends FileNode>(
     if (isConflictError(cause)) return null;
     throw cause;
   }
+}
+
+/**
+ * 移動先からルートまでの経路に移動するフォルダ自身が無いことを確かめ、その経路をコミットまで固定する
+ * （docs/specs/file-storage.md「並行制御」）。ルートがトランザクションの前に行う判定だけでは、その後に
+ * コミットされた移動を見落とす。
+ */
+async function lockPathOutsideFolder(tx: Transaction, folder: Folder): Promise<boolean> {
+  const ancestorIds = await collectAncestorIds(folder.parentId, (id) =>
+    selectParentId(tx, id).for('key share'),
+  );
+  return ancestorIds.ok && !ancestorIds.value.includes(folder.id);
 }
 
 /**
@@ -372,37 +408,47 @@ export async function removeFileNodeSubtree(
 export type FindAncestorIdsError = { type: 'max-depth-exceeded' };
 
 /**
- * parentId 自身は含めず、その親から辿った祖先の id 列（ルート行到達で終わり）を返す。
- * relocateFolder の循環判定にだけ使う（ドメインは DB を触らないため、辿るのはこのルート層寄りの
- * repo の仕事。ADR 0007）。深さに上限を設けて有界にする（超えたら呼び出し側で 400）。
+ * parentId 自身は含めず、その親から辿った祖先の id 列（ルート行まで）を返す。フォルダの循環判定と、作成時の
+ * 深さの確認に使う（ドメインは DB を触らないため、辿るのはこのルート層寄りの repo の仕事。ADR 0007）。
  */
-export async function findAncestorIds(
+export function findAncestorIds(parentId: string): Promise<Result<string[], FindAncestorIdsError>> {
+  return collectAncestorIds(parentId, (id) => retryOnTransientAbort(() => selectParentId(db, id)));
+}
+
+/** 深さに上限を設けて有界にする（超えたら呼び出し側で 400）。 */
+async function collectAncestorIds(
   parentId: string,
+  readParentId: (id: string) => PromiseLike<{ parentId: string }[]>,
 ): Promise<Result<string[], FindAncestorIdsError>> {
   const ids: string[] = [];
   let currentId = parentId;
   // 次に辿る id は直前の行の parent_id に依存するため、この for は定義上逐次実行が正しく
   // 並列化できない（migration runner の逐次適用と同型の理由）。
   for (let depth = 0; depth < fileNodeLimits.ancestorDepth; depth++) {
+    // ルート行は動かず、名前も変わらないので、読む必要も固定する必要も無い。
+    if (currentId === ROOT_FILE_NODE_ID) {
+      return ok(ids);
+    }
     // oxlint-disable-next-line no-await-in-loop
-    const [row] = await retryOnTransientAbort(() =>
-      db
-        .select({ parentId: fileNodesTable.parentId })
-        .from(fileNodesTable)
-        .where(eq(fileNodesTable.id, currentId)),
-    );
+    const [row] = await readParentId(currentId);
     if (!row) {
       return ok(ids);
     }
     ids.push(row.parentId);
-    if (row.parentId === currentId) {
-      // ルート行は自分自身を指す（自己参照）。到達したら終わり。
-      return ok(ids);
-    }
     currentId = row.parentId;
   }
   return err({ type: 'max-depth-exceeded' });
 }
+
+/** 主キーの等値で 1 行だけ読む（DSQL の公式ドキュメントに、行を固定する読み取りの例があるのはこの形だけ）。 */
+function selectParentId(executor: typeof db | Transaction, id: string) {
+  return executor
+    .select({ parentId: fileNodesTable.parentId })
+    .from(fileNodesTable)
+    .where(eq(fileNodesTable.id, id));
+}
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function toPersistedFileNode(
   row: FileNodeRow,

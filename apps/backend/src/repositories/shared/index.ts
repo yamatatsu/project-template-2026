@@ -156,7 +156,16 @@ export function isForeignKeyViolationError(cause: unknown): boolean {
   return findDriverError(cause)?.code === PG_FOREIGN_KEY_VIOLATION_CODE;
 }
 
+/**
+ * ローカルの Postgres で、互いのロックを待ち合って中断されたか。同じ競合を、ロックを取らない DSQL は OC000 で
+ * 知らせる。
+ */
+export function isDeadlockError(cause: unknown): boolean {
+  return findDriverError(cause)?.code === PG_DEADLOCK_CODE;
+}
+
 const PG_SERIALIZATION_FAILURE_CODE = '40001';
+const PG_DEADLOCK_CODE = '40P01';
 const PG_UNIQUE_VIOLATION_CODE = '23505';
 const PG_FOREIGN_KEY_VIOLATION_CODE = '23503';
 

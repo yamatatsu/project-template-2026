@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { PGlite } from '@electric-sql/pglite';
 import type { FileNodeRow } from '@icasu/db/schema';
 import { eq, ne } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
@@ -234,6 +235,47 @@ describe('saveFileNode', () => {
     expect(saved).toBeNull();
     expect(await rowById(folder.id)).toEqual(folder);
   });
+
+  it('読んだ後に移動されていたら、版が合っていても null を返す', async () => {
+    const other = await seedFileNode(db, { name: 'other', kind: 'folder' });
+    const folder = await seedFileNode(db, { name: 'moved', kind: 'folder', parentId: other.id });
+    const parsed = rowToFileNode(folder);
+    if (!parsed.ok) throw new Error('unreachable');
+
+    const saved = await saveFileNode(
+      { ...parsed.value, parentId: ROOT_FILE_NODE_ID },
+      folder.version,
+      { previousParentId: ROOT_FILE_NODE_ID },
+    );
+
+    expect(saved).toBeNull();
+    expect(await rowById(folder.id)).toEqual(folder);
+  });
+
+  // 同時のトランザクションとの競合は、どの行を固定し、どの行を書くかで決まる。PGlite では競合そのものを
+  // 起こせないので、発行する文で確かめる。
+  describe('ほかのトランザクションと競合する行', () => {
+    it('フォルダの移動は、移動先からルートの手前までの祖先を固定し、祖先には書かない', async () => {
+      const { chain, deepest } = await seedFolderChain(3);
+      const moved = await seedFileNode(db, { name: 'moved', kind: 'folder' });
+
+      const { lockedIds, updatedIds } = await recordRowAccess(() => moveTo(moved, deepest.id));
+
+      expect(lockedIds).toEqual(chain.map(({ id }) => id).toReversed());
+      expect(updatedIds).toEqual([moved.id, deepest.id]);
+    });
+
+    it('フォルダの名前の変更とファイルの移動は、祖先を固定しない', async () => {
+      const { deepest } = await seedFolderChain(2);
+      const file = await seedFileNode(db, { name: 'a.txt', kind: 'file' });
+
+      const renamed = await recordRowAccess(() => moveTo(deepest, deepest.parentId));
+      const moved = await recordRowAccess(() => moveTo(file, deepest.id));
+
+      expect(renamed).toEqual({ lockedIds: [], updatedIds: [deepest.id] });
+      expect(moved).toEqual({ lockedIds: [], updatedIds: [file.id, deepest.id] });
+    });
+  });
 });
 
 describe('removeFileNodeSubtree', () => {
@@ -325,7 +367,46 @@ async function seedFolderChain(depth: number) {
   const root = chain[0];
   const deepest = chain.at(-1);
   if (!root || !deepest) throw new Error('depth must be >= 1');
-  return { root, deepest };
+  return { chain, root, deepest };
+}
+
+async function moveTo(row: FileNodeRow, parentId: string) {
+  const parsed = rowToFileNode(row);
+  if (!parsed.ok) throw new Error('unreachable');
+  const saved = await saveFileNode({ ...parsed.value, parentId }, row.version, {
+    previousParentId: row.parentId,
+  });
+  expect(saved).not.toBeNull();
+}
+
+/** `run` のトランザクションが `FOR KEY SHARE` で読んだ行と、UPDATE した行の id を、実行順に返す。 */
+async function recordRowAccess(run: () => Promise<void>) {
+  const lockedIds: unknown[] = [];
+  const updatedIds: unknown[] = [];
+  const client = (db as unknown as { $client: PGlite }).$client;
+  const transaction = client.transaction.bind(client);
+  const spy = vi.spyOn(client, 'transaction').mockImplementation((callback) =>
+    transaction((tx) => {
+      const query = tx.query.bind(tx);
+      tx.query = (text, params, options) => {
+        const id = /"id" = \$(\d+)/.exec(text)?.[1];
+        const ids = text.endsWith('for key share')
+          ? lockedIds
+          : text.startsWith('update')
+            ? updatedIds
+            : undefined;
+        ids?.push(params?.[Number(id) - 1]);
+        return query(text, params, options);
+      };
+      return callback(tx);
+    }),
+  );
+  try {
+    await run();
+  } finally {
+    spy.mockRestore();
+  }
+  return { lockedIds, updatedIds };
 }
 
 function seedPendingFile(name: string, storageKey: string) {
