@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: このリポジトリ（project-template-2026）で、実装を終えてから PR を作り CI が通るまでの手順と、自動マージされるか人に渡るかの見届け方。検証（vp check / test / steiger / E2E / 基準画像）、コミット、PR テンプレートの埋め方、CI の見届けと失敗時の直し方をまとめる。以下のいずれかのとき必ず読むこと —— (1) 実装が終わってコミット・push・PR 作成に進む、(2) 「PR を作って」「出して」と頼まれた、(3) PR の CI（check / e2e / guarded-paths / ci-gate）が落ちて直す、(4) スクリーンショットの基準画像を更新するか迷う。エージェントはマージしない。
+description: このリポジトリ（project-template-2026）で、実装を終えてから PR を作り CI が通るまでの手順と、自動マージされるか人に渡るかの見届け方。検証（vp check / test / steiger / E2E / 基準画像）、コミット、PR テンプレートの埋め方、CI の見届けと失敗時の直し方をまとめる。以下のいずれかのとき必ず読むこと —— (1) 実装が終わってコミット・push・PR 作成に進む、(2) 「PR を作って」「出して」と頼まれた、(3) PR の CI（check / e2e / ci-gate）が落ちて直す、(4) スクリーンショットの基準画像を更新するか迷う。エージェントはマージしない。
 ---
 
 # PR を作る
@@ -15,8 +15,8 @@ description: このリポジトリ（project-template-2026）で、実装を終�
   例: `feat/task-search`）。
 - 新しい worktree なら、先に `vp install` → `vp run local:env` → `vp run local:up`。
 
-**人がマージする領域**（`.github/scripts/auto-merge.mjs` の `HUMAN_AREAS`。CI の設定・エージェントへの指示・依存・認証・
-DB のスキーマ・インフラ）の変更は、関係が無ければ別の PR に分ける。1 ファイルでも混ざると、PR 全体が人のマージ待ちになる。
+**人がマージする領域**（`.github/scripts/auto-merge.mjs` の `HUMAN_AREAS`。CI や検査の設定・E2E の seed・エージェントへの指示・
+依存・認証・DB のスキーマ・インフラ）の変更は、関係が無ければ別の PR に分ける。1 ファイルでも混ざると、PR 全体が人のマージ待ちになる。
 文書だけの PR も人がマージする。
 
 ## 2. テストを足したか
@@ -58,8 +58,8 @@ Issue があれば先頭に `Closes #<番号>` を書く（AI レビューが Is
 - **見た目の変更**: 変わる画面のルートを書く。人が画面で確かめるときの入口になる。撮り直した基準画像は、
   どれをなぜ変えたかを書く。無ければ「なし」。
 - **テスト・基準画像・CI 設定の変更**: 既存テストの変更・削除、基準画像、`.github/`、`.claude/settings.json`、
-  `.claude/hooks/`、lint の設定、E2E の前提（`packages/db/src/seed.ts`・`apps/e2e/global-setup.ts`）を変えたら、何をなぜ変えたかを書く。CI の `guarded-paths` がここを突き合わせる
-  入口になる。テストの追加だけなら「なし」でよい。
+  `.claude/hooks/`、lint の設定、E2E の前提（`packages/db/src/seed.ts`・`apps/e2e/global-setup.ts`）を変えたら、
+  何をなぜ変えたかを書く。AI レビューと `/review-pr` が、ここを差分と突き合わせる。テストの追加だけなら「なし」でよい。
 - **確認してほしいこと**: 判断を人に委ねた点、自信のない点。
 
 完成した PR は draft にしない（E2E と AI レビューは draft では動かない）。途中で見せたいときだけ `--draft` で作る。
@@ -76,7 +76,6 @@ base は `main` にする。別のブランチを base にした PR は `ci-gate
 | --------------- | ---------------------------------------------------------------------------------------------- |
 | `check`         | ログを読んで直す                                                                               |
 | `e2e`           | run のサマリーに差分の出た画面と artifact へのリンクがある。`gh run download` で落として原因を直す |
-| `guarded-paths` | 保護対象を変えたことを示すだけで、マージは止めない。PR 本文で申告していれば対応不要            |
 | `acceptance-tests` | 受け入れテストを変えた PR で、人の承認を待っている。ユーザーに承認を頼む（`acceptance-tests` skill）。エージェントは `/approve-tests` を書かない |
 | `ci-gate`       | 上のどれかの結果。個別のチェックを見る                                                         |
 | `ai-review`     | 判定が `needs-human`。PR の「AI レビュー」の指摘を読み、正しいものは直す。「確認できていない」と書かれた点も、自分で調べる。直さないものは理由を PR に返信し、人に判断を頼む |

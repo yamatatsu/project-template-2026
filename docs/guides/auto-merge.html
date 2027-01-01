@@ -691,11 +691,11 @@
                   <td><code>apps/iac/</code></td>
                 </tr>
                 <tr>
-                  <th scope="row">CI・検査の設定</th>
+                  <th scope="row">CI・検査の設定と前提</th>
                   <td>
                     <code>.github/</code
                     >、<code>vite.config.ts</code>、<code>tsconfig*.json</code>、E2E と docker
-                    の設定
+                    の設定、E2E の seed
                   </td>
                   <td>検査そのものを弱められる</td>
                 </tr>
@@ -763,18 +763,9 @@
                   <td>今の受け入れテストの中身を、人が承認しているか</td>
                   <td>自動ではマージしない</td>
                 </tr>
-                <tr>
-                  <th scope="row"><code>guarded-paths</code></th>
-                  <td>既存のテスト・基準画像・seed・CI や lint の設定を変えていないか</td>
-                  <td>何も止めない。赤くして目立たせるだけ</td>
-                </tr>
               </tbody>
             </table>
           </div>
-          <p>
-            <code>guarded-paths</code> が赤いときは、PR 本文の「テスト・基準画像・CI
-            設定の変更」に理由が書かれているかを見る。書かれていれば、赤いままでよい。
-          </p>
           <p>
             draft の間は E2E と AI レビューを省く。アプリに関わる変更の draft では、E2E
             をまだ流していないので
