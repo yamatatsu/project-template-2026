@@ -79,8 +79,24 @@ Vite はポートが使用中なら別ポートに逃げずに起動を失敗さ
 
 **git worktree で並列に作業するときは、`cp` の代わりに `vp run local:env` で `.env` を作る。** 他の worktree の
 `.env` と使用中のポートを避けたポートの組を選び、接続先 URL と Cookie 名も合わせて書く（既存の `.env` は
-上書きしない）。docker-compose のプロジェクトは worktree のディレクトリ名で分かれるので、コンテナと DB も
-worktree ごとに別になる（[ADR 0015](docs/adr/0015-worktree-local-env-and-e2e-db-reset.md)）。
+上書きしない）。docker-compose のプロジェクト名（`COMPOSE_PROJECT_NAME`）も worktree の絶対パスから決めて書くので、
+ディレクトリ名が同じでも、コンテナと DB は worktree ごとに別になる
+（[ADR 0015](docs/adr/0015-worktree-local-env-and-e2e-db-reset.md)）。
+
+#### 既存の `.env` の移行
+
+`COMPOSE_PROJECT_NAME` の無い `.env` はそのまま使えるが、プロジェクト名はディレクトリ名のままになる。同じ名前の
+ディレクトリに別の worktree や clone があると DB を共有し、片方の `vp run e2e` がもう片方の DB を消す。
+当てはまるなら、片方の `.env` を次の順で作り直す。**作り直した側の DB とファイルの中身は引き継がれず、空から始まる。**
+
+1. 作り直す側で `docker compose --profile e2e down` を流す（共有しているので、相手側のコンテナも止まる）。
+2. **相手側で `vp run local:up` を流し、起動したままにする。** 別の clone の `.env` は `local:env` から見えず、
+   止まっていると同じポートを選んで、また DB を取り違えることがある。
+3. 作り直す側で `.env` を消し（手で変えた値は控えておく）、`vp run local:env` → `vp run local:up` →
+   `vp run db:migrate` を流す。
+
+1 を忘れると、古いコンテナがポートをふさぎ続ける。`docker compose -p <古いプロジェクト名> --profile e2e down` で止めて、
+2 からやり直す（古い名前は `docker compose ls` で確かめる）。古いボリュームは、相手側が使っているので消さない。
 
 `.env` を用意せずに `vp run dev` すると、バックエンドは起動時の設定検証（`loadAuthConfigFromEnv`）で
 即座に落ちる。`vp run db:migrate` は初回とスキーマ変更時のみ必要。`vp run db:seed` は任意で、何度流しても

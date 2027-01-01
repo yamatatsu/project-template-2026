@@ -1,15 +1,17 @@
 // `.env.example` から、この worktree 用の `.env` を作る（`vp run local:env`）。
 //
-// worktree ごとに docker-compose のプロジェクト（＝コンテナとボリューム）は分かれるが、ホスト側のポートは
-// 全 worktree で 1 つの名前空間を共有する。既定値のまま並べると後から起動した方が失敗するので、他の
-// worktree の `.env` が使っているポートと、いま実際に使われているポートの両方を避けた組を選ぶ。
+// docker-compose のプロジェクト（＝コンテナとボリューム）の名前も、ホスト側のポートも、マシン全体で 1 つの
+// 名前空間を共有する。プロジェクト名は worktree の絶対パスから決める。ポートは、既定値のまま並べると後から
+// 起動した方が失敗するので、他の worktree の `.env` が使っているポートと、いま実際に使われているポートの
+// 両方を避けた組を選ぶ。
 //
 // 既存の `.env` は上書きしない（手で変えた値を黙って失わないため）。作り直すときは消してから流す。
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const PORT_KEYS = [
   'DB_PORT',
@@ -46,8 +48,10 @@ if (!ports) {
   process.exit(1);
 }
 
-writeFileSync(envPath, render(example, defaults, ports));
+const projectName = composeProjectName(root);
+writeFileSync(envPath, render(example, defaults, ports, projectName));
 console.log(`${envPath} を作成した。`);
+console.log(`  COMPOSE_PROJECT_NAME=${projectName}`);
 for (const key of PORT_KEYS) console.log(`  ${key}=${ports[key]}`);
 
 async function pickPorts(base: Ports, reserved: Set<number>): Promise<Ports | undefined> {
@@ -79,15 +83,30 @@ function portsUsedByOtherWorktrees(): Set<number> {
 }
 
 /**
+ * 既定の名前（ディレクトリ名）では、親が違って名前が同じ worktree や clone が DB を共有し、片方の E2E が
+ * もう片方の DB を消す。絶対パスのハッシュで分け、`docker ps` で見分けられるようディレクトリ名も残す。
+ */
+function composeProjectName(path: string): string {
+  // compose が許すのは小文字の英数字と - _ だけで、先頭は英数字に限る。
+  const label = basename(path)
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]/g, '')
+    .replace(/^[_-]+/, '');
+  const hash = createHash('sha256').update(path).digest('hex').slice(0, 8);
+  return label ? `${label}-${hash}` : hash;
+}
+
+/**
  * `.env.example` の行を書き換える。ポートの変数そのものに加え、接続先 URL に埋め込まれたポートも
  * 置き換える（Node の `--env-file` は `${VAR}` を展開しないので、URL 側は値で持つしかない）。
  */
-function render(template: string, from: Ports, to: Ports): string {
+function render(template: string, from: Ports, to: Ports, project: string): string {
   return template
     .split('\n')
     .map((line) => {
       if (line.startsWith('#') || !line.includes('=')) return line;
       const key = line.slice(0, line.indexOf('='));
+      if (key === 'COMPOSE_PROJECT_NAME') return `${key}=${project}`;
       if (isPortKey(key)) return `${key}=${to[key]}`;
       // Cookie はポートを区別しないので、同じブラウザで複数の worktree を開くとセッションを上書きし合う。
       if (key === 'COOKIE_NAME' && to.DEV_PORT !== from.DEV_PORT)
@@ -141,17 +160,25 @@ function isPortKey(key: string): key is PortKey {
 }
 
 /**
- * 0.0.0.0 と 127.0.0.1 の両方で bind を試す。macOS では 127.0.0.1 だけで待ち受けているプロセスが
- * いても 0.0.0.0 の bind は成功するため、片方だけでは使用中を見落とす。
+ * 0.0.0.0・127.0.0.1・::1 のすべてで bind を試す。macOS では 127.0.0.1 だけで待ち受けているプロセスが
+ * いても 0.0.0.0 の bind は成功し、::1 だけで待ち受けているプロセス（Vite の既定など）がいても IPv4 の
+ * bind は成功するため、どれかを省くと使用中を見落とす。
  */
 async function isFree(port: number): Promise<boolean> {
-  return (await canListen(port, '0.0.0.0')) && (await canListen(port, '127.0.0.1'));
+  return (
+    (await canListen(port, '0.0.0.0')) &&
+    (await canListen(port, '127.0.0.1')) &&
+    (await canListen(port, '::1'))
+  );
 }
 
 function canListen(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
-    server.once('error', () => resolve(false));
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      // IPv6 が無効な環境では ::1 自体が無い。使用中とみなすと、どのポートも選べなくなる。
+      resolve(error.code === 'EADDRNOTAVAIL' || error.code === 'EAFNOSUPPORT');
+    });
     server.listen(port, host, () => server.close(() => resolve(true)));
   });
 }

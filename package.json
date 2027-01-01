@@ -13,7 +13,7 @@
     "e2e": "vp run @icasu/e2e#e2e",
     "e2e:update-snapshots": "vp run @icasu/e2e#e2e:update-snapshots",
     "db:up": "docker compose up -d",
-    "db:down": "docker compose down",
+    "db:down": "docker compose --profile e2e down",
     "local:env": "node scripts/local-env.ts",
     "local:up": "docker compose up -d --wait",
     "db:generate": "vp run @icasu/db#db:generate",
