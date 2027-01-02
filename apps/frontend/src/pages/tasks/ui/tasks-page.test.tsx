@@ -38,6 +38,8 @@ vi.mock('@/shared/api', () => ({
           $get: (...args: unknown[]) => detailGet(...args),
           $put: vi.fn(),
           $delete: (...args: unknown[]) => taskDelete(...args),
+          // コメントは本テストの関心外なので、無い状態で固定する。
+          comments: { $get: () => Promise.resolve(rpcResponse({ items: [] })), $post: vi.fn() },
         },
       },
     ),

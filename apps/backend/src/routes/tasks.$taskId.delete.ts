@@ -14,8 +14,10 @@ export default new Hono().delete(
     const { id } = c.req.valid('param');
 
     const removed = await removeTask(id);
-    if (!removed) {
-      return c.json({ error: 'Task not found' }, 404);
+    if (!removed.ok) {
+      return removed.error === 'not-found'
+        ? c.json({ error: 'Task not found' }, 404)
+        : c.json({ error: 'Version conflict', entity: 'task', id }, 409);
     }
 
     audit(c, 'task.deleted', { target: { type: 'task', id } });

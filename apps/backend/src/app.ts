@@ -12,6 +12,8 @@ import fileList from './routes/files.list.ts';
 import filePost from './routes/files.post.ts';
 import fileSearch from './routes/files.search.get.ts';
 import me from './routes/me.get.ts';
+import taskCommentList from './routes/tasks.$taskId.comments.list.ts';
+import taskCommentPost from './routes/tasks.$taskId.comments.post.ts';
 import taskDelete from './routes/tasks.$taskId.delete.ts';
 import taskGet from './routes/tasks.$taskId.get.ts';
 import taskPut from './routes/tasks.$taskId.put.ts';
@@ -46,6 +48,8 @@ export function createApp(config: AppConfig) {
     .route('/', taskPost)
     .route('/', taskPut)
     .route('/', taskDelete)
+    .route('/', taskCommentList)
+    .route('/', taskCommentPost)
     .route('/', fileList)
     .route('/', fileSearch)
     .route('/', filePost)

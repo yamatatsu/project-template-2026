@@ -52,16 +52,26 @@ const DSQL_OCC_MESSAGES = {
  * `run` の間だけ、`table` への書き込みを DSQL の OCC と同じエラーで失敗させる。PGlite では競合を起こせ
  * ないので、トリガーで代わりに投げる。DSQL は競合を commit 時に検出するため、遅延制約トリガーで commit まで
  * 遅らせる。
+ *
+ * `times` を渡すと、その回数だけ失敗させた後は成功させる（再試行の検証用）。
  */
 export async function withDsqlOccError<T>(
   db: TestDb,
-  { table, code }: { table: Table; code: keyof typeof DSQL_OCC_MESSAGES },
+  { table, code, times }: { table: Table; code: keyof typeof DSQL_OCC_MESSAGES; times?: number },
   run: () => Promise<T>,
 ): Promise<T> {
   const { sql } = await import('drizzle-orm');
+  // シーケンスは rollback されても戻らないので、中断されたトランザクションの回数を数えられる。
+  await db.execute(sql`CREATE SEQUENCE occ_error_count`);
+  const condition = times === undefined ? 'true' : `nextval('occ_error_count') <= ${times}`;
   await db.execute(sql`
     CREATE FUNCTION raise_occ_error() RETURNS trigger LANGUAGE plpgsql AS ${sql.raw(
-      `$$ BEGIN RAISE EXCEPTION '${DSQL_OCC_MESSAGES[code]}' USING ERRCODE = '40001'; END $$`,
+      `$$ BEGIN
+        IF ${condition} THEN
+          RAISE EXCEPTION '${DSQL_OCC_MESSAGES[code]}' USING ERRCODE = '40001';
+        END IF;
+        RETURN NULL;
+      END $$`,
     )}
   `);
   await db.execute(sql`
@@ -72,6 +82,7 @@ export async function withDsqlOccError<T>(
     return await run();
   } finally {
     await db.execute(sql`DROP FUNCTION raise_occ_error CASCADE`);
+    await db.execute(sql`DROP SEQUENCE occ_error_count`);
   }
 }
 

@@ -1,3 +1,6 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { err, ok, type Result } from '@icasu/simple-result';
 import { type Column, sql } from 'drizzle-orm';
 
 // レコードのメタデータ（版・監査タイムスタンプ）は業務ルールと直交する永続化の関心なので、
@@ -46,6 +49,38 @@ export async function nullOnDataConflict<T>(write: () => Promise<T>): Promise<T 
     if (isDataConflictError(cause)) return null;
     throw cause;
   }
+}
+
+/**
+ * トランザクションが直列化の失敗（SQLSTATE 40001）で中断されたら、全体を最初からやり直す。回数を使い切ったら
+ * `'conflict'` を返す。`run` は毎回読み直すので、何度実行してもよい操作だけを渡す。使ってよい操作は
+ * docs/specs/optimistic-lock.md「DSQL の OCC abort」で決めている。
+ *
+ * 判定に OC コードを使わない。DSQL のコードは調査用で、今後増えうる。どの種類でもやり直せばよい。
+ */
+export async function retryOnSerializationFailure<T>(
+  run: () => Promise<T>,
+): Promise<Result<T, 'conflict'>> {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      // 前の試行が失敗したときだけ次を始めるので、並行にはできない。
+      // oxlint-disable-next-line no-await-in-loop
+      return ok(await run());
+    } catch (cause) {
+      if (!isSerializationFailure(cause)) throw cause;
+    }
+    // ぶつかった相手と同じ間隔でやり直すと、またぶつかる。待ち時間を散らす。
+    // oxlint-disable-next-line no-await-in-loop
+    if (attempt < MAX_ATTEMPTS) await sleep(Math.random() * RETRY_BASE_DELAY_MS * 2 ** attempt);
+  }
+  return err('conflict');
+}
+
+const MAX_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 25;
+
+function isSerializationFailure(cause: unknown): boolean {
+  return findDriverError(cause)?.code === PG_SERIALIZATION_FAILURE_CODE;
 }
 
 /**

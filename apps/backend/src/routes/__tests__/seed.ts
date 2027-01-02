@@ -1,4 +1,13 @@
-import type { FileNodeRow, NewFileNodeRow, NewTask, NewUser, Task, User } from '@icasu/db/schema';
+import type {
+  FileNodeRow,
+  NewFileNodeRow,
+  NewTask,
+  NewTaskComment,
+  NewUser,
+  Task,
+  TaskComment,
+  User,
+} from '@icasu/db/schema';
 
 import { newRowColumns } from '../../__tests__/support.ts';
 
@@ -33,6 +42,27 @@ export async function seedTask(
     .returning();
   if (!row) {
     throw new Error('failed to seed task');
+  }
+  return row;
+}
+
+/** task_comments を 1 行 seed して返す（コメントのルートとタスク削除のテスト用）。 */
+export async function seedTaskComment(
+  db: Db,
+  values: Partial<NewTaskComment> & Pick<NewTaskComment, 'taskId'>,
+): Promise<TaskComment> {
+  const { taskCommentsTable } = await import('@icasu/db/schema');
+  const [row] = await db
+    .insert(taskCommentsTable)
+    .values({
+      ...newRowColumns(),
+      body: 'seeded comment',
+      ...values,
+      createdBy: values.createdBy ?? DEFAULT_CREATED_BY,
+    })
+    .returning();
+  if (!row) {
+    throw new Error('failed to seed task comment');
   }
   return row;
 }

@@ -44,14 +44,16 @@ API は 3 つの原則で組む。
 パスとメソッドをエンコードする（`.`＝パス区切り、`$xxx`＝動的セグメント、末尾＝操作。
 TanStack Router / Remix のフラットルート規約相当）。
 
-| ファイル                         | エンドポイント              |
-| -------------------------------- | --------------------------- |
-| `routes/me.get.ts`               | `GET /me`（現在のユーザー） |
-| `routes/tasks.list.ts`           | `GET /tasks`（一覧取得）    |
-| `routes/tasks.post.ts`           | `POST /tasks`（作成）       |
-| `routes/tasks.$taskId.get.ts`    | `GET /tasks/:id`            |
-| `routes/tasks.$taskId.put.ts`    | `PUT /tasks/:id`            |
-| `routes/tasks.$taskId.delete.ts` | `DELETE /tasks/:id`         |
+| ファイル                                | エンドポイント              |
+| --------------------------------------- | --------------------------- |
+| `routes/me.get.ts`                      | `GET /me`（現在のユーザー） |
+| `routes/tasks.list.ts`                  | `GET /tasks`（一覧取得）    |
+| `routes/tasks.post.ts`                  | `POST /tasks`（作成）       |
+| `routes/tasks.$taskId.get.ts`           | `GET /tasks/:id`            |
+| `routes/tasks.$taskId.put.ts`           | `PUT /tasks/:id`            |
+| `routes/tasks.$taskId.delete.ts`        | `DELETE /tasks/:id`         |
+| `routes/tasks.$taskId.comments.list.ts` | `GET /tasks/:id/comments`   |
+| `routes/tasks.$taskId.comments.post.ts` | `POST /tasks/:id/comments`  |
 
 ディレクトリを掘らずファイル名だけでパスとメソッドが一意に分かるのが狙い。`$taskId` はファイル名上の
 可読名にすぎず、**真実の源は各ファイル内の `'/tasks/:id'`**（`createApp` が各 default export を
@@ -89,7 +91,7 @@ API を `find`/`add`/`save`/`remove` でそろえ、SQL/CRUD 動詞（`select`/`
 - `add*` —— factory が組んだ新規状態を追加。CAS 不要。記録メタデータ（版の起点・タイムスタンプ）を打つ。
 - `save*` —— 次状態を基底版条件の CAS で書き戻す（競合で書けなければ「保存できず」を返す）。版は CAS を
   通った書き込みだけが `+1` 進め、`updatedAt` もここで打つ。
-- `remove*` —— 1 件削除し成否だけ返す。楽観ロックは掛けない（[楽観ロック](optimistic-lock.md)）。
+- `remove*` —— 対象を、それに従属する行（タスクのコメントなど）ごと取り除く。失敗の理由が複数あれば `Result` で返す。楽観ロックは掛けない（[楽観ロック](optimistic-lock.md)）。
 
 ### 記録メタデータをドメイン型に持たせない理由
 

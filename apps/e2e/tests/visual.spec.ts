@@ -33,6 +33,32 @@ for (const [device, viewport] of Object.entries(viewports)) {
       await expectScreen(page, `task-detail-${device}`);
     });
 
+    test('タスク詳細（コメントあり）', async ({ page }) => {
+      // 投稿日時は実行のたびに変わるので、コメントの応答だけを固定の内容に差し替える。
+      await page.route('**/api/tasks/*/comments', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              commentResponse({
+                id: '1',
+                createdByUserSub: 'member-user',
+                body: '手順書の 2 章が古いようです。\n\n・画面の名前\n・ボタンの位置',
+              }),
+              commentResponse({
+                id: '2',
+                createdByUserSub: 'admin-user',
+                body: `直しました。 https://example.com/${'long-path/'.repeat(20)}`,
+              }),
+            ],
+          },
+        }),
+      );
+      await page.goto('/tasks');
+      await page.getByRole('link', { name: 'サンプルタスク #2', exact: true }).click();
+      await expect(page.getByText('直しました。')).toBeVisible();
+      await expectScreen(page, `task-detail-comments-${device}`);
+    });
+
     test('タスク作成フォーム', async ({ page }) => {
       await page.goto('/tasks/new');
       await expect(page.getByRole('heading', { name: 'タスクを作成' })).toBeVisible();
@@ -88,6 +114,16 @@ test.describe('member', () => {
     });
   }
 });
+
+function commentResponse(comment: { id: string; createdByUserSub: string; body: string }) {
+  const at = '2026-07-01T00:00:00.000Z';
+  return {
+    ...comment,
+    taskId: 'task',
+    createdBy: 'user',
+    meta: { version: 1, createdAt: at, updatedAt: at },
+  };
+}
 
 async function expectScreen(page: Page, name: string): Promise<void> {
   // 読み込み中の表示やフォントの差し替えが残った状態で撮らない。

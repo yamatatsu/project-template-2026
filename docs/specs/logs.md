@@ -82,27 +82,28 @@
 
 ### 仕掛け所
 
-| レイヤ        | 場所                                                 | イベント                                                                                  |
-| ------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 認証（authN） | `packages/backend-auth`                              | `auth.login.succeeded` / `auth.login.failed` / `auth.logout` / `auth.session.invalidated` |
-| 認可（authZ） | `apps/backend/src/middleware/auth.ts`                | `authz.denied`（403）/ `user.provisioned`（JIT）                                          |
-| データ変更    | `apps/backend/src/routes/tasks.{post,put,delete}.ts` | `task.created` / `task.updated` / `task.deleted`                                          |
-| 権限変更      | `apps/backend/src/routes/users.$userId.put.ts`       | `user.role_changed`（role が実際に変わったときだけ）                                      |
-| ファイル変更  | `apps/backend/src/routes/files.*.ts`                 | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted`         |
+| レイヤ        | 場所                                                     | イベント                                                                                  |
+| ------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 認証（authN） | `packages/backend-auth`                                  | `auth.login.succeeded` / `auth.login.failed` / `auth.logout` / `auth.session.invalidated` |
+| 認可（authZ） | `apps/backend/src/middleware/auth.ts`                    | `authz.denied`（403）/ `user.provisioned`（JIT）                                          |
+| データ変更    | `apps/backend/src/routes/tasks.{post,put,delete}.ts`     | `task.created` / `task.updated` / `task.deleted`                                          |
+| データ変更    | `apps/backend/src/routes/tasks.$taskId.comments.post.ts` | `comment.created`（`detail` は `taskId` だけ）                                            |
+| 権限変更      | `apps/backend/src/routes/users.$userId.put.ts`           | `user.role_changed`（role が実際に変わったときだけ）                                      |
+| ファイル変更  | `apps/backend/src/routes/files.*.ts`                     | `file.created` / `file.uploaded` / `file.renamed` / `file.moved` / `file.deleted`         |
 
 認証イベントが監査ログの中核で、不正アクセス検知の材料はほぼここに出る。次点が `authz.denied`
 （権限の無い操作の試行）。
 
 ### 記録しないもの（と、その理由）
 
-| 対象                 | 理由                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 読み取り（`GET`）    | 量が跳ね上がる一方、tasks は機微データではない。機微データを扱う要件が出たら `task.read` を足す                                       |
-| 404 / 409            | アクセスログの status から追える。409 は「他人の更新に負けた」だけで不正の兆候ではない                                                |
-| Cookie が無い 401    | ログイン前の正常な状態で、全訪問者が踏む。Cookie があるのにセッションが無い／リフレッシュ失敗だけを `auth.session.invalidated` に残す |
-| 本文（`title` など） | ユーザーが書いた内容。`task.updated` は版と status の**遷移だけ**を `detail` に残す                                                   |
-| email                | identity の真実源は IdP で `users` にも持たせていない。監査の主体も `userSub` に統一する                                              |
-| リクエスト全体       | ヘッダ・本文をまとめて吐かない（Cookie・認可コード・ボディが丸ごと落ちる）。アクセスログは method / path / status に限る              |
+| 対象                                | 理由                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 読み取り（`GET`）                   | 量が跳ね上がる一方、tasks は機微データではない。機微データを扱う要件が出たら `task.read` を足す                                       |
+| 404 / 409                           | アクセスログの status から追える。409 は「他人の更新に負けた」だけで不正の兆候ではない                                                |
+| Cookie が無い 401                   | ログイン前の正常な状態で、全訪問者が踏む。Cookie があるのにセッションが無い／リフレッシュ失敗だけを `auth.session.invalidated` に残す |
+| 本文（`title`・コメントの本文など） | ユーザーが書いた内容。`task.updated` は版と status の**遷移だけ**を `detail` に残す                                                   |
+| email                               | identity の真実源は IdP で `users` にも持たせていない。監査の主体も `userSub` に統一する                                              |
+| リクエスト全体                      | ヘッダ・本文をまとめて吐かない（Cookie・認可コード・ボディが丸ごと落ちる）。アクセスログは method / path / status に限る              |
 
 「試行して失敗した」ものを全部残すのではなく、**不正の兆候になるものだけ残す**という切り分け。
 

@@ -2,8 +2,14 @@ import { eq } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { migrateTestDb, seedSessionUser, testSession, withSession } from '../__tests__/support.ts';
-import { seedTask } from './__tests__/seed.ts';
+import {
+  migrateTestDb,
+  seedSessionUser,
+  testSession,
+  withDsqlOccError,
+  withSession,
+} from '../__tests__/support.ts';
+import { seedTask, seedTaskComment } from './__tests__/seed.ts';
 
 vi.mock('@icasu/db/client', () =>
   import('../__tests__/support.ts').then((m) => m.createTestDbModule()),
@@ -19,7 +25,7 @@ const client = testClient(
   withSession((await import('./tasks.$taskId.delete.ts')).default, testSession()),
 );
 const { db } = await import('@icasu/db/client');
-const { tasksTable, usersTable } = await import('@icasu/db/schema');
+const { taskCommentsTable, tasksTable, usersTable } = await import('@icasu/db/schema');
 const { auditLog } = await import('@icasu/logger');
 
 beforeAll(() => migrateTestDb(db));
@@ -29,6 +35,8 @@ beforeEach(async () => {
   await seedSessionUser(db, 'admin');
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.delete(taskCommentsTable);
   await db.delete(tasksTable);
   await db.delete(usersTable);
 });
@@ -77,5 +85,75 @@ describe('DELETE /tasks/:id', () => {
     });
 
     expect(auditLog).not.toHaveBeenCalled();
+  });
+
+  it('deletes the comments of the task and keeps those of other tasks', async () => {
+    const target = await seedTask(db, { title: 'delete me' });
+    const other = await seedTask(db, { title: 'keep me' });
+    await seedTaskComment(db, { taskId: target.id });
+    await seedTaskComment(db, { taskId: target.id });
+    const kept = await seedTaskComment(db, { taskId: other.id });
+
+    const res = await client.tasks[':id'].$delete({ param: { id: target.id } });
+
+    expect(res.status).toBe(200);
+    const remaining = await db.select().from(taskCommentsTable);
+    expect(remaining.map(({ id }) => id)).toEqual([kept.id]);
+  });
+
+  describe('when DSQL aborts the transaction (SQLSTATE 40001)', () => {
+    // OC001 でも再試行することで、判定が OC コードに依らないことも確かめる。
+    it.each(['OC000', 'OC001'] as const)(
+      'retries on %s, then deletes the task and records one audit event',
+      async (code) => {
+        const created = await seedTask(db, { title: 'delete me' });
+        await seedTaskComment(db, { taskId: created.id });
+        const transaction = vi.spyOn(db, 'transaction');
+
+        const res = await withDsqlOccError(db, { table: tasksTable, code, times: 2 }, () =>
+          client.tasks[':id'].$delete({ param: { id: created.id } }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(transaction).toHaveBeenCalledTimes(3);
+        expect(await db.select().from(tasksTable)).toHaveLength(0);
+        expect(await db.select().from(taskCommentsTable)).toHaveLength(0);
+        expect(auditLog).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('deletes a comment that was added by the transaction it conflicted with', async () => {
+      const created = await seedTask(db, { title: 'delete me' });
+      vi.spyOn(db, 'transaction').mockImplementationOnce(async () => {
+        await seedTaskComment(db, { taskId: created.id });
+        throw Object.assign(new Error('conflict'), { code: '40001' });
+      });
+
+      const res = await client.tasks[':id'].$delete({ param: { id: created.id } });
+
+      expect(res.status).toBe(200);
+      expect(await db.select().from(taskCommentsTable)).toHaveLength(0);
+    });
+
+    it('returns 409 and deletes nothing when every attempt fails', async () => {
+      const created = await seedTask(db, { title: 'delete me' });
+      await seedTaskComment(db, { taskId: created.id });
+      const transaction = vi.spyOn(db, 'transaction');
+
+      const res = await withDsqlOccError(db, { table: tasksTable, code: 'OC000' }, () =>
+        client.tasks[':id'].$delete({ param: { id: created.id } }),
+      );
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: 'Version conflict',
+        entity: 'task',
+        id: created.id,
+      });
+      expect(transaction).toHaveBeenCalledTimes(3);
+      expect(await db.select().from(tasksTable)).toHaveLength(1);
+      expect(await db.select().from(taskCommentsTable)).toHaveLength(1);
+      expect(auditLog).not.toHaveBeenCalled();
+    });
   });
 });
