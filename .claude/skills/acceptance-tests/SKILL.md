@@ -15,10 +15,25 @@ description: このリポジトリ（project-template-2026）で、Issue の受�
 
 新しい条件のテストは、既存のファイルに足さず、新しいファイルに書く。
 
-## 1. 受け入れ条件をそろえる
+## 1. 着手してよいかを確かめ、受け入れ条件をそろえる
 
+Issue の状態はラベルで表す（意味は [運用ガイド](../../../docs/guides/auto-merge.html)「Issue の状態を表すラベル」）。
+
+- 着手の前に、対象かを判定する。
+
+  ```sh
+  REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) node .github/scripts/issue-ready.mjs check <番号>
+  ```
+
+  `startable` が `false` なら、`reasons` をユーザーに伝え、進めてよいかを聞く。その Issue に着手するよう理由を知ったうえで
+  言われたら、`ready` が無くても進めてよい。**エージェントは `ready` を付けない**（hook で拒否される）。
+
+- 着手したら「作業中」にする: `gh issue edit <番号> --remove-label ready,needs-decision --add-label in-progress`
+- 人に聞かないと進められず、作業を止めるときは「人の判断待ち」にする:
+  `gh issue edit <番号> --remove-label ready,in-progress --add-label needs-decision`。聞きたいことを Issue にコメントする。
+  答えをもらって再開するときは、「作業中」に戻す。
 - `gh issue view <番号>` で読む。Issue が無ければ、[テンプレート](../../../.github/ISSUE_TEMPLATE/feature.md)の
-  見出しで下書きし、ユーザーに見せて了承を得てから作る。
+  見出しで下書きし、ユーザーに見せて了承を得てから作る。ラベルは付けない（下書きの状態になる）。
 - 判定できない条件（「使いやすく」など）や、権限・空・エラーのときの抜けは、テストで勝手に決めずにユーザーに聞く。
 - `apps/e2e/tests/acceptance/` を条件の言葉で検索し、**新しい条件と両立しない既存のテスト**を先に見つける。
   見つけたらユーザーに伝え、仕様の変更だと確かめてから同じ PR で直す。
