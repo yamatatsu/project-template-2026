@@ -277,17 +277,53 @@ CI=true vp install --frozen-lockfile --ignore-scripts -- --store-dir "$PWD/.stor
 
 ### GitHub リポジトリの設定
 
-このテンプレートから公開リポジトリを作ったら、オーナーが次を 1 回だけ実行する。GitHub は公開リポジトリで
-`pull_request_target` を既定で止めるため、許可しないと受け入れテストの承認（`acceptance-approval.yml`）が
-`startup_failure` になる。非公開リポジトリでは要らない。
+このテンプレートからリポジトリを作ったら、オーナーが次を 1 回だけ行う。
+
+#### `pull_request_target` を許可する（公開リポジトリだけ）
+
+GitHub は公開リポジトリで `pull_request_target` を既定で止める。許可しないと、受け入れテストの承認
+（`acceptance-approval.yml`）と AI レビュー（`ai-review.yml`）が `startup_failure` になる。
 
 ```bash
 echo '{"name":"allow-acceptance-approval","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/acceptance-approval.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target","issue_comment"]}}]}' |
   gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/{owner}/{repo}/actions/policies" --input -
+
+echo '{"name":"allow-ai-review","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/ai-review.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target","issue_comment","workflow_dispatch"]}}]}' |
+  gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/{owner}/{repo}/actions/policies" --input -
 ```
 
-対象をこのワークフローだけに絞ること。絞らずに作ると、許可した以外のイベントで動く CI などが止まる。設定した内容は
+対象をそれぞれのワークフローだけに絞ること。絞らずに作ると、許可した以外のイベントで動く CI などが止まる。設定した内容は
 リポジトリの Settings → Actions → Policies で確かめられる。
+
+#### AI レビューのトークンを登録する
+
+Claude のトークンは、main の run だけが使える environment `claude` に置く。リポジトリの secret に置くと、ブランチに足した
+ワークフローから読める（[ADR 0025](docs/adr/0025-ai-review-on-pull-request-target.md)）。
+
+```bash
+# 1. environment を作り、使えるブランチを main だけにする
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT "repos/{owner}/{repo}/environments/claude" --input -
+gh api -X POST "repos/{owner}/{repo}/environments/claude/deployment-branch-policies" -f name=main -f type=branch
+
+# 2. トークンを作り、environment に登録する（値は入力を求められたときに貼る）
+claude setup-token
+gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude
+```
+
+environment は、ワークフローが動く前に作る。無いまま動くと、ブランチの制限が無いものを GitHub が自動で作る。
+
+トークンをリポジトリの secret に置いているリポジトリを移すときは、次の順に行う。この順なら、途中でもレビューは止まらない。
+
+1. 上のポリシー `allow-ai-review` を、`allowed_events` に `"pull_request"` を足して作る。足さないと、3 が済むまで今の
+   ワークフローが止まる。
+2. 上の手順で environment を作り、トークンを登録する。
+3. `ai-review.yml` を `pull_request_target` で動かす変更を main に入れる。
+4. 新しく開いた PR に、AI レビューの判定が付くことを確かめる。
+5. リポジトリの secret を消す: `gh secret delete CLAUDE_CODE_OAUTH_TOKEN`
+6. Settings → Actions → Policies で、`allow-ai-review` から `pull_request` を外す。
+
+#### 自動マージを有効にする
 
 検査と AI の判定がそろった PR の自動マージ（`auto-merge.yml`）は、既定では判定を run の summary に出すだけで、マージは
 しない。有効にするには、Settings → Secrets and variables → Actions の Variables タブで、リポジトリ変数 `AUTO_MERGE` を
