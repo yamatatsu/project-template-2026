@@ -1,0 +1,126 @@
+name: Issue review
+
+# 着手前の Issue の受け入れ条件を AI に点検させ、あいまいさ・抜け・依存・重複をコメントさせる。人が `ready`（着手可）を
+# 付ける前の判断材料で、点検しなくても着手できる。書き込み権限のある人が Issue に `/review` とコメントして依頼する
+# （後ろに観点を書ける）。PR への `/review` は ai-review.yml が扱う。
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  # 公開リポジトリでは誰でもコメントできるので、依頼した人の権限を確かめてから、Claude を使うジョブを起こす。
+  accept:
+    # `/review` の後ろは空白か改行だけを認める。改行は CRLF のことがある。
+    if: >-
+      !github.event.issue.pull_request &&
+      (github.event.comment.body == '/review' ||
+       startsWith(github.event.comment.body, '/review ') ||
+       startsWith(github.event.comment.body, fromJSON('"/review\n"')) ||
+       startsWith(github.event.comment.body, fromJSON('"/review\r\n"')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      allowed: ${{ steps.permission.outputs.allowed }}
+    steps:
+      - name: 依頼した人の書き込み権限を確かめ、あれば 👍 を付ける
+        id: permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          # author_association の COLLABORATOR と MEMBER には、読み取りだけの人も含まれるので使わない。
+          permission=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin | write) ;;
+            *)
+              echo "書き込み権限が無いので点検しない（$permission）"
+              exit 0
+              ;;
+          esac
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
+
+  # Issue の文章を読む AI には、書き込みの権限も、コマンドや通信の道具も渡さない。文章に何が書かれていても、本文やラベルを
+  # 変えたり、外へ送ったりできない。
+  review:
+    needs: accept
+    if: needs.accept.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      outcome: ${{ steps.claude.outcome }}
+      result: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 材料と指示をそろえる
+        id: input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node .github/scripts/issue-review.mjs collect "$ISSUE_NUMBER"
+          {
+            echo 'prompt<<END_OF_PROMPT'
+            cat .github/prompts/issue-review.md
+            echo 'END_OF_PROMPT'
+            echo "schema=$(jq -c . .github/prompts/issue-review.schema.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        id: claude
+        # 失敗しても、終わらなかったことを次のジョブがコメントする。
+        continue-on-error: true
+        timeout-minutes: 15
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            ${{ steps.input.outputs.prompt }}
+
+            ## 依頼
+
+            書き込み権限のある人の依頼。`/review` の後ろに観点があれば、それも重点的に見る。
+
+            ${{ github.event.comment.body }}
+          # 道具を `--tools` で絞るので、許可の一覧に無い道具は AI から見えない。
+          claude_args: |
+            --model claude-opus-5-6
+            --permission-mode dontAsk
+            --max-turns 60
+            --tools "Read,Glob,Grep"
+            --allowedTools "Read,Glob,Grep"
+            --json-schema '${{ steps.input.outputs.schema }}'
+
+  post:
+    needs: [accept, review]
+    if: ${{ !cancelled() && needs.accept.outputs.allowed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 点検の結果をコメントする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REVIEW_OUTCOME: ${{ needs.review.outputs.outcome }}
+          STRUCTURED_OUTPUT: ${{ needs.review.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/issue-review.mjs post "$ISSUE_NUMBER"
