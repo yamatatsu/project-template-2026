@@ -153,6 +153,25 @@ test('コメントの投稿に失敗すると、エラーが表示され、入�
   await expect(commentInputOf(page)).toHaveValue('失敗しても残したいコメント');
 });
 
+test('コメントの投稿に失敗しても、もう一度「投稿」を押すと投稿できる', async ({
+  page,
+  taskUrl,
+}) => {
+  await page.goto(taskUrl);
+  await expect(commentsOf(page)).toBeVisible();
+  await page.route('**/*', async (route) => {
+    if (route.request().method() === 'POST') await route.fulfill({ status: 500 });
+    else await route.fallback();
+  });
+  await commentInputOf(page).fill('やり直して投稿したコメント');
+  await submitComment(page);
+  await expect(commentsOf(page).getByText('コメントの投稿に失敗しました')).toBeVisible();
+
+  await page.unroute('**/*');
+  await submitComment(page);
+  await expect(commentsOf(page)).toBeVisible();
+});
+
 /** 一覧のコメントが、この本文のものだけで、この順に並んでいることを確かめる。 */
 async function expectComments(page: Page, bodies: string[]): Promise<void> {
   // 配列を渡した toContainText は、ほかの項目が混ざっていても通る。件数も固定する。
