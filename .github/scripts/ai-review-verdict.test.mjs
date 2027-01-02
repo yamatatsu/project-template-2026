@@ -29,8 +29,9 @@ test('PR を作った後に編集された Issue があれば、人に渡す', (
 
 test('Refs でリンクした Issue も見る', () => {
   const issues = { 3: AFTER, 4: null };
-  assert.deepEqual(judge({ body: 'Refs #3', closing: [], issues }), EDITED);
-  assert.deepEqual(judge({ body: 'Refs #4, #3', closing: [], issues }), EDITED);
+  for (const link of ['#3', '#4, #3', '#4 #3', '#4 と #3', 'https://github.com/o/r/issues/3']) {
+    assert.deepEqual(judge({ body: `Refs ${link}`, closing: [], issues }), EDITED, link);
+  }
 });
 
 test('本文で触れただけの番号と、PR へのリンクは見ない', () => {

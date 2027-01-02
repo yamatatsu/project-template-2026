@@ -12,9 +12,9 @@ import { join, relative } from 'node:path';
 
 const REVIEW_DIR = '.ai-review';
 const ACCEPTANCE_DIR = 'apps/e2e/tests/acceptance';
-// 本文の `Closes #1`・`Refs #1, #2`。GitHub が返す「閉じる Issue」には `Refs` が含まれない。
-const ISSUE_LINKS =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+(#\d+(?:\s*[,、・]\s*#\d+)*)/giu;
+// GitHub が返す「閉じる Issue」には `Refs` が含まれない。見逃すと黙って合格になるので、並べ方や URL の書き方に
+// よらず、キーワードより後ろの行末までの番号をすべて拾う（拾いすぎても、人に渡ることがあるだけ）。
+const LINK_LINES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+(.*)/giu;
 
 function main() {
   const reasons = findReasons();
@@ -95,8 +95,10 @@ function changesAcceptanceTests() {
 }
 
 function findLinkedNumbers(body) {
-  const numbers = [...body.matchAll(ISSUE_LINKS)].flatMap(([, list]) => list.match(/\d+/gu));
-  return [...new Set(numbers.map(Number))];
+  const numbers = [...body.matchAll(LINK_LINES)].flatMap(([, rest]) =>
+    [...rest.matchAll(/(?:#|\/issues\/)(\d+)/gu)].map(([, number]) => Number(number)),
+  );
+  return [...new Set(numbers)];
 }
 
 function query(selection, number) {
