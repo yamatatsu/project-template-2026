@@ -55,13 +55,20 @@
 
 skill や `CLAUDE.md` を変えて次の run を操る手口は、人がマージする領域（ADR 0018）で防ぐ。
 
-2 行目の穴は今もある。`pull_request` の run は、PR 側の `ai-review-verdict.mjs` を `statuses: write` で実行する。エージェントの
-PR のレビューは `workflow_dispatch` で main のスクリプトを使うので通らないが、#136 で自動起動を有効にする前に、main の
-スクリプトを使うように直す。
+### 有効にする前に塞ぐ穴
+
+どちらも今からあり、使えるのは書き込み権限のある人だけである。#136 で自動起動を有効にする前に、[#141](https://github.com/yamatatsu/project-template-2026/issues/141) で塞ぐ。
+
+- **合格を偽れる**（2 行目）。`pull_request` の AI レビューは、PR 側の `ai-review-verdict.mjs` を `statuses: write` で実行する。
+  エージェントの PR のレビューは `workflow_dispatch` で main のスクリプトを使うので、この経路を通らない。
+- **Claude のトークンを、ブランチに足した workflow から読める。** リポジトリの secret にあるため。
+
+AI レビューを `pull_request_target` で起動し、トークンを main の run だけが使える environment に移す。environment が制限するのは
+run のブランチなので、`pull_request` のまま移すと、PR の run を許可することになり効果が無い。
 
 ### 残るリスク
 
-- **エージェントは、自分が動くための Claude のトークンを読める。** E2E に Docker が要り、同じマシンの root になれるため、
+- **エージェントは、自分が動くための Claude のトークンを読める。** environment に移しても変わらない。 E2E に Docker が要り、同じマシンの root になれるため、
   環境変数から消しても防ぎきれない。公開の PR や通信で外へ出せる。漏れたら使用量を消費されるが、リポジトリには書けない。
 - **テストや設定を弱める変更と、レビューする AI を誘導する文章は、今までどおり AI レビューだけが止める。**
 - **PR の作成者の名前では、エージェントとほかの workflow を区別できない。** ブランチの名前で区別する。
