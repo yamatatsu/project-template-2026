@@ -32,6 +32,8 @@ export function TasksPage({ taskId }: { taskId?: string }) {
         </div>
 
         <div
+          // 取得済みのタスクへ移ると要素が使い回され、前のタスクのスクロール位置や削除のエラーが残ってしまう。
+          key={taskId}
           className={cn(
             'p-6 lg:block lg:p-4 lg:min-w-0 lg:flex-1 lg:overflow-y-auto',
             !isSelected && 'hidden',
