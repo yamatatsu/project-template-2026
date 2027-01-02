@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PR が変えた受け入れテストが、人に承認された中身のままかを判定し、commit status・コメント・ラベルに出す。
+# PR が変えた既存の受け入れテストが、人に承認された中身のままかを判定し、commit status・コメント・ラベルに出す。
+# 新しく足しただけのファイルは対象にせず、AI レビューの判定に任せる（docs/adr/0023-approve-only-changed-acceptance-tests.md）。
 #
 #   acceptance-approval.sh check            今の head を判定する
 #   acceptance-approval.sh approve [<sha>]  その commit（省略時は head）の中身への承認を記録する（判定はしない）
@@ -61,8 +62,8 @@ reject() {
 
 check() {
   if [ -z "$(changes "$HEAD_SHA")" ]; then
-    set_status "$HEAD_SHA" "$RESULT_CONTEXT" success '受け入れテストの変更はない'
-    finish '受け入れテストの変更は無くなったので、承認は要らない。'
+    set_status "$HEAD_SHA" "$RESULT_CONTEXT" success '既存の受け入れテストの変更はない'
+    finish '既存の受け入れテストの変更は無くなったので、承認は要らない。'
     return
   fi
 
@@ -92,15 +93,17 @@ finish() {
 request_approval() {
   local since=$1 heading from
   if [ -n "$since" ]; then
-    heading="承認した \`${since:0:7}\` の後に、受け入れテストが変わった。**下はその後の差分だけ。** 変えた理由は PR の本文にある。"
+    heading="承認した \`${since:0:7}\` の後に、既存の受け入れテストの変更が変わった。**下はその後の差分だけ。** 変えた理由は PR の本文にある。"
     from=$since
   else
-    heading='この PR は受け入れテストを変えている。受け入れ条件を正しく確かめているかを見て承認する。'
+    heading='この PR は既存の受け入れテストを変えている。過去に了承した振る舞いを、意図せず緩めていないかを見て承認する。'
     from=$(git merge-base "$BASE" "$HEAD_SHA")
   fi
 
-  local diff
-  diff=$(git diff --no-renames "$from" "$HEAD_SHA" -- "$ACCEPTANCE_DIR")
+  # 承認した後に元へ戻したファイルも差分に出るように、両方の時点で変えていたファイルを合わせる。
+  local diff path paths=()
+  while IFS= read -r -d '' path; do paths+=("$path"); done < <(changed_paths "$from"; changed_paths "$HEAD_SHA")
+  diff=$(git --literal-pathspecs diff --no-renames "$from" "$HEAD_SHA" -- "${paths[@]}")
   if [ "${#diff}" -gt "$MAX_DIFF_CHARS" ]; then
     diff="${diff:0:$MAX_DIFF_CHARS}"$'\n（長いので以降は省略。続きは「Files changed」で見る）'
   fi
@@ -119,7 +122,9 @@ request_approval() {
 /approve-tests ${HEAD_SHA:0:12}
 \`\`\`
 
-<details open><summary>受け入れテストの差分</summary>
+新しく足したファイルは、承認の対象ではないので下の差分に含まない。移動したファイルは、元のファイルの削除として出る。
+
+<details open><summary>既存の受け入れテストの差分</summary>
 
 ~~~~~~~~~~diff
 $diff
@@ -142,10 +147,21 @@ is_waiting() {
   printf '%s\n' "$LABELS" | grep -qxF "$WAITING_LABEL"
 }
 
-# PR が base に対して変えた受け入れテストの、変更後の中身・種類・パス。main を取り込んでも、同じファイルが
+# PR が base に対して変えた既存の受け入れテストの、変更後の中身・種類・パス。main を取り込んでも、同じファイルが
 # main 側で変わっていなければ結果は変わらない。
 changes() {
-  git diff --raw --no-renames --abbrev=40 "$BASE...$1" -- "$ACCEPTANCE_DIR" | cut -d' ' -f2,4-
+  diff_existing "$1" --raw --abbrev=40 | cut -d' ' -f2,4-
+}
+
+changed_paths() {
+  diff_existing "$1" --name-only -z
+}
+
+# 小文字の a は、追加されたファイルを除く。改名を検出させないので、移動した元のファイルは削除として残る。
+diff_existing() {
+  local sha=$1
+  shift
+  git diff --no-renames --diff-filter=a "$@" "$BASE...$sha" -- "$ACCEPTANCE_DIR"
 }
 
 digest() {

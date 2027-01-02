@@ -37,8 +37,8 @@ Playwright の E2E。その worktree のローカル環境（docker-compose の�
 
 ## 受け入れテスト（`tests/acceptance/`）
 
-Issue の受け入れ条件を E2E にしたもの。足す・直す・消すときは `acceptance-tests` skill に従う。変えると PR に
-人の承認（`/approve-tests`）が要る。ほかの E2E は `tests/` 直下に置き、`acceptance/` に混ぜない。
+Issue の受け入れ条件を E2E にしたもの。足す・直す・消すときは `acceptance-tests` skill に従う。既存の
+ファイルを変える・消すと、PR に人の承認（`/approve-tests`）が要る。ほかの E2E は `tests/` 直下に置き、`acceptance/` に混ぜない。
 
 ## 公式 skill（`playwright-cli` / `playwright-trace`）を使うとき
 

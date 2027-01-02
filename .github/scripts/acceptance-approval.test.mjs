@@ -9,7 +9,11 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('acceptance-approval.sh', import.meta.url));
-const SPEC = 'apps/e2e/tests/acceptance/new.spec.ts';
+// main に最初からあるテスト。
+const SPEC = 'apps/e2e/tests/acceptance/existing.spec.ts';
+const NEW_SPEC = 'apps/e2e/tests/acceptance/new.spec.ts';
+const OTHER_SPEC = 'apps/e2e/tests/acceptance/other.spec.ts';
+const BASE_CONTENT = 'base\n';
 const NOTIFY = ['新しいコメント', 'ラベルを付ける'];
 
 const root = mkdtempSync(join(tmpdir(), 'acceptance-approval-'));
@@ -20,6 +24,61 @@ test('受け入れテストを変えない PR には、コメントもラベル�
   pr.push('src/a.ts', '1');
   assert.deepEqual(pr.run('check'), []);
   assert.equal(pr.result(), 'success');
+});
+
+test('新しいファイルを足すだけの PR には、承認を求めない', () => {
+  const pr = createPr();
+  pr.push(NEW_SPEC, '1');
+  assert.deepEqual(pr.run('check'), []);
+  assert.equal(pr.result(), 'success');
+
+  pr.push(NEW_SPEC, '2');
+  assert.deepEqual(pr.run('check'), []);
+  assert.equal(pr.result(), 'success');
+});
+
+test('既存のファイルへの行の追加・削除・改名には、承認を求める', () => {
+  const changes = [
+    (pr) => pr.push(SPEC, `${BASE_CONTENT}test.skip();\n`),
+    (pr) => pr.remove(SPEC),
+    (pr) => pr.move(SPEC, NEW_SPEC),
+    (pr) => pr.move(SPEC, 'apps/e2e/tests/moved.spec.ts'),
+  ];
+  for (const change of changes) {
+    const pr = createPr();
+    change(pr);
+    assert.deepEqual(pr.run('check'), NOTIFY);
+    assert.equal(pr.result(), 'pending');
+  }
+});
+
+test('新しいファイルと既存のファイルの変更が混ざれば、既存の分だけを承認の対象にする', () => {
+  const pr = createPr();
+  pr.push(NEW_SPEC, 'new-1');
+  pr.push(SPEC, 'changed-1');
+  assert.deepEqual(pr.run('check'), NOTIFY);
+  assert.match(pr.lastComment(), /changed-1/u);
+  assert.doesNotMatch(pr.lastComment(), /new-1/u);
+
+  pr.run('approve');
+  pr.push(NEW_SPEC, 'new-2');
+  pr.run('check');
+  assert.equal(pr.result(), 'success');
+
+  pr.push(SPEC, 'changed-2');
+  assert.deepEqual(pr.run('check'), NOTIFY);
+  assert.match(pr.lastComment(), /-changed-1[^]*\+changed-2/u);
+  assert.doesNotMatch(pr.lastComment(), /new-2/u);
+});
+
+test('承認した後に一部のファイルを元へ戻したら、その差分も見せる', () => {
+  const pr = createPr();
+  pr.push(SPEC, 'changed-1');
+  pr.push(OTHER_SPEC, 'changed-other');
+  pr.run('approve');
+  pr.push(OTHER_SPEC, BASE_CONTENT);
+  assert.deepEqual(pr.run('check'), NOTIFY);
+  assert.match(pr.lastComment(), /-changed-other/u);
 });
 
 test('承認待ちになると通知し、待っている間の push ではコメントを書き換えるだけにする', () => {
@@ -57,7 +116,7 @@ test('テストの変更が無くなれば、ラベルを外す', () => {
   const pr = createPr();
   pr.push(SPEC, '1');
   pr.run('check');
-  pr.remove(SPEC);
+  pr.push(SPEC, BASE_CONTENT);
   assert.deepEqual(pr.run('check'), ['コメント 1 を書き換える', 'ラベルを外す']);
   assert.equal(pr.result(), 'success');
 });
@@ -111,7 +170,12 @@ function createPr() {
 
   mkdirSync(origin);
   git(origin, 'init', '-q', '-b', 'main');
-  git(origin, 'commit', '-q', '--allow-empty', '-m', 'base');
+  for (const path of [SPEC, OTHER_SPEC]) {
+    mkdirSync(dirname(join(origin, path)), { recursive: true });
+    writeFileSync(join(origin, path), BASE_CONTENT);
+  }
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-q', '-m', 'base');
   git(dir, 'clone', '-q', origin, clone);
   git(origin, 'checkout', '-q', '-b', 'pr');
   writeState({ statuses: {}, comments: [], labels: [], repoLabels: [], events: [], head: '' });
@@ -138,6 +202,10 @@ function createPr() {
       rmSync(join(origin, path));
       commit();
     },
+    move(from, to) {
+      git(origin, 'mv', from, to);
+      commit();
+    },
     /** スクリプトを動かし、コメントとラベルに起きたことを返す。 */
     run(mode, sha = '') {
       writeState({ ...readState(), events: [], head: head() });
@@ -156,6 +224,7 @@ function createPr() {
     result: () =>
       readState().statuses[head()]?.findLast((status) => status.context === 'acceptance-tests')
         ?.state,
+    lastComment: () => readState().comments.at(-1).body,
     labels: () => readState().labels.map((label) => label.name),
   };
 }

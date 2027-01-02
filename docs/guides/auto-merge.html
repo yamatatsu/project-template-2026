@@ -306,12 +306,20 @@
           <p>
             実装の多くを AI エージェントが行う前提で、<strong
               >検査がすべて通った PR は、人の操作なしで <code>main</code> にマージする</strong
-            >。人の判断は、実装が終わった後の確認ではなく、次の 2 つに集めている。
+            >。人の判断は、実装が終わった後の確認ではなく、次の 2 つに絞っている。
           </p>
           <ul>
             <li><strong>何を作るか</strong>: Issue に書く受け入れ条件</li>
-            <li><strong>どう確かめるか</strong>: 受け入れ条件を E2E にした受け入れテストの承認</li>
+            <li>
+              <strong>前に決めたことを変えてよいか</strong>: 既存の受け入れテストを変える・消す PR
+              の承認
+            </li>
           </ul>
+          <p>
+            受け入れテストは、受け入れ条件を E2E
+            にしたもの。新しく足したテストが条件を正しく確かめているかは、人ではなく AI
+            レビューが判定する。
+          </p>
           <p>
             認証や DB のスキーマのように、失敗したときに戻しにくい変更は自動ではマージしない。検査や
             AI が合格と言えなかった PR も、理由を添えて人に渡す。
@@ -332,10 +340,10 @@
             >
               <title id="flow-figure-title">Issue からマージまでの流れ</title>
               <desc id="flow-figure-desc">
-                人が Issue に受け入れ条件を書き、エージェントが受け入れテストを書いて draft の PR
-                を出す。その後、人による受け入れテストの承認と、エージェントによる実装が同時に進む。実装が終わると
-                GitHub Actions が CI、E2E、AI
-                レビューを行い、指摘があればエージェントが直して再レビューに戻る。受け入れテストを変えたら、人が承認し直す。検査の合格と承認がそろうと
+                人が Issue に受け入れ条件を書き、エージェントが受け入れテストを書いて実装し、PR
+                を出す。既存の受け入れテストを変えるときだけは、先に draft の PR
+                を出し、人による承認と実装が同時に進む。実装が終わると GitHub Actions が CI、E2E、AI
+                レビューを行い、指摘があればエージェントが直して再レビューに戻る。既存の受け入れテストをさらに変えたら、人が承認し直す。検査に合格し、必要な承認がそろうと
                 main にマージし、人がマージする領域に触れているときなどは人に渡す。
               </desc>
               <defs>
@@ -363,20 +371,20 @@
                 <text class="sub" x="125" y="93">Issue</text>
                 <rect class="box agent-box" x="295" y="50" width="210" height="56" rx="6" />
                 <text class="name" x="400" y="74">受け入れテストを書く</text>
-                <text class="sub" x="400" y="93">draft の PR を出す</text>
-                <rect class="box human-box" x="20" y="180" width="210" height="56" rx="6" />
+                <text class="sub" x="400" y="93">既存を変えるなら draft の PR</text>
+                <rect class="box human-box dashed" x="20" y="180" width="210" height="56" rx="6" />
                 <text class="name" x="125" y="204">受け入れテストを承認</text>
-                <text class="sub" x="125" y="223">実装の途中でも後でもよい</text>
+                <text class="sub" x="125" y="223">既存を変えるときだけ</text>
                 <rect class="box agent-box" x="295" y="180" width="210" height="56" rx="6" />
                 <text class="name" x="400" y="204">実装する</text>
-                <text class="sub" x="400" y="223">終えたら ready にする</text>
+                <text class="sub" x="400" y="223">終えたら PR を ready にする</text>
                 <rect class="box auto-box" x="570" y="180" width="210" height="56" rx="6" />
                 <text class="name" x="675" y="213">CI・E2E・AI レビュー</text>
                 <rect class="box agent-box" x="295" y="310" width="210" height="56" rx="6" />
                 <text class="name" x="400" y="343">直して push する</text>
                 <rect class="box auto-box" x="570" y="430" width="210" height="56" rx="6" />
                 <text class="name" x="675" y="454">マージの判定</text>
-                <text class="sub" x="675" y="473">検査の合格と承認がそろったか</text>
+                <text class="sub" x="675" y="473">合格し、要る承認がそろったか</text>
                 <rect class="box human-box" x="20" y="560" width="210" height="56" rx="6" />
                 <text class="name" x="125" y="593">確かめてマージする</text>
                 <rect class="box auto-box" x="570" y="560" width="210" height="56" rx="6" />
@@ -384,19 +392,19 @@
                 <text class="sub" x="675" y="603">Issue とブランチも片付ける</text>
                 <path class="arrow" d="M230 78H293" />
                 <path class="arrow" d="M400 106V178" />
-                <path class="arrow" d="M340 106V143H125V178" />
-                <text class="label" x="232" y="135" text-anchor="middle">同時に進む</text>
+                <path class="arrow dashed" d="M340 106V143H125V178" />
+                <text class="label" x="232" y="135" text-anchor="middle">既存を変えるとき</text>
                 <path class="arrow" d="M505 208H568" />
                 <path class="arrow" d="M625 236V338H507" />
                 <text class="label" x="617" y="330" text-anchor="end">指摘あり</text>
                 <path class="arrow" d="M450 310V274H597V238" />
                 <text class="label" x="523" y="266" text-anchor="middle">再レビュー</text>
                 <path class="arrow dashed" d="M295 338H165V238" />
-                <text class="label" x="172" y="312" text-anchor="start">テストを変えたら</text>
+                <text class="label" x="172" y="312" text-anchor="start">既存を変えたら</text>
                 <text class="label" x="172" y="330" text-anchor="start">承認し直す</text>
                 <path class="arrow" d="M740 236V428" />
                 <text class="label" x="732" y="395" text-anchor="end">合格</text>
-                <path class="arrow" d="M70 236V458H568" />
+                <path class="arrow dashed" d="M70 236V458H568" />
                 <text class="label" x="80" y="450" text-anchor="start">承認済み</text>
                 <path class="arrow" d="M675 486V558" />
                 <text class="label" x="685" y="538" text-anchor="start">そろった</text>
@@ -406,12 +414,18 @@
                 </text>
               </g>
             </svg>
-            <figcaption>承認と実装は並行して進み、指摘とテストの変更で前の段階に戻る。</figcaption>
+            <figcaption>
+              破線は、既存の受け入れテストを変える PR
+              だけが通る。承認は、実装の途中でも後でもよい。新しく足すだけの PR は承認を待たない。
+            </figcaption>
           </figure>
           <ul>
             <li>
-              受け入れテストは <code>apps/e2e/tests/acceptance/</code> に置く。これを変えない PR
-              では、承認は要らない。
+              受け入れテストは
+              <code>apps/e2e/tests/acceptance/</code> に置く。人の承認が要るのは、<code>main</code>
+              にあるファイルを変える・消す・改名する PR
+              だけ（行の追加も含む）。新しいファイルを足すだけの PR と、受け入れテストに触れない PR
+              では要らない。
             </li>
             <li>
               マージした後は、<code>Closes #番号</code> の Issue を閉じ、ブランチを消し、<code
@@ -441,24 +455,39 @@
             の外から見て満たしたか判定できる形で、1 項目に 1
             つずつ書く。権限による違いと、空・エラー・上限のときの動きは抜けやすい。
           </p>
+          <p>
+            <strong>受け入れ条件は、人が見る唯一の基準になる。</strong
+            >新しい受け入れテストは人が読まないので、あいまいな条件は、誤ったテストのままマージされうる。エージェントが下書きした
+            Issue
+            も、条件を読んで了承する。見出しやボタンの名前は、書かなければエージェントが既存の画面にそろえて決める。
+          </p>
 
           <h3><code>needs-approval</code> が付いたとき: 受け入れテストを承認する</h3>
           <ol>
-            <li>「受け入れテストの承認」のコメントを開き、テストの差分を読む。</li>
             <li>
-              受け入れ条件を正しく確かめていれば、コメントにある次の形の行をコピーして投稿する。
+              「受け入れテストの承認」のコメントを開き、既存のテストの差分を読む。同じ PR
+              で新しく足したファイルは含まない。移動したファイルは、元のファイルの削除として出る。
+            </li>
+            <li>
+              前に決めた振る舞いを変えてよければ、コメントにある次の形の行をコピーして投稿する。
             </li>
           </ol>
           <pre><code>/approve-tests &lt;コメントに出ている commit&gt;</code></pre>
           <p>読むときは次を見る。</p>
           <ul>
-            <li>受け入れ条件のすべてに、対応するテストか別の確かめ方があるか（PR 本文の表）</li>
-            <li>「〜できない」を確かめるテストが、その機能が壊れたときに本当に落ちるか</li>
-            <li>画面の文言やボタンの名前が、それでよいか（テストの中で決めていることがある）</li>
+            <li>
+              変えた理由が、PR 本文の「テスト・基準画像・CI 設定の変更」にあり、今回の Issue
+              の条件で説明できるか
+            </li>
+            <li>今回の変更と関係の無い確認まで、消したり緩めたりしていないか</li>
+            <li>
+              行の追加だけでも、テストを飛ばす・途中で終える・API を差し替えるなどで弱めていないか
+            </li>
           </ul>
           <p>
-            承認はテストの<strong>中身</strong>に対して効く。実装だけを push
-            しても有効なままで、テストを変えると承認待ちに戻る。そのときは、承認した時点からの差分だけが表示される。
+            承認は、既存のテストを変えた<strong>中身</strong>に対して効く。実装や新しく足したテストだけを
+            push
+            しても有効なままで、既存のテストをさらに変えると承認待ちに戻る。そのときは、承認した時点からの差分だけが表示される。
           </p>
 
           <h3><code>needs-human</code> が付いたとき: 確かめてマージする</h3>
@@ -506,7 +535,7 @@
               <tbody>
                 <tr>
                   <td><code>/approve-tests &lt;commit&gt;</code></td>
-                  <td>その commit の時点の受け入れテストを承認する。</td>
+                  <td>その commit の時点の、既存の受け入れテストの変更を承認する。</td>
                 </tr>
                 <tr>
                   <td><code>/review</code></td>
@@ -536,9 +565,11 @@
             >
               <title id="state-figure-title">PR の状態の移り変わり</title>
               <desc id="state-figure-desc">
-                PR は CI 待ち、AI レビュー、承認待ちの順に進み、すべて通るとマージされる。途中で
-                push すると CI からやり直す。CI が通った後、人がマージする領域に触れている PR と、AI
-                レビューが合格ではない PR は人の番になる。直して push すると CI
+                PR は CI 待ち、AI
+                レビューの順に進み、合格するとマージされる。既存の受け入れテストを変える PR
+                だけは、その間に承認待ちを通る。途中で push すると CI からやり直す。CI
+                が通った後、人がマージする領域に触れている PR と、AI レビューが合格ではない PR
+                は人の番になる。直して push すると CI
                 待ちに戻り、人が確かめてマージすることもできる。受け入れテストを足す・変える PR
                 で、作った後に Issue の本文が編集されたものは、直しても人の番に戻る。
               </desc>
@@ -574,6 +605,10 @@
                 <text class="label" x="194" y="90" text-anchor="middle">通過</text>
                 <path class="arrow" d="M380 98H428" />
                 <text class="label" x="404" y="90" text-anchor="middle">合格</text>
+                <path class="arrow" d="M360 126V156H680V128" />
+                <text class="label" x="510" y="174" text-anchor="middle">
+                  合格し、承認が要らない
+                </text>
                 <path class="arrow" d="M590 98H638" />
                 <text class="label" x="614" y="90" text-anchor="middle">承認</text>
                 <path class="arrow dashed" d="M510 70V32H90V68" />
@@ -594,7 +629,7 @@
               </g>
             </svg>
             <figcaption>
-              承認が済んでいる PR と、受け入れテストを変えない PR は、承認待ちを通らない。
+              承認待ちを通るのは、既存の受け入れテストを変えていて、まだ承認されていない PR だけ。
             </figcaption>
           </figure>
           <h3>判定の順序</h3>
@@ -649,7 +684,7 @@
                   <td><span class="result human">人に渡す</span></td>
                 </tr>
                 <tr>
-                  <td>受け入れテストが承認されていない</td>
+                  <td>既存の受け入れテストの変更が承認されていない</td>
                   <td><span class="result wait">待つ</span></td>
                 </tr>
                 <tr>
@@ -774,7 +809,9 @@
                 </tr>
                 <tr>
                   <th scope="row"><code>acceptance-tests</code></th>
-                  <td>今の受け入れテストの中身を、人が承認しているか</td>
+                  <td>
+                    既存の受け入れテストの変更を、人が承認しているか。新しいファイルの追加だけなら、承認なしで成功になる
+                  </td>
                   <td>自動ではマージしない</td>
                 </tr>
               </tbody>
@@ -883,12 +920,13 @@
                   <td>承認したのに <code>acceptance-tests</code> が待ちのまま</td>
                   <td>
                     投稿に 👍 が付いているか、bot
-                    の返信が無いかを見る。その後にテストが変わっていれば、もう一度承認する。
+                    の返信が無いかを見る。その後に既存のテストがさらに変わっていれば、もう一度承認する。
                   </td>
                 </tr>
                 <tr>
                   <td>承認を求めるコメントが付かない</td>
                   <td>
+                    受け入れテストのファイルを新しく足しただけなら、承認は要らないので付かない。既存のファイルを変えているのに付かず、
                     <code>Acceptance approval</code> の run が <code>startup_failure</code> なら、<a
                       href="#setup"
                       >最初の設定</a
@@ -966,7 +1004,7 @@ gh label create ci:full --color 5319e7 --description 'draft の PR でも重い�
             <li>
               <strong>AI レビューは見落とす。</strong>過去の不具合 6 件を含む PR を各 2
               回レビューさせたところ、2
-              件は一度も見つからなかった。既存のテストを弱める変更（受け入れテストを除く）と、申告の無い基準画像の差し替えと、テスト中だけ動きを変える実装は、AI
+              件は一度も見つからなかった。新しく足した受け入れテストの欠陥と、既存のテストを弱める変更（受け入れテストを除く）と、申告の無い基準画像の差し替えと、テスト中だけ動きを変える実装は、AI
               の判定だけが頼りになる。
             </li>
             <li>
@@ -1005,6 +1043,12 @@ gh label create ci:full --color 5319e7 --description 'draft の PR でも重い�
                 <tr>
                   <td>なぜ自動マージから始めるのか</td>
                   <td><a href="../adr/0017-auto-merge-first.md">ADR 0017</a></td>
+                </tr>
+                <tr>
+                  <td>受け入れテストの承認を、既存のテストの変更だけに絞る理由</td>
+                  <td>
+                    <a href="../adr/0023-approve-only-changed-acceptance-tests.md">ADR 0023</a>
+                  </td>
                 </tr>
                 <tr>
                   <td>指示・依存・文書を人がマージする理由</td>
