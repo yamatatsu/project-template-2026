@@ -4,8 +4,8 @@ name: Issue review
 # 付ける前の判断材料で、点検しなくても着手できる。書き込み権限のある人が Issue に `/review` とコメントして依頼する
 # （後ろに観点を書ける）。PR への `/review` は ai-review.yml が扱う。
 on:
-  push:
-    branches: [prototype/issue-review]
+  pull_request:
+    types: [opened, synchronize]
 
 permissions: {}
 
