@@ -1,17 +1,21 @@
 // 開いている PR ごとに、自動でマージするか・人に渡すか・待つかを決めて実行する。
 //
 // AUTO_MERGE が 'true' でなければ、決めた結果を出すだけで何も変えない（緊急停止と、有効にする前の試運転）。
-// 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md。
+// 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md・
+// 0023-approve-only-changed-acceptance-tests.md。
 //
 // 必要な環境変数: GH_TOKEN, REPO（owner/name）, DEFAULT_BRANCH, AUTO_MERGE
 // 任意: MERGEABLE_RETRY_MS（テストで待ち時間を縮める）
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 const { REPO, DEFAULT_BRANCH, AUTO_MERGE } = process.env;
 const BOT = 'github-actions[bot]';
 const LABEL = 'needs-human';
 const COMMENT_MARKER = '<!-- auto-merge -->';
+const ACCEPTANCE_DIR = 'apps/e2e/tests/acceptance/';
+const ACCEPTANCE_SCRIPT = fileURLToPath(new URL('acceptance-approval.sh', import.meta.url));
 // 直しては再レビューを繰り返す PR に、費用をかけ続けないための上限。
 const MAX_AUTO_REVIEWS = 5;
 // GitHub が 1 つの PR について返すファイルの上限。超えると、残りに何があるか分からない。
@@ -140,6 +144,10 @@ function act(pr, { action, reasons }) {
       target_url: run.html_url,
     });
   } else {
+    if (!isStillAccepted(pr)) {
+      console.log('  - マージしない: 今の main を基準に判定し直すと、受け入れテストの承認が要る');
+      return;
+    }
     // 判定した commit を指定する。判定の後に push されていれば 409 になり、マージされない。
     api('PUT', `repos/${REPO}/pulls/${pr.number}/merge`, { sha: pr.sha, merge_method: 'merge' });
     // GITHUB_TOKEN でのマージでは push の workflow が起動しないので、main の CI を自分で起動する。
@@ -147,6 +155,19 @@ function act(pr, { action, reasons }) {
     closeLinkedIssues(pr.number);
     deleteBranch(pr.branch);
   }
+}
+
+/**
+ * 受け入れテストの承認が要るかを、今の main を基準に判定し直す。PR を積み重ねていると、判定した時点では新しかった
+ * ファイルが、先の PR のマージで main の既存のファイルになり、承認の要らない成功だけが残っていることがある。
+ */
+function isStillAccepted({ number, sha, files }) {
+  if (!files.some((file) => file.startsWith(ACCEPTANCE_DIR))) return true;
+  execFileSync('bash', [ACCEPTANCE_SCRIPT, 'check'], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_NUMBER: String(number) },
+  });
+  return latestStatus(listStatuses(sha), 'acceptance-tests')?.state === 'success';
 }
 
 /** `Closes #<番号>` の Issue を閉じる。GITHUB_TOKEN でのマージでは GitHub が閉じない（ADR 0019 の追記）。 */
@@ -189,7 +210,7 @@ function deleteBranch(branch) {
 async function loadPr(number) {
   const pr = await fetchPr(number);
   const sha = pr.head.sha;
-  const statuses = apiList(`repos/${REPO}/commits/${sha}/statuses?per_page=100`);
+  const statuses = listStatuses(sha);
   const labels = pr.labels.map((label) => label.name);
   return {
     number,
@@ -257,6 +278,10 @@ function latestCiGate(sha) {
     .sort((a, b) => a.id - b.id)
     .at(-1);
   return latest ? (latest.conclusion ?? latest.status) : 'none';
+}
+
+function listStatuses(sha) {
+  return apiList(`repos/${REPO}/commits/${sha}/statuses?per_page=100`);
 }
 
 // 手元の token で書いた status は作成者が違うので、workflow が書いたものだけを信じる。

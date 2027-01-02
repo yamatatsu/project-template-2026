@@ -71,6 +71,18 @@ test('新しいファイルと既存のファイルの変更が混ざれば、�
   assert.doesNotMatch(pr.lastComment(), /new-2/u);
 });
 
+test('足したファイルが先に main へ入っていれば、その後の変更には承認を求める', () => {
+  const pr = createPr();
+  pr.push(NEW_SPEC, '1');
+  const parent = pr.head();
+  pr.push(NEW_SPEC, '2');
+  assert.deepEqual(pr.run('check'), []);
+
+  pr.mergeToMain(parent);
+  assert.deepEqual(pr.run('check'), NOTIFY);
+  assert.equal(pr.result(), 'pending');
+});
+
 test('承認した後に一部のファイルを元へ戻したら、その差分も見せる', () => {
   const pr = createPr();
   pr.push(SPEC, 'changed-1');
@@ -206,6 +218,7 @@ function createPr() {
       git(origin, 'mv', from, to);
       commit();
     },
+    mergeToMain: (sha) => git(origin, 'branch', '-f', 'main', sha),
     /** スクリプトを動かし、コメントとラベルに起きたことを返す。 */
     run(mode, sha = '') {
       writeState({ ...readState(), events: [], head: head() });

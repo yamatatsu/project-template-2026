@@ -42,7 +42,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
+          # マージの直前に、受け入れテストの差分を main との分岐点から判定し直す（acceptance-approval.sh）。
+          fetch-depth: 0
 
       - name: 判定して実行する
         env:
