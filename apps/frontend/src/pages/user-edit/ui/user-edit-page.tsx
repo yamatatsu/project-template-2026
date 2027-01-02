@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 
 import { userDetailQuery } from '@/entities/user';
 import { ButtonLink } from '@/shared/ui/button-link';
+import { LoadError } from '@/shared/ui/load-error';
 
 import { UserRoleForm } from './user-role-form';
 
 export function UserEditPage({ userId }: { userId: string }) {
-  const { data: user, isPending, isError } = useQuery(userDetailQuery(userId));
+  const { data: user, isPending, isError, refetch } = useQuery(userDetailQuery(userId));
 
   if (isPending) {
     return (
@@ -16,7 +17,19 @@ export function UserEditPage({ userId }: { userId: string }) {
     );
   }
 
-  if (isError || !user) {
+  if (user === undefined) {
+    return (
+      <div className="p-6">
+        <LoadError message="ユーザーを取得できませんでした。" onRetry={() => void refetch()}>
+          <ButtonLink to="/users" variant="outline">
+            一覧へ戻る
+          </ButtonLink>
+        </LoadError>
+      </div>
+    );
+  }
+
+  if (user === null) {
     return (
       <div className="flex flex-col gap-4 p-6">
         <p className="text-destructive text-sm" data-testid="user-edit-error">
@@ -37,6 +50,11 @@ export function UserEditPage({ userId }: { userId: string }) {
         </ButtonLink>
         <h1 className="text-2xl font-bold">ロールを変更</h1>
       </div>
+      {isError && (
+        <p role="alert" className="text-destructive text-sm">
+          ユーザーの最新の内容を取得できませんでした
+        </p>
+      )}
       <UserRoleForm user={user} />
     </div>
   );

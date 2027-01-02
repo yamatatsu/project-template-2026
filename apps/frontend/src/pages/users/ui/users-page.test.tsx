@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -78,5 +79,45 @@ describe('UsersPage', () => {
     expect(
       await screen.findByText('ユーザー一覧の取得に失敗しました', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+  }, 20000);
+
+  it('returns to the previous page when the next page cannot be loaded', async () => {
+    usersGet.mockImplementation(({ query }: { query: { page: string } }) =>
+      Promise.resolve(
+        query.page === '1'
+          ? rpcResponse(makeUserList([makeUser({ userSub: 'user-a' })], 25))
+          : rpcResponse(null, { ok: false, status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAt('/users');
+    await user.click(await screen.findByRole('button', { name: '次へ' }));
+
+    // 既定の再試行が尽きるまで待つ。
+    await user.click(
+      await screen.findByRole('button', { name: '前のページへ戻る' }, { timeout: 15000 }),
+    );
+
+    expect(await screen.findByText('1 / 2 ページ')).toBeInTheDocument();
+  }, 20000);
+
+  it('keeps the list when reloading it fails', async () => {
+    usersGet.mockResolvedValue(rpcResponse(makeUserList([makeUser({ userSub: 'user-a' })], 25)));
+    renderAt('/users');
+    await screen.findByRole('link', { name: 'user-a' });
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    usersGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    expect(
+      await screen.findByText(
+        'ユーザー一覧の最新の内容を取得できませんでした',
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'user-a' })).toBeInTheDocument();
   }, 20000);
 });

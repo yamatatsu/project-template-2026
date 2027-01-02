@@ -100,10 +100,31 @@ describe('TaskDetail', () => {
 
     renderAt('/tasks/missing');
 
-    // 共有の QueryClient は失敗した query をリトライする（デフォルト 3 回）ため、長めに待つ。
+    expect(await screen.findByTestId('task-detail-error')).toBeInTheDocument();
+  });
+
+  it('shows the error state when the id is malformed', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 400 }));
+
+    renderAt('/tasks/not-a-uuid');
+
+    expect(await screen.findByTestId('task-detail-error')).toBeInTheDocument();
+  });
+
+  it('can retry when the task cannot be loaded', async () => {
+    detailGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    const user = userEvent.setup();
+    renderAt('/tasks/detail-1');
+    // 既定の再試行が尽きるまで待つ。
     expect(
-      await screen.findByTestId('task-detail-error', {}, { timeout: 15000 }),
+      await screen.findByText('タスクを取得できませんでした。', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId('task-detail-error')).not.toBeInTheDocument();
+
+    detailGet.mockResolvedValue(rpcResponse(makeTask({ id: 'detail-1', title: '詳細タスク' })));
+    await user.click(screen.getByRole('button', { name: '再試行' }));
+
+    expect(await screen.findByTestId('task-detail')).toHaveTextContent('詳細タスク');
   }, 20000);
 
   it('keeps the detail and a comment being written when reloading the task fails', async () => {

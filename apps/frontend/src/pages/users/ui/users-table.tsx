@@ -5,8 +5,10 @@ import { useState } from 'react';
 
 import { type User, UserRoleBadge, userListQuery } from '@/entities/user';
 import { formatDateTime } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { ButtonLink } from '@/shared/ui/button-link';
 import { DataTable, type DataTableColumnDef } from '@/shared/ui/data-table';
+import { LoadError } from '@/shared/ui/load-error';
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -57,7 +59,7 @@ export function UsersTable() {
     pageIndex: 0,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-  const { data, isPending, isError, error } = useQuery(
+  const { data, isPending, isError, refetch } = useQuery(
     // pagination（0 始まり）をワイヤの page（1 始まり）に読み替える。
     userListQuery({ page: pagination.pageIndex + 1, pageSize: pagination.pageSize }),
   );
@@ -70,23 +72,43 @@ export function UsersTable() {
     );
   }
 
-  if (isError) {
+  if (!data) {
+    const { pageIndex, pageSize } = pagination;
     return (
-      <p className="text-destructive text-sm" data-testid="users-table-error">
-        {error.message}
-      </p>
+      <LoadError
+        message="ユーザー一覧の取得に失敗しました"
+        onRetry={() => void refetch()}
+        data-testid="users-table-error"
+      >
+        {/* 件数が分からずページャを出せないので、ここから前のページへ戻れるようにする。 */}
+        {pageIndex > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => setPagination({ pageIndex: pageIndex - 1, pageSize })}
+          >
+            前のページへ戻る
+          </Button>
+        )}
+      </LoadError>
     );
   }
 
   // 閲覧者自身の行が必ずあるので、tasks-table と違って空表示は持たない。
   return (
-    <DataTable
-      columns={columns}
-      data={data.items}
-      rowCount={data.total}
-      pagination={pagination}
-      onPaginationChange={setPagination}
-      data-testid="users-table"
-    />
+    <div className="flex flex-col gap-4">
+      {isError && (
+        <p role="alert" className="text-destructive text-sm">
+          ユーザー一覧の最新の内容を取得できませんでした
+        </p>
+      )}
+      <DataTable
+        columns={columns}
+        data={data.items}
+        rowCount={data.total}
+        pagination={pagination}
+        onPaginationChange={setPagination}
+        data-testid="users-table"
+      />
+    </div>
   );
 }

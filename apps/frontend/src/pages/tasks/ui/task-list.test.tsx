@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -146,5 +147,66 @@ describe('TaskList', () => {
     expect(
       await screen.findByTestId('task-list-error', {}, { timeout: 15000 }),
     ).toBeInTheDocument();
+  }, 20000);
+
+  it('returns to the previous page when the next page cannot be loaded', async () => {
+    tasksGet.mockImplementation(({ query }: { query: { page: string } }) =>
+      Promise.resolve(
+        query.page === '1'
+          ? rpcResponse(makeTaskList([makeTask({ title: 'タスクA' })], 25))
+          : rpcResponse(null, { ok: false, status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAt('/tasks');
+    await user.click(await screen.findByRole('button', { name: '次へ' }));
+
+    // 既定の再試行が尽きるまで待つ。
+    await user.click(
+      await screen.findByRole('button', { name: '前のページへ戻る' }, { timeout: 15000 }),
+    );
+
+    expect(await screen.findByText('1 / 2 ページ')).toBeInTheDocument();
+  }, 20000);
+
+  it('keeps the list when reloading it fails', async () => {
+    tasksGet.mockResolvedValue(rpcResponse(makeTaskList([makeTask({ title: 'タスクA' })], 25)));
+    renderAt('/tasks');
+    await screen.findByRole('link', { name: 'タスクA' });
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    tasksGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    expect(
+      await screen.findByText(
+        'タスク一覧の最新の内容を取得できませんでした',
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'タスクA' })).toBeInTheDocument();
+  }, 20000);
+
+  it('reports a failed reload even when the list is empty', async () => {
+    tasksGet.mockResolvedValue(rpcResponse(makeTaskList([])));
+    renderAt('/tasks');
+    await screen.findByTestId('task-list-empty');
+
+    // タブを離れて戻ると、裏で取り直しが走る。
+    tasksGet.mockResolvedValue(rpcResponse(null, { ok: false, status: 500 }));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    // 既定の再試行が尽きるまで待つ。
+    expect(
+      await screen.findByText(
+        'タスク一覧の最新の内容を取得できませんでした',
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('task-list-empty')).toBeInTheDocument();
   }, 20000);
 });
