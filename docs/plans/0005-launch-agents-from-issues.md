@@ -42,11 +42,13 @@ secret は増えない（`CLAUDE_CODE_OAUTH_TOKEN` は AI レビューで登録�
 | `workflow_dispatch` で、人の承認なしに CI が始まる                                          | 確認済み（[#142](https://github.com/yamatatsu/project-template-2026/pull/142)）                   |
 | 起動した `ci-gate` が、ruleset の必須チェックとして認められる                               | **認められない**（[#142](https://github.com/yamatatsu/project-template-2026/pull/142)。下に書く） |
 | `workflow_dispatch` で、AI レビューが最後まで動く                                           | 確認済み（[#142](https://github.com/yamatatsu/project-template-2026/pull/142)）                   |
-| 承認待ちの run が残っても、上の妨げにならない                                               | CI と AI レビューの妨げにはならない。マージできるかは未確認                                       |
+| `ci-gate` の結果を commit status に書き写すと、必須チェックとして認められる                 | 確認済み（[run](https://github.com/yamatatsu/project-template-2026/actions/runs/53278659200)）    |
+| 承認待ちの run が残っても、上の妨げにならない                                               | 確認済み（[#142](https://github.com/yamatatsu/project-template-2026/pull/142)）                   |
 
 **`ci-gate` は成功したが、PR は `BLOCKED` のままだった。** `workflow_dispatch` で動いたチェックは、PR に表示されず、ruleset の
 必須チェックも満たさない（[公式の説明](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)）。
-今のままでは自動でも人でもマージできないので、ADR 0024 の決定 3 を見直す。
+同じ名前の status を `GITHUB_TOKEN` で書くと、`failure` では `BLOCKED` のまま、`success` では必須チェックを満たしてマージできる
+状態になった（必須でない `ai-review` が不合格なので `UNSTABLE`）。この方法を ADR 0024 の決定 3 とした。
 
 既存の記録から分かっていること（2027-01-02）:
 
@@ -74,5 +76,7 @@ ADR 0024 の決定のうち、有効にする前に欠かせないもの。
 - `ci.yml` は、`workflow_dispatch` で main 以外に対して動いたときだけ、最後に `auto-merge.yml` を起動する。`actions: write` は
   そのジョブだけに渡し、checkout しない。
 - `auto-merge.mjs` が、ADR 0024 の決定 4 の PR だけを許す。
+- `auto-merge.mjs` が、決定 4 の PR の `ci-gate` を status に書き写す。人に渡す PR にも書く（書かないと人もマージできない）。
+  成功・失敗・対象外の PR・`pull_request` の `ci-gate` が失敗している場合のテストがある。
 - 起動を待つ run は 1 つしか残らないので（`concurrency`）、毎回すべての「着手可」の Issue を見て、古いものから 1 件選ぶ。
 - 実測した時間と費用で、ADR 0024 の上限を見直す。
