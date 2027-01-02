@@ -1,0 +1,118 @@
+/*
+ * SVAR の Willow テーマは、既定でフォント（Open Sans）とアイコン（wxi）を cdn.svar.dev から読む。
+ * 実行時に第三者へ依存しないよう file-manager.tsx で fonts={false} にし、その代わりをここで用意する。
+ *
+ * メニューやダイアログは body 直下に描かれ、付くテーマのクラスは wx-willow-theme だけなので、それを起点にする。
+ */
+
+/* all.css には CDN を指す Open Sans の @font-face が残る。使われない限り取得されないので、アプリの書体に替える。
+   div を付けるのは、テーマ側の 1 クラスの指定に、CSS の読み込み順によらず勝つため。 */
+div.wx-willow-theme {
+  --wx-font-family: 'Geist Variable', sans-serif;
+}
+
+/*
+ * wxi のフォントは npm のパッケージに入っておらず、CDN のファイルのライセンスも確かめられていないので、アプリの
+ * ほかの画面と同じ Lucide の SVG（icons/。lucide-react 1.57.0 から取り出した。ライセンスは icons/LICENSE）を、
+ * 同じクラス名に割り当てる。文字色と文字サイズに従わせるため、画像ではなくマスクにする。
+ * :where で詳細度を下げるのは、置き場所ごとの display や位置の指定（SVAR 側）を優先させるため。
+ * 割り当ての無いアイコンは塗りつぶした四角になる。透明にすると、ボタンが消えても気付けない。
+ */
+:where(.wx-willow-theme [class*='wxi-'])::before {
+  content: '';
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+  background-color: currentColor;
+  mask: var(--wxi-image) center / contain no-repeat;
+}
+
+.wx-willow-theme .wxi-alert {
+  --wxi-image: url('./icons/circle-alert.svg');
+}
+.wx-willow-theme :is(.wxi-angle-down, .wxi-menu-down) {
+  --wxi-image: url('./icons/chevron-down.svg');
+}
+.wx-willow-theme .wxi-angle-left {
+  --wxi-image: url('./icons/chevron-left.svg');
+}
+.wx-willow-theme :is(.wxi-angle-right, .wxi-menu-right) {
+  --wxi-image: url('./icons/chevron-right.svg');
+}
+.wx-willow-theme .wxi-arrow-down {
+  --wxi-image: url('./icons/arrow-down.svg');
+}
+.wx-willow-theme .wxi-arrow-left {
+  --wxi-image: url('./icons/arrow-left.svg');
+}
+.wx-willow-theme .wxi-arrow-up {
+  --wxi-image: url('./icons/arrow-up.svg');
+}
+.wx-willow-theme .wxi-check {
+  --wxi-image: url('./icons/check.svg');
+}
+.wx-willow-theme .wxi-close {
+  --wxi-image: url('./icons/x.svg');
+}
+.wx-willow-theme .wxi-content-copy {
+  --wxi-image: url('./icons/copy.svg');
+}
+.wx-willow-theme .wxi-content-cut {
+  --wxi-image: url('./icons/scissors.svg');
+}
+.wx-willow-theme .wxi-content-paste {
+  --wxi-image: url('./icons/clipboard-paste.svg');
+}
+.wx-willow-theme .wxi-dots-v {
+  --wxi-image: url('./icons/ellipsis-vertical.svg');
+}
+.wx-willow-theme .wxi-download {
+  --wxi-image: url('./icons/download.svg');
+}
+.wx-willow-theme .wxi-edit {
+  --wxi-image: url('./icons/pencil.svg');
+}
+.wx-willow-theme .wxi-eye {
+  --wxi-image: url('./icons/eye.svg');
+}
+.wx-willow-theme .wxi-file {
+  --wxi-image: url('./icons/file.svg');
+}
+.wx-willow-theme .wxi-file-multiple-outline {
+  --wxi-image: url('./icons/files.svg');
+}
+.wx-willow-theme .wxi-folder {
+  --wxi-image: url('./icons/folder.svg');
+}
+.wx-willow-theme .wxi-loading {
+  --wxi-image: url('./icons/loader-circle.svg');
+}
+.wx-willow-theme .wxi-refresh {
+  --wxi-image: url('./icons/refresh-cw.svg');
+}
+.wx-willow-theme .wxi-search {
+  --wxi-image: url('./icons/search.svg');
+}
+.wx-willow-theme .wxi-subtask {
+  --wxi-image: url('./icons/list-tree.svg');
+}
+.wx-willow-theme .wxi-view-column {
+  --wxi-image: url('./icons/columns-3.svg');
+}
+.wx-willow-theme .wxi-view-grid {
+  --wxi-image: url('./icons/layout-grid.svg');
+}
+.wx-willow-theme .wxi-view-sequential {
+  --wxi-image: url('./icons/rows-3.svg');
+}
+
+.wx-willow-theme .wxi-spin::before {
+  animation: wxi-spin 1s linear infinite;
+}
+
+@keyframes wxi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
