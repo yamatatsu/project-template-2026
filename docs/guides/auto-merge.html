@@ -438,7 +438,7 @@
             エージェントは自分ではマージも承認もしない。<code>gh pr merge</code> は設定で、<code
               >/approve-tests</code
             >
-            の投稿は hook で止めている。
+            の投稿と、Issue にラベル <code>ready</code> を付けることは hook で止めている。
           </p>
         </section>
 
@@ -458,9 +458,77 @@
           <p>
             <strong>受け入れ条件は、人が見る唯一の基準になる。</strong
             >新しい受け入れテストは人が読まないので、あいまいな条件は、誤ったテストのままマージされうる。エージェントが下書きした
-            Issue
-            も、条件を読んで了承する。見出しやボタンの名前は、書かなければエージェントが既存の画面にそろえて決める。
+            Issue も、条件を読んで了承する。了承したら、ラベル
+            <code>ready</code>
+            を付ける。見出しやボタンの名前は、書かなければエージェントが既存の画面にそろえて決める。
           </p>
+
+          <h3>Issue の状態を表すラベル</h3>
+          <p>open の Issue がどの状態で、次に誰が動くかを、ラベルで見分ける。</p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">状態</th>
+                  <th scope="col">ラベル</th>
+                  <th scope="col">意味</th>
+                  <th scope="col">次に動く人</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">下書き</th>
+                  <td>下の 3 つのどれも無い</td>
+                  <td>受け入れ条件を、人がまだ了承していない</td>
+                  <td>人。条件を読み、よければ <code>ready</code> を付ける</td>
+                </tr>
+                <tr>
+                  <th scope="row">着手可</th>
+                  <td><code>ready</code></td>
+                  <td>今の本文の受け入れ条件を、人が了承した</td>
+                  <td>エージェント。依存先の Issue が閉じてから着手する</td>
+                </tr>
+                <tr>
+                  <th scope="row">作業中</th>
+                  <td><code>in-progress</code></td>
+                  <td>エージェントが着手した。PR がマージされて Issue が閉じるまで続く</td>
+                  <td>エージェント。PR のラベルが人の番を示していれば、人</td>
+                </tr>
+                <tr>
+                  <th scope="row">人の判断待ち</th>
+                  <td><code>needs-decision</code></td>
+                  <td>
+                    人に聞かないと進められず、作業が止まっている。聞きたいことはコメントにある
+                  </td>
+                  <td>
+                    人。答えを書いて <code>needs-decision</code> を外し、<code>ready</code>
+                    を付ける
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>
+              <strong><code>ready</code> を付けるのは人だけ。</strong>ブラウザで付ける。
+            </li>
+            <li>
+              <strong><code>ready</code> の付いた Issue の本文を編集すると、ラベルが外れる。</strong
+              >理由がコメントされるので、今の本文でよければ付け直す。タイトルの編集とコメントでは外れない。
+            </li>
+            <li>
+              <strong
+                >依存先（GitHub の blocked by）に open の Issue
+                がある間は、着手の対象にならない。</strong
+              ><code>ready</code> は先に付けておいてよい。
+            </li>
+            <li>
+              PR をマージせずに閉じるなど、作業をやめたときは、人が
+              <code>in-progress</code> を外す。もう一度任せるなら <code>ready</code> を付ける。
+            </li>
+          </ul>
+          <p>着手の対象かどうかは、次のコマンドで確かめられる。対象でなければ理由が出る。</p>
+          <pre><code>REPO=&lt;owner/name&gt; node .github/scripts/issue-ready.mjs check &lt;Issue の番号&gt;</code></pre>
 
           <h3><code>needs-approval</code> が付いたとき: 受け入れテストを承認する</h3>
           <ol>
@@ -979,7 +1047,10 @@
               <strong>手で付けるラベルを作る。</strong><code>needs-human</code> と
               <code>needs-approval</code> は、必要になったときに自動で作られる。
               <pre><code>gh label create auto-merge-escape --color B60205 --description '自動マージした PR から見つかった問題'
-gh label create ci:full --color 5319e7 --description 'draft の PR でも重いジョブを走らせる'</code></pre>
+gh label create ci:full --color 5319e7 --description 'draft の PR でも重いジョブを走らせる'
+gh label create ready --color 0E8A16 --description '着手可: 人が受け入れ条件を了承した（付けるのは人だけ）'
+gh label create in-progress --color 1D76DB --description '作業中: エージェントが着手した'
+gh label create needs-decision --color D93F0B --description '人の判断待ち: 答えが無いと進められない'</code></pre>
             </li>
             <li>
               <strong>試運転で判定を見る。</strong>PR をいくつか出し、<code>Auto merge</code> の
@@ -1002,7 +1073,8 @@ gh label create ci:full --color 5319e7 --description 'draft の PR でも重い�
             </li>
             <li>
               <strong>エージェントによる自己承認は、完全には防げない。</strong>人と同じ GitHub
-              アカウントで動くため、hook で止めているだけである。
+              アカウントで動くため、hook で止めているだけである。受け入れテストの承認も、Issue の
+              <code>ready</code> も同じ。
             </li>
             <li>
               <strong>AI レビューは見落とす。</strong>過去の不具合 6 件を含む PR を各 2

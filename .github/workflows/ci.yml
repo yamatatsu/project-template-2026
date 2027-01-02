@@ -54,8 +54,8 @@ jobs:
       - name: Test
         run: vp run test
 
-      - name: Test (自動マージの判定)
-        run: node --test .github/scripts/*.test.mjs
+      - name: Test (自動マージと Issue の判定・エージェントの hook)
+        run: node --test .github/scripts/*.test.mjs .claude/hooks/*.test.mjs
 
       # vite build / esbuild / Tailwind 固有の失敗は型チェックでは拾えないので build も回す。
       - name: Build

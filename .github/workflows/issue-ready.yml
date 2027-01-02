@@ -1,0 +1,33 @@
+name: Issue ready
+
+# 人が了承した Issue（ラベル `ready`）の本文が編集されたら、ラベルを外して理由をコメントする。了承していない条件で
+# 着手させないため。ラベルの意味は docs/guides/auto-merge.html の「Issue の状態を表すラベル」。
+on:
+  issues:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  revoke:
+    # タイトルだけの編集では changes.body が無い。
+    if: github.event.changes.body && contains(github.event.issue.labels.*.name, 'ready')
+    # 続けて編集されたときに、二重にコメントしない。
+    concurrency:
+      group: issue-ready-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 了承を取り消す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          EDITED_AT: ${{ github.event.issue.updated_at }}
+        run: node .github/scripts/issue-ready.mjs revoke "$ISSUE_NUMBER"
