@@ -54,7 +54,8 @@ function collect(number) {
     comments
       .map(
         ({ user, author_association: role, created_at: at, body }) =>
-          `===== ${user?.login ?? '（消えたアカウント）'}（${role}） ${at}\n\n${body}\n`,
+          // 本文に区切りの行をまねて書いても、別の人のコメントに見えないようにする。
+          `===== ${user?.login ?? '（消えたアカウント）'}（${role}） ${at}\n\n${body.replaceAll(/^/gmu, '> ')}\n`,
       )
       .join('\n') || 'コメントは無い\n',
   );
@@ -105,9 +106,12 @@ function toComment({ reviewed, findings, steering }) {
     : text;
 }
 
-/** 改行で箇条書きが崩れないようにする。Issue から写した `@name` で、関係の無い人に通知しない。 */
+/**
+ * 改行で箇条書きが崩れないようにする。Issue から写した `@name` で、関係の無い人に通知しない。`<!--` や `<タグ>` は画面から
+ * 消えるので、ただの文字にする（`&lt;` はコードの中でそのまま見えてしまう）。
+ */
 function oneLine(text) {
-  return text.replaceAll(/\s*\n\s*/gu, ' ').replaceAll(/@(?=\w)/gu, '@\u200B');
+  return text.replaceAll(/\s*\n\s*/gu, ' ').replaceAll(/@(?=\w)|<(?=[!/?\w])/gu, '$&\u200B');
 }
 
 function parseReview(json) {

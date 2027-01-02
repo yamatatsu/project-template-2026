@@ -46,8 +46,8 @@ jobs:
           echo 'allowed=true' >> "$GITHUB_OUTPUT"
           gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
 
-  # Issue の文章を読む AI には、書き込みの権限も、コマンドや通信の道具も渡さない。文章に何が書かれていても、本文やラベルを
-  # 変えたり、外へ送ったりできない。
+  # Issue の文章を読む AI には、書き込みの権限も、コマンドや通信の道具も渡さない。答えは公開のコメントになるので、読めるのも
+  # 作業ディレクトリ（公開のリポジトリと、公開の Issue から作った材料）の中だけにする。
   review:
     needs: accept
     if: needs.accept.outputs.allowed == 'true'
@@ -95,13 +95,15 @@ jobs:
             書き込み権限のある人の依頼。`/review` の後ろに観点があれば、それも重点的に見る。
 
             ${{ github.event.comment.body }}
-          # 道具を `--tools` で絞るので、許可の一覧に無い道具は AI から見えない。
+          # `--allowedTools` に Read を書くと、作業ディレクトリの外（トークンのある `/proc` など）まで読めるようになるので
+          # 書かない。中の読み取りは、許可が無くても動く。`--tools` は MCP の道具には効かないので、別に止める。
           claude_args: |
             --model claude-opus-5-6
             --permission-mode dontAsk
             --max-turns 60
             --tools "Read,Glob,Grep"
-            --allowedTools "Read,Glob,Grep"
+            --disallowedTools "mcp__*"
+            --settings '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
             --json-schema '${{ steps.input.outputs.schema }}'
 
   post:
