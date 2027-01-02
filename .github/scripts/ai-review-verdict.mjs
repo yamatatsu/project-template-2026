@@ -4,12 +4,17 @@
 // 「読んでいない範囲: なし」という申告は、読めていないことに気付いていないときにも出るため。
 // 判定が出せないときはすべて needs-human にする（根拠は docs/adr/0017-auto-merge-first.md の決定 5）。
 //
-// 必要な環境変数: REVIEW_OUTCOME（レビューの step の結果）, REVIEW_BASE, DEFAULT_BRANCH, EXECUTION_FILE,
-// STRUCTURED_OUTPUT
+// 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER, REVIEW_OUTCOME（レビューの step の結果）, REVIEW_BASE,
+// DEFAULT_BRANCH, EXECUTION_FILE, STRUCTURED_OUTPUT
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const REVIEW_DIR = '.ai-review';
+const ACCEPTANCE_DIR = 'apps/e2e/tests/acceptance';
+// GitHub が返す「閉じる Issue」には `Refs` が含まれない。見逃すと黙って合格になるので、並べ方や URL の書き方に
+// よらず、キーワードより後ろの行末までの番号をすべて拾う（拾いすぎても、人に渡ることがあるだけ）。
+const LINK_LINES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+(.*)/giu;
 
 function main() {
   const reasons = findReasons();
@@ -31,7 +36,12 @@ function findReasons() {
   if (answer.verdict !== 'pass' && reasons.length === 0) {
     reasons.push('AI が人の確認を求めた（理由の記載なし）');
   }
-  return [...reasons, ...findOtherBase(), ...findUnread(collectReads(messages))];
+  return [
+    ...reasons,
+    ...findOtherBase(),
+    ...findEditedIssues(),
+    ...findUnread(collectReads(messages)),
+  ];
 }
 
 function isAnswer(value) {
@@ -46,6 +56,64 @@ function isAnswer(value) {
 function findOtherBase() {
   const { REVIEW_BASE: base, DEFAULT_BRANCH: defaultBranch } = process.env;
   return base === defaultBranch ? [] : [`base が ${defaultBranch} ではない PR をレビューした`];
+}
+
+/**
+ * 受け入れ条件は、人が見る唯一の基準になる。実装に合わせて後から書き換えられた条件で合格にしないように、人に渡す。
+ * エージェントは人と同じアカウントで動くので、誰が編集したかでは見分けられない。
+ */
+function findEditedIssues() {
+  if (!changesAcceptanceTests()) return [];
+
+  const pr = query(
+    `pullRequest(number: $number) {
+      createdAt body closingIssuesReferences(first: 50) { nodes { number lastEditedAt } }
+    }`,
+    Number(process.env.PR_NUMBER),
+  ).pullRequest;
+  const closing = pr.closingIssuesReferences.nodes;
+  const known = new Set(closing.map(({ number }) => number));
+  const others = findLinkedNumbers(pr.body)
+    .filter((number) => !known.has(number))
+    .map(
+      (number) =>
+        query(
+          'issueOrPullRequest(number: $number) { ... on Issue { number lastEditedAt } }',
+          number,
+        ).issueOrPullRequest,
+    );
+  return [...closing, ...others]
+    .filter(({ lastEditedAt }) => lastEditedAt && lastEditedAt > pr.createdAt)
+    .map(({ number }) => `PR を作った後に Issue #${number} の本文が編集されている`);
+}
+
+function changesAcceptanceTests() {
+  const range = `origin/${process.env.REVIEW_BASE}...HEAD`;
+  // リネームで外へ移す変更も、元のパスで見つける。
+  const args = ['diff', '--no-renames', '--name-only', range, '--', ACCEPTANCE_DIR];
+  return execFileSync('git', args, { encoding: 'utf8' }) !== '';
+}
+
+function findLinkedNumbers(body) {
+  const numbers = [...body.matchAll(LINK_LINES)].flatMap(([, rest]) =>
+    [...rest.matchAll(/(?:#|\/issues\/)(\d+)/gu)].map(([, number]) => Number(number)),
+  );
+  return [...new Set(numbers)];
+}
+
+function query(selection, number) {
+  const [owner, name] = process.env.REPO.split('/');
+  const body = {
+    query: `query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { ${selection} }
+    }`,
+    variables: { owner, name, number },
+  };
+  const output = execFileSync('gh', ['api', 'graphql', '--input', '-'], {
+    encoding: 'utf8',
+    input: JSON.stringify(body),
+  });
+  return JSON.parse(output).data.repository;
 }
 
 function findUnread(reads) {
