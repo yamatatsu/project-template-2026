@@ -2,7 +2,8 @@ name: Auto merge
 
 # 検査と AI の判定がそろった PR をマージし、人が見るべき PR には理由とラベル `needs-human` を付ける。
 # リポジトリ変数 AUTO_MERGE が true のときだけ動く。それ以外では判定を run の summary に出すだけ（緊急停止を兼ねる）。
-# 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md。
+# 根拠は docs/adr/0017-auto-merge-first.md・0018-auto-merge-exclusions.md・0019-merge-by-judging-job.md・
+# 0023-approve-only-changed-acceptance-tests.md。
 on:
   # workflow_run は main の workflow とスクリプトで動くので、PR 側で書き換えても効かない。
   # `/review` や `/approve-tests` の run からは対象の PR が分からないので、毎回、開いている PR をすべて見る。
@@ -42,7 +43,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
+          # マージの直前に、受け入れテストの差分を main との分岐点から判定し直す（acceptance-approval.sh）。
+          fetch-depth: 0
 
       - name: 判定して実行する
         env:

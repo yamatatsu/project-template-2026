@@ -21,8 +21,8 @@ argument-hint: <PR 番号>
   `Auto merge` の最新の run の summary でこの PR の行を見る。「試運転」と出ていれば自動マージは止めてあり、すべての PR が
   人のマージ待ち。そうでなければ、そこに出ている待ちの理由（承認待ち・CI の途中など）を伝える。確認する間に自動で
   マージされるのを止めたければ、人が `needs-human` を付ける
-- **受け入れテストの承認**: `apps/e2e/tests/acceptance/` を変える PR なら、`gh pr checks <番号>` の `acceptance-tests` を見る。
-  `pass` 以外は未承認として扱う。必須チェックではないので、未承認でも人はマージできてしまう
+- **受け入れテストの承認**: `apps/e2e/tests/acceptance/` の既存のファイルを変える・消す PR なら、`gh pr checks <番号>` の `acceptance-tests` を見る。
+  新しいファイルを足すだけなら承認は要らず、条件を確かめているかは AI レビューの判定で見る。`pass` 以外は未承認として扱う。必須チェックではないので、未承認でも人はマージできてしまう
   - pending・失敗: PR の「受け入れテストの承認」のコメントで中身を見て、そこにある行をコメントすれば承認になる
   - チェックが無い: base が `main` でなければ承認できないので、先に `main` へ変える。`main` なら、承認のワークフローが動いていないか、途中で落ちている。コメントは無いか、古い commit を指している。
     `Acceptance approval` の run を調べて原因を伝える。中身は「Files changed」で見て、`/approve-tests <head の SHA>` を

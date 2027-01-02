@@ -208,6 +208,21 @@ describe('人に渡す', { concurrency: 4 }, () => {
   }
 });
 
+describe('マージの直前に、受け入れテストの承認を判定し直す', { concurrency: 4 }, () => {
+  const files = ['apps/a/x.ts', 'apps/e2e/tests/acceptance/a.spec.ts'];
+  check('承認が要らないままならマージする', { files }, 'merge', ['判定し直す 7', ...MERGE]);
+  check('承認が要るようになっていれば、マージしない', { files, rejudged: 'pending' }, 'merge', [
+    '判定し直す 7',
+  ]);
+  check('試運転では判定し直さない', { files, enabled: false }, 'merge', []);
+
+  test('判定し直せなければ、マージしない', async () => {
+    const { stdout, calls } = await run({ files, rejudged: 'error' });
+    assert.match(stdout, /\*\*失敗\*\*/u);
+    assert.deepEqual(calls, ['判定し直す 7']);
+  });
+});
+
 test('判定の後に push されていればマージに失敗し、main の CI も起動しない', async () => {
   const { stdout, code, calls } = await run({ mergeConflict: true });
   assert.match(stdout, /\*\*失敗\*\*/u);
@@ -232,6 +247,14 @@ function run(state) {
     `#!${process.execPath}\n(${String(fakeGh)})(${JSON.stringify(dir)})`,
   );
   chmodSync(join(dir, 'gh'), 0o755);
+  // 承認の判定は acceptance-approval.test.mjs で確かめるので、ここでは結果だけを差し替える。
+  writeFileSync(
+    join(dir, 'bash'),
+    `#!${process.execPath}\n(${String(fakeBash)})(${JSON.stringify(dir)}, ${JSON.stringify(
+      status('acceptance-tests', state.rejudged ?? 'success'),
+    )})`,
+  );
+  chmodSync(join(dir, 'bash'), 0o755);
   const env = {
     ...process.env,
     PATH: `${dir}${delimiter}${process.env.PATH}`,
@@ -298,6 +321,16 @@ function toResponses(state) {
       'actions/workflows/ai-review.yml/runs': [{ workflow_runs: state.reviewRuns ?? [] }],
     },
   };
+}
+
+/** 文字列にして別のプロセスで動かすので、外の変数は使えない。 */
+function fakeBash(dir, judged) {
+  const fs = require('node:fs');
+  fs.appendFileSync(`${dir}/log`, `判定し直す ${process.env.PR_NUMBER}\n`);
+  if (judged.state === 'error') process.exit(1);
+  const responses = JSON.parse(fs.readFileSync(`${dir}/responses.json`, 'utf8'));
+  responses.get['commits/abc/statuses'][0].unshift(judged);
+  fs.writeFileSync(`${dir}/responses.json`, JSON.stringify(responses));
 }
 
 /** 文字列にして別のプロセスで動かすので、外の変数は使えない。 */

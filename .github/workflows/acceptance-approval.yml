@@ -1,8 +1,9 @@
 name: Acceptance approval
 
-# PR が受け入れテスト（apps/e2e/tests/acceptance/）を変えたら、人の承認を求める。承認は `/approve-tests` の
+# PR が既存の受け入れテスト（apps/e2e/tests/acceptance/）を変えたら、人の承認を求める。新しいファイルの追加だけなら
+# 求めない。承認は `/approve-tests` の
 # コメントで行い、その時点のテストの中身に対して効く。後から中身が変わると、もう一度承認が要る。
-# 根拠は docs/adr/0017-auto-merge-first.md。
+# 根拠は docs/adr/0017-auto-merge-first.md・docs/adr/0023-approve-only-changed-acceptance-tests.md。
 on:
   # pull_request だと PR 側で書き換えた判定が動くので、main の workflow が動く pull_request_target を使う。
   # 公開リポジトリでは GitHub がこの event を既定で止めるので、リポジトリの Actions のポリシーで許可しておく
