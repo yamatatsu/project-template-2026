@@ -76,7 +76,11 @@ check() {
       finish "承認済み（\`${sha:0:7}\` の時点と同じ中身）。"
       return
     fi
-    if [ -n "$approved" ] && [ -z "$last_approved" ]; then last_approved=$sha; fi
+    # 先の PR が main へ入ると、承認したときは新しかったファイルが対象に加わる。その承認を起点にすると、まだ見せて
+    # いない変更が差分に出ないので、今の main を基準にしても承認した中身と同じものだけを起点にする。
+    if [ -z "$last_approved" ] && printf '%s\n' "$approved" | grep -qxF "$(digest "$sha")"; then
+      last_approved=$sha
+    fi
   done
 
   set_status "$HEAD_SHA" "$RESULT_CONTEXT" pending '人の承認待ち（/approve-tests）'

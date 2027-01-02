@@ -83,6 +83,28 @@ test('足したファイルが先に main へ入っていれば、その後の�
   assert.equal(pr.result(), 'pending');
 });
 
+test('承認した後に、足したファイルが先に main へ入ったら、まだ見せていない差分も見せる', () => {
+  const pr = createPr();
+  pr.push(NEW_SPEC, 'new-1');
+  const parent = pr.head();
+  pr.push(NEW_SPEC, 'new-2');
+  pr.push(SPEC, 'changed-1');
+  pr.run('check');
+  assert.doesNotMatch(pr.lastComment(), /new-2/u);
+  pr.run('approve');
+  pr.run('check');
+  assert.equal(pr.result(), 'success');
+
+  pr.mergeToMain(parent);
+  assert.deepEqual(pr.run('check'), NOTIFY);
+  assert.match(pr.lastComment(), /-new-1[^]*\+new-2/u);
+  assert.match(pr.lastComment(), /\+changed-1/u);
+
+  pr.run('approve');
+  pr.run('check');
+  assert.equal(pr.result(), 'success');
+});
+
 test('承認した後に一部のファイルを元へ戻したら、その差分も見せる', () => {
   const pr = createPr();
   pr.push(SPEC, 'changed-1');
