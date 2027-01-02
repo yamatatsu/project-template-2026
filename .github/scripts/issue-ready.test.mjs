@@ -59,6 +59,18 @@ test('了承の後に本文が編集されたら、ready を外して理由を�
   assert.match(writes[1].body.body, /本文が編集された/u);
 });
 
+test('コメントに一度失敗しても、試し直して理由を残す', () => {
+  const calls = revoke({ failingComments: 1 }, AFTER).map(({ call }) => call);
+  assert.deepEqual(calls, [
+    'DELETE repos/o/r/issues/7/labels/ready',
+    'POST repos/o/r/issues/7/comments',
+  ]);
+});
+
+test('コメントに失敗し続けたら、run を失敗させる', () => {
+  assert.throws(() => revoke({ failingComments: 9 }, AFTER));
+});
+
 test('編集と同じ秒に付いた ready も外す', () => {
   assert.equal(revoke({}, APPROVED).length, 2);
 });
@@ -105,7 +117,13 @@ function run(command, issue, env = {}) {
   const output = execFileSync(process.execPath, [SCRIPT, command, '7'], {
     encoding: 'utf8',
     stdio: 'pipe',
-    env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, REPO: 'o/r', ...env },
+    env: {
+      ...process.env,
+      PATH: `${dir}${delimiter}${process.env.PATH}`,
+      REPO: 'o/r',
+      COMMENT_RETRY_MS: '1',
+      ...env,
+    },
   });
   const log = join(dir, 'writes.jsonl');
   const writes = existsSync(log)
@@ -118,7 +136,7 @@ function run(command, issue, env = {}) {
 }
 
 const FAKE_GH = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const state = JSON.parse(readFileSync(join(__dirname, 'state.json'), 'utf8'));
 const args = process.argv.slice(2);
@@ -130,6 +148,10 @@ const labeled = (name) => (created_at) => ({ event: 'labeled', label: { name }, 
 
 if (path === 'graphql') {
   reply({ data: { repository: { issue: { lastEditedAt: state.edited } } } });
+} else if (path.endsWith('/comments') && state.failingComments > 0) {
+  state.failingComments -= 1;
+  writeFileSync(join(__dirname, 'state.json'), JSON.stringify(state));
+  process.exit(1);
 } else if (method !== 'GET') {
   const write = { call: method + ' ' + path, body: input ? JSON.parse(input) : null };
   appendFileSync(join(__dirname, 'writes.jsonl'), JSON.stringify(write) + '\\n');

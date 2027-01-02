@@ -10,6 +10,8 @@ void test('ready を付けるコマンドを止める', () => {
   for (const command of [
     'gh issue edit 5 --add-label ready',
     'gh issue edit 5 --remove-label needs-decision --add-label="bug, Ready"',
+    `gh issue edit 5 --add-label "bug","ready"`,
+    `gh issue create -t t -l bug,'ready'`,
     "cd x && gh issue -R o/r edit 5 --add-label 'ready'",
     'gh pr edit 5 --add-label ready',
     'gh issue create --title t --body "a\nb" --label bug,ready',

@@ -10,7 +10,8 @@ const REASON = [
   'Issue を読んで、よければラベルを付けてほしいとユーザーに伝えてください。',
 ].join('\n');
 
-const VALUE = String.raw`("[^"]*"|'[^']*'|\S+)`;
+// 引用符付きの部分が `"bug","ready"` のように続いても、シェルは 1 つの値として渡す。
+const VALUE = String.raw`((?:"[^"]*"|'[^']*'|[^\s"'])+)`;
 const ADD_FLAG = new RegExp(String.raw`--add-label(?:\s+|=)${VALUE}`, 'gu');
 const CREATE_FLAG = new RegExp(String.raw`(?:^|\s)(?:--label(?:\s+|=)|-l\s*=?)${VALUE}`, 'gu');
 // クエリ文字列の `?labels=ready`（一覧の絞り込み）は含めない。

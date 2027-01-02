@@ -5,14 +5,16 @@
 //
 // 必要な環境変数: GH_TOKEN（手元では gh のログインでよい）, REPO（owner/name）
 // revoke だけ: EDITED_AT（本文が編集された時刻）
+// 任意: COMMENT_RETRY_MS（テストで待ち時間を縮める）
 import { execFileSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const { REPO, EDITED_AT } = process.env;
 const READY = 'ready';
 // `ready` が残っていても、先に別の人やエージェントが動くべき状態。
 const BUSY = ['in-progress', 'needs-decision'];
 
-function main([command, id]) {
+async function main([command, id]) {
   const number = Number(id);
   if (!REPO || !Number.isInteger(number) || number <= 0)
     throw new Error('REPO と Issue の番号が要る');
@@ -21,7 +23,7 @@ function main([command, id]) {
     const reasons = findBlockers(number);
     console.log(JSON.stringify({ startable: reasons.length === 0, reasons }));
   } else if (command === 'revoke') {
-    revoke(number);
+    await revoke(number);
   } else {
     throw new Error(`知らないコマンド: ${command}`);
   }
@@ -51,16 +53,28 @@ function findBlockers(number) {
   return reasons;
 }
 
-function revoke(number) {
+async function revoke(number) {
   if (!EDITED_AT) throw new Error('EDITED_AT が要る');
   const issue = api('GET', `repos/${REPO}/issues/${number}`);
   if (!labelNames(issue).includes(READY) || !isApprovalStale(number, EDITED_AT)) return;
 
   // コメントに失敗しても、了承されていない本文に `ready` が残らないように、先に外す。
   api('DELETE', `repos/${REPO}/issues/${number}/labels/${READY}`);
-  api('POST', `repos/${REPO}/issues/${number}/comments`, {
-    body: `本文が編集されたので、ラベル \`${READY}\`（着手可）を外した。今の本文でよければ、人が付け直す。`,
-  });
+  await comment(
+    number,
+    `本文が編集されたので、ラベル \`${READY}\`（着手可）を外した。今の本文でよければ、人が付け直す。`,
+  );
+}
+
+/** ラベルを外した後なので、run をやり直しても理由は残らない。一時的な失敗なら、ここで試し直す。 */
+async function comment(number, body, retries = 3) {
+  try {
+    api('POST', `repos/${REPO}/issues/${number}/comments`, { body });
+  } catch (error) {
+    if (retries === 0) throw error;
+    await sleep(Number(process.env.COMMENT_RETRY_MS ?? 5000));
+    await comment(number, body, retries - 1);
+  }
 }
 
 /** 編集の後に付け直されていれば、今の本文が了承されている。同じ秒なら、前後が分からないので編集を後とみなす。 */
@@ -105,4 +119,4 @@ function gh(args, body) {
   });
 }
 
-main(process.argv.slice(2));
+await main(process.argv.slice(2));
