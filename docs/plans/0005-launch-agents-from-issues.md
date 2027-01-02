@@ -59,8 +59,8 @@ secret は増えない（`CLAUDE_CODE_OAUTH_TOKEN` は AI レビューで登録�
 
 ## ステップ 3: AI レビューの穴を塞ぐ（#141）
 
-AI レビューを `pull_request_target` で起動し、`CLAUDE_CODE_OAUTH_TOKEN` を main の run だけが使える environment に移す。
-エージェントの「実装する」ジョブも、同じ environment のトークンを使う。
+AI レビューを `pull_request_target` で起動し、`CLAUDE_CODE_OAUTH_TOKEN` を main の run だけが使える environment `claude` に移す
+（[ADR 0025](../adr/0025-ai-review-on-pull-request-target.md)）。エージェントの「実装する」ジョブも、同じ environment のトークンを使う。
 
 受け入れ条件: [#141](https://github.com/yamatatsu/project-template-2026/issues/141) の受け入れ条件を満たす。
 
@@ -70,8 +70,7 @@ ADR 0024 の決定のうち、有効にする前に欠かせないもの。
 
 - 「選ぶ」ジョブが、着手の対象かを `issue-ready.mjs check`（#134）で判定する。加えて、ラベルを付けた人・Issue の作成者・最後の編集者の権限と、ラベルの後の編集を確かめる。これにテストがある。
 - 「出す」ジョブの検査（ADR 0024 の決定 5）にテストがある。差分は、当てた後の git の記録で調べる（差分の文字列を読み解かない）。
-- 「実装する」ジョブに `cache-mode: read` を付ける。CI の actionlint（1.7.7）はこの指定を
-  誤りとするので、対応した版に上げる。
+- 「実装する」ジョブに `cache-mode: read` を付ける。CI の actionlint がこの指定を誤りとするなら、対応した版に上げる。
 - エージェントの会話の記録を、ログにも artifact にも出さない（公開リポジトリでは誰でも読める）。
 - `ci.yml` は、`workflow_dispatch` で main 以外に対して動いたときだけ、最後に `auto-merge.yml` を起動する。`actions: write` は
   そのジョブだけに渡し、checkout しない。

@@ -5,7 +5,7 @@
 // 判定が出せないときはすべて needs-human にする（根拠は docs/adr/0017-auto-merge-first.md の決定 5）。
 //
 // 必要な環境変数: GH_TOKEN, REPO（owner/name）, PR_NUMBER, REVIEW_OUTCOME（レビューの step の結果）, REVIEW_BASE,
-// DEFAULT_BRANCH, EXECUTION_FILE, STRUCTURED_OUTPUT
+// HEAD_SHA（PR の先頭）, DEFAULT_BRANCH, EXECUTION_FILE, STRUCTURED_OUTPUT
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -88,7 +88,7 @@ function findEditedIssues() {
 }
 
 function changesAcceptanceTests() {
-  const range = `origin/${process.env.REVIEW_BASE}...HEAD`;
+  const range = `origin/${process.env.REVIEW_BASE}...${process.env.HEAD_SHA}`;
   // リネームで外へ移す変更も、元のパスで見つける。
   const args = ['diff', '--no-renames', '--name-only', range, '--', ACCEPTANCE_DIR];
   return execFileSync('git', args, { encoding: 'utf8' }) !== '';

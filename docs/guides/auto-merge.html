@@ -1010,7 +1010,9 @@
                     トークンの期限切れか、使用量の上限が考えられる。run のログを見て直し、<code
                       >/review</code
                     >
-                    でやり直す。
+                    でやり直す。run が <code>startup_failure</code> なら、<a href="#setup"
+                      >最初の設定</a
+                    >の 3 が済んでいない。
                   </td>
                 </tr>
                 <tr>
@@ -1035,13 +1037,14 @@
               と削除を禁止する。必要な承認の数は 0 にする（1 以上にすると、自動マージできない）。
             </li>
             <li>
-              <strong>AI レビューのトークンを登録する。</strong>手元で
-              <code>claude setup-token</code> を実行し、できたトークンを Actions の secret
-              <code>CLAUDE_CODE_OAUTH_TOKEN</code> に入れる。
+              <strong>AI レビューのトークンを登録する。</strong><code>main</code> の run
+              だけが使える environment <code>claude</code> を作り、<code>claude setup-token</code>
+              で作ったトークンを入れる。コマンドは
+              <code>README.md</code> の「GitHub リポジトリの設定」にある。
             </li>
             <li>
-              <strong>公開リポジトリなら、承認のワークフローを許可する。</strong>コマンドは
-              <code>README.md</code> の「GitHub リポジトリの設定」にある。
+              <strong>公開リポジトリなら、承認と AI レビューのワークフローを許可する。</strong
+              >コマンドは 2 と同じ節にある。
             </li>
             <li>
               <strong>手で付けるラベルを作る。</strong><code>needs-human</code> と
@@ -1140,6 +1143,12 @@ gh label create needs-decision --color D93F0B --description '人の判断待ち:
                       href="../adr/0016-ai-review-on-actions.md"
                       >ADR 0016</a
                     >
+                  </td>
+                </tr>
+                <tr>
+                  <td>AI レビューを main のワークフローで動かし、PR のファイルを分けて置く理由</td>
+                  <td>
+                    <a href="../adr/0025-ai-review-on-pull-request-target.md">ADR 0025</a>
                   </td>
                 </tr>
                 <tr>

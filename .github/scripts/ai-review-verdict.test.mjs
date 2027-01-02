@@ -90,6 +90,9 @@ function judge({
     write(path, 'test\n');
   }
   commit();
+  const head = git('rev-parse', 'HEAD').toString().trim();
+  // レビューの作業場所は main を取り出しているので、PR の先頭は HEAD ではない。
+  git('checkout', '-q', '--detach', 'origin/main');
   // 差分を読んだかの判定に掛からないように、読む行の無い差分を置く。
   write('.ai-review/index.txt', 'part-01.diff\n');
 
@@ -111,6 +114,7 @@ function judge({
       PR_NUMBER: '7',
       REVIEW_OUTCOME: 'success',
       REVIEW_BASE: 'main',
+      HEAD_SHA: head,
       DEFAULT_BRANCH: 'main',
       EXECUTION_FILE: execution,
       STRUCTURED_OUTPUT: JSON.stringify(answer),
