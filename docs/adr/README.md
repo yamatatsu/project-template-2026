@@ -39,28 +39,29 @@ ADR へリンクする。
 ステータスの「決定 N は → NNNN」は、その決定の全体か一部が置き換わったことを表す。範囲は各 ADR のステータスに書く
 （例: 0014 の決定 2 は、自動マージの対象の PR についてだけ置き換わった）。
 
-| #                                                     | 決定                                                                                        | ステータス                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------- |
-| [0001](0001-svar-file-manager.md)                     | ファイル管理 UI に SVAR File Manager を使い、同梱の `RestDataProvider` は使わない           | 採用                              |
-| [0002](0002-presigned-direct-s3-transfer.md)          | ファイル実体の転送は API を経由せず presigned URL でブラウザ ⇄ S3 を直結する                | 採用                              |
-| [0003](0003-presign-signature-in-url.md)              | presign の署名は URL クエリに持たせる（CloudFront signed cookie を採らない）                | 採用                              |
-| [0004](0004-file-tree-path-and-storage-key.md)        | ツリーは `parentPath` + `name` で表し、S3 のキーは論理パスから独立させる                    | 置換済み（→ 0007）                |
-| [0005](0005-object-storage-package.md)                | S3 アクセスは `@icasu/object-storage` に切り出す                                            | 採用                              |
-| [0006](0006-garage-for-local-s3.md)                   | ローカル開発の S3 互換ストレージに Garage を使う                                            | 採用                              |
-| [0007](0007-file-tree-parent-id.md)                   | ツリーは `parentId` 参照で表し、S3 のキーは論理パスから独立させる                           | 採用                              |
-| [0008](0008-file-audit-log-exceptions.md)             | ファイル操作の監査ログは logs.md の 2 つの方針に例外を作る                                  | 採用                              |
-| [0009](0009-files-bucket-outside-cloudfront.md)       | ファイル用 S3 バケットは CloudFront の背後に置かない                                        | 採用                              |
-| [0010](0010-vite-plus-toolchain.md)                   | 開発ツールチェーンを Vite+（`vp`）に集約する                                                | 採用                              |
-| [0011](0011-lambda-web-functions.md)                  | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる                    | 採用                              |
-| [0012](0012-pino-logger.md)                           | ロガーを Powertools Logger から pino に替える                                               | 採用                              |
-| [0013](0013-single-root-dotenv.md)                    | ローカル開発の `.env` をリポジトリルートの 1 ファイルにまとめる                             | 採用                              |
-| [0014](0014-pr-based-flow-and-quality-gates.md)       | main への変更を PR 経由にし、品質ゲートは人が操作して評価する形から始める                   | 採用（決定 2〜4 は → 0017）       |
-| [0015](0015-worktree-local-env-and-e2e-db-reset.md)   | ローカル環境は worktree ごとに 1 組持ち、E2E はその DB を作り直してから流す                 | 採用                              |
-| [0016](0016-ai-review-on-actions.md)                  | AI レビューを GitHub Actions で回し、当面は個人の Claude サブスクリプションのトークンを使う | 採用（決定 1 の一部は → 0020）    |
-| [0017](0017-auto-merge-first.md)                      | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                   | 採用（一部は → 0019・0022・0023） |
-| [0018](0018-auto-merge-exclusions.md)                 | エージェントへの指示・依存・文書だけの PR も、自動マージの対象から外す                      | 採用                              |
-| [0019](0019-merge-by-judging-job.md)                  | 自動マージは予約せず、判定ジョブが条件のそろった commit を直接マージする                    | 採用                              |
-| [0020](0020-ai-review-triggers.md)                    | AI レビューは PR が開かれたときに回し、再レビューは `/review` コメントで依頼する            | 採用                              |
-| [0021](0021-foreign-keys.md)                          | テーブル間の参照には、原則として外部キーを張る                                              | 採用                              |
-| [0022](0022-remove-guarded-paths.md)                  | 赤く知らせるだけの CI（`guarded-paths`）をやめ、人に渡す判定と AI レビューに任せる          | 採用                              |
-| [0023](0023-approve-only-changed-acceptance-tests.md) | 新しく足す受け入れテストは AI レビューに任せ、人は既存の受け入れテストの変更だけを承認する  | 採用                              |
+| #                                                     | 決定                                                                                                  | ステータス                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [0001](0001-svar-file-manager.md)                     | ファイル管理 UI に SVAR File Manager を使い、同梱の `RestDataProvider` は使わない                     | 採用                              |
+| [0002](0002-presigned-direct-s3-transfer.md)          | ファイル実体の転送は API を経由せず presigned URL でブラウザ ⇄ S3 を直結する                          | 採用                              |
+| [0003](0003-presign-signature-in-url.md)              | presign の署名は URL クエリに持たせる（CloudFront signed cookie を採らない）                          | 採用                              |
+| [0004](0004-file-tree-path-and-storage-key.md)        | ツリーは `parentPath` + `name` で表し、S3 のキーは論理パスから独立させる                              | 置換済み（→ 0007）                |
+| [0005](0005-object-storage-package.md)                | S3 アクセスは `@icasu/object-storage` に切り出す                                                      | 採用                              |
+| [0006](0006-garage-for-local-s3.md)                   | ローカル開発の S3 互換ストレージに Garage を使う                                                      | 採用                              |
+| [0007](0007-file-tree-parent-id.md)                   | ツリーは `parentId` 参照で表し、S3 のキーは論理パスから独立させる                                     | 採用                              |
+| [0008](0008-file-audit-log-exceptions.md)             | ファイル操作の監査ログは logs.md の 2 つの方針に例外を作る                                            | 採用                              |
+| [0009](0009-files-bucket-outside-cloudfront.md)       | ファイル用 S3 バケットは CloudFront の背後に置かない                                                  | 採用                              |
+| [0010](0010-vite-plus-toolchain.md)                   | 開発ツールチェーンを Vite+（`vp`）に集約する                                                          | 採用                              |
+| [0011](0011-lambda-web-functions.md)                  | API を Lambda Web Functions で動かし、オリジンを CloudFront OAC で閉じる                              | 採用                              |
+| [0012](0012-pino-logger.md)                           | ロガーを Powertools Logger から pino に替える                                                         | 採用                              |
+| [0013](0013-single-root-dotenv.md)                    | ローカル開発の `.env` をリポジトリルートの 1 ファイルにまとめる                                       | 採用                              |
+| [0014](0014-pr-based-flow-and-quality-gates.md)       | main への変更を PR 経由にし、品質ゲートは人が操作して評価する形から始める                             | 採用（決定 2〜4 は → 0017）       |
+| [0015](0015-worktree-local-env-and-e2e-db-reset.md)   | ローカル環境は worktree ごとに 1 組持ち、E2E はその DB を作り直してから流す                           | 採用                              |
+| [0016](0016-ai-review-on-actions.md)                  | AI レビューを GitHub Actions で回し、当面は個人の Claude サブスクリプションのトークンを使う           | 採用（決定 1 の一部は → 0020）    |
+| [0017](0017-auto-merge-first.md)                      | PR は自動マージから始め、問題が出た種類の PR だけを人がマージする形に戻す                             | 採用（一部は → 0019・0022・0023） |
+| [0018](0018-auto-merge-exclusions.md)                 | エージェントへの指示・依存・文書だけの PR も、自動マージの対象から外す                                | 採用                              |
+| [0019](0019-merge-by-judging-job.md)                  | 自動マージは予約せず、判定ジョブが条件のそろった commit を直接マージする                              | 採用                              |
+| [0020](0020-ai-review-triggers.md)                    | AI レビューは PR が開かれたときに回し、再レビューは `/review` コメントで依頼する                      | 採用                              |
+| [0021](0021-foreign-keys.md)                          | テーブル間の参照には、原則として外部キーを張る                                                        | 採用                              |
+| [0022](0022-remove-guarded-paths.md)                  | 赤く知らせるだけの CI（`guarded-paths`）をやめ、人に渡す判定と AI レビューに任せる                    | 採用                              |
+| [0023](0023-approve-only-changed-acceptance-tests.md) | 新しく足す受け入れテストは AI レビューに任せ、人は既存の受け入れテストの変更だけを承認する            | 採用                              |
+| [0024](0024-launch-agents-from-issues.md)             | Issue からのエージェントは Actions で動かし、PR を出すジョブと分けて、GitHub の書き込み権限を渡さない | 採用                              |
