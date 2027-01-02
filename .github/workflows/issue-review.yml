@@ -4,8 +4,8 @@ name: Issue review
 # 付ける前の判断材料で、点検しなくても着手できる。書き込み権限のある人が Issue に `/review` とコメントして依頼する
 # （後ろに観点を書ける）。PR への `/review` は ai-review.yml が扱う。
 on:
-  issue_comment:
-    types: [created]
+  push:
+    branches: [prototype/issue-review]
 
 permissions: {}
 
@@ -13,12 +13,6 @@ jobs:
   # 公開リポジトリでは誰でもコメントできるので、依頼した人の権限を確かめてから、Claude を使うジョブを起こす。
   accept:
     # `/review` の後ろは空白か改行だけを認める。改行は CRLF のことがある。
-    if: >-
-      !github.event.issue.pull_request &&
-      (github.event.comment.body == '/review' ||
-       startsWith(github.event.comment.body, '/review ') ||
-       startsWith(github.event.comment.body, fromJSON('"/review\n"')) ||
-       startsWith(github.event.comment.body, fromJSON('"/review\r\n"')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -31,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ACTOR: ${{ github.event.comment.user.login }}
+          ACTOR: ${{ github.actor }}
           COMMENT_ID: ${{ github.event.comment.id }}
         run: |
           # author_association の COLLABORATOR と MEMBER には、読み取りだけの人も含まれるので使わない。
@@ -44,7 +38,6 @@ jobs:
               ;;
           esac
           echo 'allowed=true' >> "$GITHUB_OUTPUT"
-          gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
 
   # Issue の文章を読む AI には、書き込みの権限も、コマンドや通信の道具も渡さない。文章に何が書かれていても、本文やラベルを
   # 変えたり、外へ送ったりできない。
@@ -69,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_NUMBER: 135
         run: |
           node .github/scripts/issue-review.mjs collect "$ISSUE_NUMBER"
           {
@@ -94,7 +87,7 @@ jobs:
 
             書き込み権限のある人の依頼。`/review` の後ろに観点があれば、それも重点的に見る。
 
-            ${{ github.event.comment.body }}
+            /review
           # 道具を `--tools` で絞るので、許可の一覧に無い道具は AI から見えない。
           claude_args: |
             --model claude-opus-5-6
@@ -119,7 +112,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_NUMBER: 135
           REVIEW_OUTCOME: ${{ needs.review.outputs.outcome }}
           STRUCTURED_OUTPUT: ${{ needs.review.outputs.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
