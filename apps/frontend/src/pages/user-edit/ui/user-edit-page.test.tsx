@@ -1,10 +1,11 @@
 import { focusManager } from '@tanstack/react-query';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { makeUser, rpcResponse } from '@/__tests__/fixtures';
 import { renderAt } from '@/__tests__/render-route';
+import { type User } from '@/entities/user';
 
 const usersGet = vi.fn();
 const detailGet = vi.fn();
@@ -98,6 +99,49 @@ describe('UserEditPage', () => {
     expect(screen.getByRole('heading', { name: 'ロールを変更' })).toBeInTheDocument();
   });
 
+  it('sends the version the edit started from, even after a refetch brings a newer one', async () => {
+    const original = makeUser({ id: 'edit-1', role: 'admin' });
+    detailGet.mockResolvedValue(rpcResponse(original));
+    detailPut.mockResolvedValue(rpcResponse(null, { ok: false, status: 409 }));
+    const user = userEvent.setup();
+    renderAt('/users/edit-1/edit');
+    const roleSelect = await screen.findByLabelText('ロール');
+    // 選び直して元に戻しても、編集を始めたことに変わりはない。
+    await user.click(roleSelect);
+    await user.click(await screen.findByRole('option', { name: 'メンバー' }));
+    await user.click(roleSelect);
+    await user.click(await screen.findByRole('option', { name: '管理者' }));
+
+    await refetchAs(demotedByOther(original));
+    await user.click(screen.getByRole('button', { name: '更新' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('他の変更と競合しました。');
+    expect(detailPut).toHaveBeenCalledExactlyOnceWith({
+      param: { id: 'edit-1' },
+      json: { role: 'admin', expectedVersion: 1 },
+    });
+  });
+
+  it('takes both the role and the version from a refetch while the form is untouched', async () => {
+    const original = makeUser({ id: 'edit-1', role: 'admin' });
+    detailGet.mockResolvedValue(rpcResponse(original));
+    detailPut.mockResolvedValue(rpcResponse(original));
+    const user = userEvent.setup();
+    renderAt('/users/edit-1/edit');
+    const roleSelect = await screen.findByLabelText('ロール');
+
+    await refetchAs(demotedByOther(original));
+    await waitFor(() => expect(roleSelect).toHaveTextContent('メンバー'));
+    await user.click(screen.getByRole('button', { name: '更新' }));
+
+    await waitFor(() =>
+      expect(detailPut).toHaveBeenCalledExactlyOnceWith({
+        param: { id: 'edit-1' },
+        json: { role: 'member', expectedVersion: 2 },
+      }),
+    );
+  });
+
   it('keeps the selected role when reloading the user fails', async () => {
     detailGet.mockResolvedValue(rpcResponse(makeUser({ id: 'edit-1', role: 'member' })));
     const user = userEvent.setup();
@@ -141,3 +185,17 @@ describe('UserEditPage', () => {
     expect(await screen.findByLabelText('ロール')).toHaveTextContent('メンバー');
   }, 20000);
 });
+
+function demotedByOther(user: User): User {
+  return { ...user, role: 'member', meta: { ...user.meta, version: 2 } };
+}
+
+/** タブを離れて戻ったときの、裏での取り直しを起こし、応答が読まれるまで待つ。 */
+async function refetchAs(user: User): Promise<void> {
+  const response = rpcResponse(user);
+  const json = vi.spyOn(response, 'json');
+  detailGet.mockResolvedValue(response);
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await waitFor(() => expect(json).toHaveBeenCalled());
+}

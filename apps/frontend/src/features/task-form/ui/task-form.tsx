@@ -36,6 +36,8 @@ type FormValues = {
   priority: Task['priority'];
   /** datetime-local 形式の文字列（未入力のときは ''）。 */
   dueDate: string;
+  /** 編集の土台にした版（新規作成では undefined）。 */
+  expectedVersion: number | undefined;
 };
 
 /** ISO 文字列を `datetime-local` input の値（ローカル時刻）に変換する。 */
@@ -96,12 +98,15 @@ export function TaskForm({ mode, task }: TaskFormProps) {
   });
 
   const form = useForm({
+    // 楽観ロックの版もフォームの値に含める。再取得で props が新しくなったとき、TanStack Form は未操作なら値を
+    // すべて入れ替え、操作した後ならすべて残すので、入力の土台と版がずれない。
     defaultValues: {
       title: task?.title ?? '',
       description: task?.description ?? '',
       status: task?.status ?? 'todo',
       priority: task?.priority ?? 'medium',
       dueDate: isoToDateTimeLocal(task?.dueDate ?? null),
+      expectedVersion: task?.meta.version,
     } satisfies FormValues,
     onSubmit: async ({ value }) => {
       setSubmitError(null);
@@ -113,11 +118,10 @@ export function TaskForm({ mode, task }: TaskFormProps) {
         dueDate: dateTimeLocalToIso(value.dueDate),
       };
       try {
-        if (mode === 'create') {
+        if (value.expectedVersion === undefined) {
           await createMutation.mutateAsync(payload);
         } else {
-          // 楽観ロック: 編集開始時に読み込んだ版を、編集の土台にした前提として送る。
-          await updateMutation.mutateAsync({ ...payload, expectedVersion: task.meta.version });
+          await updateMutation.mutateAsync({ ...payload, expectedVersion: value.expectedVersion });
         }
       } catch (err) {
         setSubmitError(err instanceof Error ? err.message : '送信に失敗しました');
