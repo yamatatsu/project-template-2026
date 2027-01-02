@@ -315,11 +315,13 @@ environment は、ワークフローが動く前に作る。無いまま動く�
 
 トークンをリポジトリの secret に置いているリポジトリを移すときは、次の順に行う。この順なら、途中でもレビューは止まらない。
 
-1. 上のポリシー `allow-ai-review` を作る。
+1. 上のポリシー `allow-ai-review` を、`allowed_events` に `"pull_request"` を足して作る。足さないと、3 が済むまで今の
+   ワークフローが止まる。
 2. 上の手順で environment を作り、トークンを登録する。
 3. `ai-review.yml` を `pull_request_target` で動かす変更を main に入れる。
 4. 新しく開いた PR に、AI レビューの判定が付くことを確かめる。
 5. リポジトリの secret を消す: `gh secret delete CLAUDE_CODE_OAUTH_TOKEN`
+6. Settings → Actions → Policies で、`allow-ai-review` から `pull_request` を外す。
 
 #### 自動マージを有効にする
 
