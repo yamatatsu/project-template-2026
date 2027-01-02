@@ -34,15 +34,15 @@ secret は増えない（`CLAUDE_CODE_OAUTH_TOKEN` は AI レビューで登録�
 ブランチ `prototype/agent-app` の workflow で確かめる。Claude による実装は動かさない。PR は main に向けて作るが、今の
 自動マージの判定は bot の PR を人に渡すので、マージされない。
 
-| 確かめること                                                                                | 結果   |
-| ------------------------------------------------------------------------------------------- | ------ |
-| `contents: read` のトークンで、push・status・コメント・PR の作成・workflow の起動ができない | 未確認 |
-| `GITHUB_TOKEN` で、workflow を足す push が拒否される                                        | 未確認 |
-| `GITHUB_TOKEN` で PR を作れ、`acceptance-tests` を付けられる                                | 未確認 |
-| `workflow_dispatch` で、人の承認なしに CI が始まる                                          | 未確認 |
-| 起動した `ci-gate` が、ruleset の必須チェックとして認められる                               | 未確認 |
-| `workflow_dispatch` で、AI レビューが最後まで動く                                           | 未確認 |
-| 承認待ちの run が残っても、上の妨げにならない                                               | 未確認 |
+| 確かめること                                                                                | 結果                                                                                           |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `contents: read` のトークンで、push・status・コメント・PR の作成・workflow の起動ができない | 確認済み（[run](https://github.com/yamatatsu/project-template-2026/actions/runs/53273178355)） |
+| `GITHUB_TOKEN` で、workflow を足す push が拒否される                                        | 確認済み（[run](https://github.com/yamatatsu/project-template-2026/actions/runs/53273178355)） |
+| `GITHUB_TOKEN` で PR を作れ、`acceptance-tests` を付けられる                                | 未確認                                                                                         |
+| `workflow_dispatch` で、人の承認なしに CI が始まる                                          | 未確認                                                                                         |
+| 起動した `ci-gate` が、ruleset の必須チェックとして認められる                               | 未確認                                                                                         |
+| `workflow_dispatch` で、AI レビューが最後まで動く                                           | 未確認                                                                                         |
+| 承認待ちの run が残っても、上の妨げにならない                                               | 未確認                                                                                         |
 
 既存の記録から分かっていること（2027-01-02）:
 
